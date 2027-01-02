@@ -30,7 +30,8 @@ class FreePhotoSourcesTest {
             assertEquals(hit.page, hit.licenseUrl)
             assertEquals("Check image rights", hit.license)
             val saved = Json.encodeToString(hit)
-            assertFalse(saved.contains(hit.thumbnail))
+            // The preview's address is kept to load it again. The full-size file's address is not.
+            assertEquals(hit.thumbnail, Json.decodeFromString<PhotoHit>(saved).thumbnail)
             assertFalse(saved.contains(hit.original))
             assertFalse(saved.contains("CC0"))
         }
@@ -71,6 +72,8 @@ class FreePhotoSourcesTest {
         val lookup = requireNotNull(FreePhotoSources.continueSearch(cse, script))
         assertTrue(lookup.url.startsWith("https://cse.google.com/cse/element/v1?"))
         assertTrue("safe=active" in lookup.url && "searchtype=image" in lookup.url && "q=Toronto%20skyline" in lookup.url)
+        assertTrue("&num=10&" in lookup.url)
+        assertEquals("", lookup.url.substringAfter("&rurl=", "missing").substringBefore('&'))
         assertFalse("example.org" in lookup.url)
     }
 

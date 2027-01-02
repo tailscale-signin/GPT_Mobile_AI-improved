@@ -52,6 +52,32 @@ class GatewayPluginBrowserTest {
     private val offline = GatewayPlugin("word-count", "Word counter", "Count words", "Writing", "Hello", "available")
     private val commands = mutableListOf<String>()
 
+    @Test fun embeddedMarketplaceInstallsOnPcOnceThenOpensTheRemoteTool() {
+        var plugin = offline
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", false, true, {}, embedded = true) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        assertEquals(offline.id, request.id)
+                    }
+                    when (request?.action) {
+                        "install" -> plugin = plugin.copy(state = "enabled")
+                        "run" -> return@GatewayPluginBrowser GatewayPluginOutput(1, plugin.id, "Words · 1")
+                    }
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithTag("gateway_install_word-count").performScrollTo().performClick()
+        compose.onNodeWithTag("gateway_open_word-count").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("install"), commands) }
+        compose.onNodeWithText("Run on PC").performScrollTo().performClick()
+        compose.onNodeWithText("Words · 1").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("install", "run"), commands) }
+    }
+
     @Test
     @Config(qualifiers = "w740dp-h360dp-land-mdpi")
     fun landscapeShowsTheEntireFirstInstallButtonAndLetsYouOpenRunAndReturn() {

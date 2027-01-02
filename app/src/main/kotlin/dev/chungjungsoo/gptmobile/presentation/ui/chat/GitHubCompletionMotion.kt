@@ -106,6 +106,7 @@ internal fun rememberChatCompletion(
     scrollInput: ChatScrollInput,
     listState: LazyListState,
     tabPositionLocked: Boolean = false,
+    returnToPrompt: Boolean = false,
     onReposition: () -> Unit
 ): ChatCompletionMotion {
     val room by conversation.chatRoom
@@ -137,6 +138,7 @@ internal fun rememberChatCompletion(
         tabPositionLocked,
         spokenRunId,
         motion,
+        returnToPrompt,
         onReposition
     )
 }
@@ -156,6 +158,7 @@ internal fun rememberCompletionMotion(
     tabPositionLocked: Boolean = false,
     spokenRunId: String? = null,
     motion: ChatCompletionMotion = remember(roomId, newestPromptKey, listState) { ChatCompletionMotion() },
+    returnToPrompt: Boolean = false,
     onReposition: () -> Unit
 ): ChatCompletionMotion {
     val target by rememberUpdatedState(latestTurnItem)
@@ -166,9 +169,25 @@ internal fun rememberCompletionMotion(
     val followLatest by rememberUpdatedState(following || speakingAnswer)
     val switchedProfile by rememberUpdatedState(tabPositionLocked)
     val reposition by rememberUpdatedState(onReposition)
+    val returns by rememberUpdatedState(returnToPrompt)
+    suspend fun sweep() {
+        try {
+            val progress = Animatable(0f)
+            motion.sweep = progress.asState()
+            progress.animateTo(1f, tween(ANSWER_SWEEP_MILLIS, easing = LinearEasing))
+        } finally {
+            motion.sweep = null
+        }
+    }
     LaunchedEffect(motion, signal, positioned, animate, scrollInput) {
         if (newestPromptKey == null || !positioned && !signal.live) return@LaunchedEffect
         if (!motion.tracker.consume(signal)) return@LaunchedEffect
+        if (!returns) {
+            // The reader keeps their place. Only the light passes over the finished answer.
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == target }
+            if (visible && animate && currentCoroutineContext()[MotionDurationScale]?.scaleFactor != 0f) sweep()
+            return@LaunchedEffect
+        }
         val dragAtCompletion = scrollInput.dragSerial
         fun interrupted() = blocked || scrollInput.dragging || scrollInput.userFlingActive || scrollInput.dragSerial != dragAtCompletion
         fun canPosition() = !interrupted() && !scrollInput.pointerActive
@@ -214,12 +233,8 @@ internal fun rememberCompletionMotion(
             if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
                 listState.scrollToItem(target)
             }
-            if (!animated) return@LaunchedEffect
-            val progress = Animatable(0f)
-            motion.sweep = progress.asState()
-            progress.animateTo(1f, tween(ANSWER_SWEEP_MILLIS, easing = LinearEasing))
+            if (animated) sweep()
         } finally {
-            motion.sweep = null
             motion.revealingRunId = null
         }
     }

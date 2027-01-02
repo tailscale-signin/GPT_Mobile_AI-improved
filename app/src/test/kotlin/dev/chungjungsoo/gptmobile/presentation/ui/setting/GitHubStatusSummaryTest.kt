@@ -32,6 +32,27 @@ class GitHubStatusSummaryTest {
         assertFalse(repair.branch == repair.sourceBranch)
     }
 
+    @Test fun onlyLatestAttemptPerRunAndRevisionContributesToSummary() {
+        val first = run("91", "success").copy(runId = 91, headSha = "a".repeat(40))
+        val retry = first.copy(attempt = 2, status = "in_progress")
+        val separate = first.copy(headSha = "b".repeat(40), status = "cancelled")
+        val rows = listOf(first, retry, separate, retry, first.copy(parentId = "91", attempt = 3))
+        assertEquals(listOf(retry, separate), latestWorkflowAttempts(rows))
+        val summary = gitHubStatusSummary(GitHubLiveStatus(rows = rows, phase = "READY", checkedAt = 1), 1)
+        assertEquals(0, summary.passed)
+        assertEquals(1, summary.running)
+        assertEquals(1, summary.other)
+    }
+
+    @Test fun conflictingCopiesOfOneAttemptRequireRefresh() {
+        val first = run("91", "success").copy(runId = 91, headSha = "a".repeat(40))
+        val duplicate = first.copy(id = "run-91", status = "cancelled")
+        val summary = gitHubStatusSummary(GitHubLiveStatus(rows = listOf(first, duplicate), phase = "READY", checkedAt = 1), 1)
+        assertEquals(0, summary.passed)
+        assertEquals(1, summary.other)
+        assertEquals("Review check results", summary.headline)
+    }
+
     @Test fun expandedJobsCannotInflateWorkflowCounts() {
         val state = GitHubLiveStatus(rows = listOf(run("workflow", "failure"), run("job", "failure", "workflow"), run("other", "success")), phase = "READY", checkedAt = 1000)
         val summary = gitHubStatusSummary(state, 1000)

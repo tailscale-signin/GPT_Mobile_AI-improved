@@ -930,6 +930,36 @@ class ToolReportIncidentProjectionTest {
 
     private fun event(arguments: String) = ToolEvent("private-event", "private-run", 1, "private-call", null, null, "github_issue", "github_issue", arguments, null, null, "FAILED")
 
+    @Test fun documentParserDiagnosticsArePrivateAndOnlyBoundToTheOriginalDownload() {
+        val call = event("""{"url":"https://private.example/document","extractDocument":true}""").copy(modelToolName = "read_url")
+        val receipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(call.callId, cached = false)
+        val causes = JsonArray(listOf(JsonPrimitive("java.lang.IllegalArgumentException")))
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Text("private parser message"),
+            true,
+            errorCode = "READER_FAILED",
+            dispatched = true,
+            executionReceipt = JsonObject(receipt + ("cause_types" to causes))
+        )
+        val fields = ToolReportDiagnostics.fields(call, result)
+        val report = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", fields, 1_800_000_000_000))
+        val expected = JsonPrimitive(IssueReportContext.identifierHash("tool-exception-type", "java.lang.IllegalArgumentException"))
+        assertEquals(JsonArray(listOf(expected)), report.values["exception_type_hashes"])
+        assertFalse(report.toString().contains("private"))
+        assertFalse(report.toString().contains("IllegalArgumentException"))
+        assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call.copy(callId = "foreign"), result))
+        assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, result.copy(dispatched = false)))
+        fun classified(problem: String) = ToolReportDiagnostics.fields(
+            call,
+            result.copy(executionReceipt = JsonObject(requireNotNull(result.executionReceipt) + ("document_problem" to JsonPrimitive(problem))))
+        )
+        assertEquals(fields["exception_type_hashes"], classified("NO_TEXT")["exception_type_hashes"])
+        assertFalse("exception_type_hashes" in classified("private message"))
+        val cached = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(call.callId, cached = true)
+        assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, result.copy(executionReceipt = JsonObject(cached + ("cause_types" to causes)))))
+    }
+
     @Test fun dispatchedToolFailureRetainsOnlyCallBoundObservedExceptionHashes() {
         val call = event("""{"url":"private"}""").copy(modelToolName = "read_url")
         val caught = dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence.attach(
@@ -946,6 +976,16 @@ class ToolReportIncidentProjectionTest {
         assertFalse(report.toString().contains("private"))
         assertFalse(report.toString().contains("IllegalStateException"))
         val receipt = requireNotNull(failure.executionReceipt)
+        for (code in listOf("APP_ERROR", "PRIVATE_UNKNOWN_CODE")) {
+            val bound = failure.copy(errorCode = code, executionReceipt = JsonObject(receipt + ("error_code" to JsonPrimitive(code))))
+            val projected = ToolReportDiagnostics.fields(call, bound)
+            assertEquals("tool_execution", projected["failed_stage"])
+            assertEquals("APP_ERROR", projected["tool_error_code"])
+            assertEquals(JsonArray(listOf(expected)), projected["exception_type_hashes"])
+            assertFalse(projected.toString().contains("PRIVATE_UNKNOWN_CODE"))
+            assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, bound.copy(callId = "foreign")))
+            assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, bound.copy(executionReceipt = JsonObject(receipt - "cause_types"))))
+        }
         for ((key, changed) in mapOf(
             "tool" to JsonPrimitive("web_search"),
             "call_id" to JsonPrimitive("different"),

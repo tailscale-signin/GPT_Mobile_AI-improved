@@ -677,13 +677,13 @@ class AgentToolResolverTest {
     }
 
     @Test
-    fun nativeAmazonRequiresIndependentGlobalAndProfileGrantsAndHonorsRemoteDisable() = runBlocking {
+    fun nativeAmazonSharesFreeSwitchAndHonorsRemoteDisable() = runBlocking {
         val provider = mockk<AmazonHtmlProvider>()
         val profile = PlatformV2(uid = "profile", name = "Research")
         val settings = ResolverFakeSettingRepository(listOf(profile))
         assertFalse(resolver(settings = settings, amazonFree = provider).resolve(profile.uid).any { it.modelToolName in AmazonNativeTool.names })
         settings.features = settings.features.withToolPluginEnabled(ToolPluginId.AMAZON_FREE, true)
-        assertFalse(resolver(settings = settings, amazonFree = provider).resolve(profile.uid).any { it.modelToolName in AmazonNativeTool.names })
+        assertTrue(resolver(settings = settings, amazonFree = provider).resolve(profile.uid).any { it.modelToolName in AmazonNativeTool.names })
         settings.features = settings.features.withProfileToolPluginEnabled(profile.uid, ToolPluginId.AMAZON_FREE, true).copy(remoteMcpConnections = false)
         val native = resolver(settings = settings, amazonFree = provider).resolve(profile.uid).filter { it.modelToolName in AmazonNativeTool.names }
         assertEquals(AmazonNativeTool.names, native.map { it.modelToolName }.toSet())
@@ -778,6 +778,8 @@ class AgentToolResolverTest {
         val discovery = resolver(dao = dao, settings = settings, vault = vault, amazonFree = mockk<AmazonHtmlProvider>())
         dao.upsertConnection(connection("shopping", ToolConnectionType.AMAZON_SERPAPI, secretRef = "serp"))
         suspend fun search() = discovery.resolve(profile.uid).filter { it.realToolName == AmazonSearchTool.SEARCH }
+        assertEquals(AmazonNativeTool.SEARCH, search().single().modelToolName)
+        settings.features = settings.features.withProfileToolPluginEnabled(profile.uid, ToolPluginId.AMAZON_FREE, false)
         assertTrue(search().isEmpty())
         settings.features = settings.features.withProfileToolPluginEnabled(profile.uid, ToolPluginId.AMAZON_FREE, true)
         assertEquals(AmazonNativeTool.SEARCH, search().single().modelToolName)
@@ -1689,7 +1691,7 @@ class AgentToolResolverTest {
     }
 
     @Test
-    fun `profile disables built in and bundled native tools independently`() = runBlocking {
+    fun `built in and bundled native switches apply across profiles`() = runBlocking {
         val registry = mockk<NativeMarketplaceRegistry>()
         val client = mockk<NativeMarketplaceClient>()
         coEvery { registry.load() } returns mapOf(
@@ -1708,16 +1710,16 @@ class AgentToolResolverTest {
         assertFalse(first.any { it.realToolName == "calculate_expression" || it.realToolName == "geocode" })
         assertTrue(first.any { it.realToolName == "restrooms" })
         val second = resolver.resolve("two")
-        assertTrue(second.any { it.realToolName == "calculate_expression" })
-        assertEquals(2, second.count { it.connectionUid == "optional-openstreetmap" })
+        assertFalse(second.any { it.realToolName == "calculate_expression" || it.realToolName == "geocode" })
+        assertEquals(1, second.count { it.connectionUid == "optional-openstreetmap" })
         assertFalse(resolver.resolve("two", ChatMcpToolConfig().withToolDisabled("optional-nominatim")).any { it.realToolName == "geocode" })
         settings.features = settings.features.withProfileToolPluginEnabled("one", "service:openstreetmap", false)
         assertFalse(resolver.resolve("one").any { it.connectionUid == "optional-openstreetmap" })
-        assertEquals(2, resolver.resolve("two").count { it.connectionUid == "optional-openstreetmap" })
+        assertFalse(resolver.resolve("two").any { it.connectionUid == "optional-openstreetmap" })
     }
 
     @Test
-    fun `profile service switch blocks already resolved MCP calls and preserves another profile`() = runBlocking {
+    fun `shared service switch blocks held MCP calls and preserves separate connection permissions`() = runBlocking {
         McpClientManagerTest.McpFixtureServer().use { server ->
             val dao = ResolverFakeToolConnectionDao()
             val settings = ResolverFakeSettingRepository()
@@ -1729,6 +1731,10 @@ class AgentToolResolverTest {
             settings.features = settings.features.withProfileToolPluginEnabled("one", "service:brave", false)
             assertFalse(resolver.resolve("one").any { it.connectionUid == "mcp-1" })
             assertTrue(held.tool.execute("disabled", buildJsonObject { put("text", "hello") }).isError)
+            assertFalse(resolver.resolve("two").any { it.connectionUid == "mcp-1" })
+            settings.features = settings.features.withToolPluginEnabled("service:brave", true)
+                .withProfileToolPluginEnabled("one", ToolPluginId.connection("mcp-1"), false)
+            assertFalse(resolver.resolve("one").any { it.connectionUid == "mcp-1" })
             val other = resolver.resolve("two").single { it.connectionUid == "mcp-1" }
             assertFalse(other.tool.execute("allowed", buildJsonObject { put("text", "hello") }).isError)
             settings.features = settings.features.withToolPluginEnabled("service:brave", false)

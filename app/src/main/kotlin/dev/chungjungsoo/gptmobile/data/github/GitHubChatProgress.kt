@@ -82,9 +82,29 @@ internal class GitHubChatProgress(
     private var terminal = false
     private var copilotUpdatePending = false
 
-    /** A fast cloud call must remain visible even if the final response starts before the ticker. */
+    private var firstFactShown = false
+
+    /** The event consumer flushes the first captured observation before a fast final answer can close progress. */
     @Synchronized fun immediateUpdates(): List<ApiState> = buildList {
-        if (!copilotUpdatePending || responseStarted || terminal || evidence?.closed == true) return@buildList
+        if (responseStarted || terminal || evidence?.closed == true) return@buildList
+        if (!copilotUpdatePending) {
+            if (evidence == null || firstFactShown || findingsPublished || pendingTransitions.isNotEmpty() || activeProblems.isNotEmpty()) return@buildList
+            // Only admit current, source-owned facts. Saved previews and arbitrary
+            // progress strings never enter this map. Keep the ordinary cadence.
+            val first = freshPublicText.values.firstOrNull { value ->
+                val key = GitHubProgressPresentation.lineKey(value)
+                value in recentSteps && key in factIdentities && key !in reportedFactKeys
+            } ?: return@buildList
+            val key = GitHubProgressPresentation.lineKey(first)
+            firstFactShown = true
+            initial = false
+            reportedFactKeys.add(key)
+            summary = GitHubRichSummaryPresentation.observationText(first)
+            lastSummaryKey = GitHubProgressPresentation.summaryKey(summary)
+            lastSummaryEvidenceEpoch = summaryEvidenceEpoch
+            add(ApiState.ActivitySummary(summary, modelAuthored = false, publicationId = publicationId(listOf(key))))
+            return@buildList
+        }
         copilotUpdatePending = false
         val at = now()
         admitSummary(at, allowFallback = false)?.let(::add)

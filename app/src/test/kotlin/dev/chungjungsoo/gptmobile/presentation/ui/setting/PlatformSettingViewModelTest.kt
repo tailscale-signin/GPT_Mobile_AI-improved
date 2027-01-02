@@ -334,7 +334,7 @@ class PlatformSettingViewModelTest {
     }
 
     @Test
-    fun `search picker saves the built-in choice for this profile without changing connected engines`() = runTest {
+    fun `search picker saves the shared built-in choice without changing other profiles connected engines`() = runTest {
         val settings = FakeSettingRepository()
         val stored = FakeToolConnectionDao().apply { upsertConnection(testConnection("search")) }
         val paired = mockk<PairedMarketplaceSync>(relaxUnitFun = true)
@@ -343,8 +343,8 @@ class PlatformSettingViewModelTest {
         runCurrent()
         val saved = settings.features.value
         assertFalse(saved.isToolPluginEnabledForProfile("profile-1", ToolPluginId.WEB_SEARCH))
-        assertTrue(saved.isToolPluginEnabledForProfile("profile-2", ToolPluginId.WEB_SEARCH))
-        assertTrue(saved.isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertFalse(saved.isToolPluginEnabledForProfile("profile-2", ToolPluginId.WEB_SEARCH))
+        assertFalse(saved.isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
         assertEquals("search", stored.bindings.single().connectionUid)
         model.selectSearchBackends(emptySet(), builtInChange = true)
         runCurrent()

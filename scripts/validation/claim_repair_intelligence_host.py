@@ -51,7 +51,9 @@ def port(name, text, scope):
     receipt['ports'][name] = {'sha256': sha(text.encode()), 'scope': scope}
 
 
-for name in ['github/GitHubClaimBatches', 'github/GitHubClaimRepair', 'github/GitHubClaimExtraction', 'github/GitHubCandidateBlocks', 'github/GitHubVerificationCatalog', 'agent/AgentContracts', 'agent/IntelligenceEffort', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'network/ProviderRetryPolicy', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'github/GitHubProposalRefusal']:
+port('Photos.kt', 'package dev.chungjungsoo.gptmobile.data.photos\nclass PhotoGroup\n',
+     'Display-only field of AgentToolResult. No photos are created or inspected by the claim verifier.')
+for name in ['agent/ToolContractFingerprint', 'github/GitHubAcceptanceRows', 'github/GitHubClaimBatches', 'github/GitHubClaimRepair', 'github/GitHubClaimExtraction', 'github/GitHubCandidateBlocks', 'github/GitHubVerificationCatalog', 'agent/AgentContracts', 'agent/IntelligenceEffort', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'network/ProviderRetryPolicy', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'github/GitHubProposalRefusal']:
     whole(base + name + '.kt')
 for name in ['GitHubClaimRepairTest', 'GitHubExecutionIntelligenceEvidenceTest', 'GitHubProposalRefusalBoundsTest']:
     whole(test + 'github/' + name + '.kt')
@@ -81,6 +83,8 @@ ports = eval(compile(ast.Expression(definition), boundary_path, 'eval'), {'heade
 receipt['boundary_source_sha256'] = sha((root / boundary_path).read_bytes())
 for name, code in ports.items():
     if name.startswith('Unused'):
+        if name == 'UnusedAgentDtos.kt':
+            code += 'class ProgressDeadlineOutcome private constructor()\n'
         if name == 'UnusedNetworkDtos.kt':
             code = code.replace('class ProviderLimitDecision\n', '') + 'class ProviderReportedCharge\n'
         port(name, code, 'Unused shape-only DTO; no fixture invokes its behavior')

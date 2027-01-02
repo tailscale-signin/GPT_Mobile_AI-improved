@@ -53,11 +53,12 @@ class NvidiaRequestPolicyTest {
     }
 
     @Test
-    fun hostedGptOssMapsFiveStopsWithoutChangingHardCaps() {
-        val expected = listOf("low", "low", "medium", "high", "high")
+    fun hostedGptOssMapsSevenStopsWithoutChangingHardCaps() {
+        val expected = listOf("low", "low", "medium", "medium", "high", "high", "high")
+        assertEquals(expected.size, IntelligenceEffort.orderedLevels.size)
         for (model in listOf("openai/gpt-oss-20b", "openai/gpt-oss-120b")) {
             val before = request(model).copy(maxTokens = 4096, toolChoice = "none")
-            for ((effort, wire) in IntelligenceEffort.entries.zip(expected)) {
+            for ((effort, wire) in IntelligenceEffort.orderedLevels.zip(expected)) {
                 val after = NvidiaRequestPolicy.prepareForTurn(
                     before,
                     "https://integrate.api.nvidia.com/v1",

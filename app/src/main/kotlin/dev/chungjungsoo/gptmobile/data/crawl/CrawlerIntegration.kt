@@ -31,10 +31,11 @@ internal object CrawlerIntegration {
         val profilePages = (features.profileBehavior[scope.profileUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()).normalized().maxCrawlPages
         val pageLimit = if (intelligenceSettings.enabled) intelligenceSettings.maxPages else minOf(config.crawlerMaxPages, profilePages, retrievalSettings.maxPages)
         val nativeCaching = caching && (features.pluginExecution[ToolPluginId.READ_URL]?.retrievalIntelligence?.caching != false)
-        val store = CrawlStore.forDirectory(context.filesDir)
+        val store by lazy { CrawlStore.forDirectory(context.filesDir) }
         val acceptedScope = scope.copy(persistent = scope.persistent && intelligenceSettings.persistentJobs)
-        val native = ReadUrlTool(documentContext = context)
-        val cached = CachedPageReader(store, acceptedScope, native, caching = nativeCaching, allowed = allowed)
+        val cached by lazy {
+            CachedPageReader(store, acceptedScope, ReadUrlTool(documentContext = context), caching = nativeCaching, allowed = allowed)
+        }
         val selected = features.profileBehavior[scope.profileUid]?.crawlerToolIds.orEmpty()
         val engines = buildList {
             if (config.crawlerNative && ":read_url" in selected) add(CrawlEngine("native", "Native HTML / PDF / Office", cached, allowed, nativeCaching))
@@ -46,6 +47,11 @@ internal object CrawlerIntegration {
                 add(CrawlEngine(engineId, resolved.connectionName ?: resolved.realToolName, resolved.tool, allowed = { allowed() && resolved.canReuseResult?.invoke() == true }))
             }
         }.distinctBy { it.id }.take(8)
+        // An installed plugin is not proof of an executable reader. Do not
+        // advertise managed research operations that would fail before dispatch.
+        // Preserve independently authorized search and read_url tools without
+        // silently selecting a reader or enabling an external service.
+        if (engines.isEmpty()) return tools
         val intelligence = network?.takeIf { intelligenceSettings.enabled }?.let { CrawlerIntelligenceController.create(store, acceptedScope, intelligenceSettings, profiles, primary, it, allowed) }
         val preferred = CrawlerProfileResolver.resolve(intelligenceSettings, profiles, primary).gateway
         val managed = if (
@@ -61,7 +67,7 @@ internal object CrawlerIntegration {
             chat?.isToolEnabled(listOf("read_url", ToolPluginId.READ_URL)) != false
         ) {
             val effort = chat?.research?.takeIf { it.researchToggle }?.let { selected ->
-                selected.effortPreset ?: IntelligenceEffort.fromSlider((selected.depth.coerceIn(1, 100) / 25f).roundToInt())
+                selected.effortPreset ?: IntelligenceEffort.standardLevels.get((selected.depth.coerceIn(1, 100) / 25f).roundToInt())
             } ?: chat?.intelligenceEffort ?: features.conversationIntelligenceEffort[scope.chatId]
             val searchAllowed = features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.WEB_SEARCH) &&
                 chat?.isToolEnabled(listOf("web_search", ToolPluginId.WEB_SEARCH)) != false &&

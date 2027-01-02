@@ -81,6 +81,8 @@ import dev.chungjungsoo.gptmobile.presentation.designsystem.AppShapes
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.choice
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.displayLabel
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.faceChoices
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.gatewayStatus
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.matches
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.meshChoice
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.FreeImageSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChoiceGrid
@@ -121,7 +123,7 @@ internal class StudioCatalogViewModel @Inject constructor(
 
     override suspend fun engines(route: String) = when (route) {
         "TRIPO" -> listOfNotNull(meshes.tripoOffer())
-        else -> meshes.discover(route == "OPENROUTER").filter { "generate" in it.operations }
+        else -> meshes.discover(route == "OPENROUTER").filter { "generate" in it.operations || !it.cloud && "smoke" in it.operations }
     }
 }
 
@@ -131,10 +133,10 @@ private val defaultsSaver = Saver<StudioDefaults, String>(
 )
 
 /** Merge the edited profile only. A switch changed elsewhere must never be flipped back on Save. */
-internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults): StudioDefaults = when (kind) {
-    StudioKind.IMAGE -> copy(image = draft.image)
+internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults, followOverride: Boolean? = null): StudioDefaults = when (kind) {
+    StudioKind.IMAGE -> copy(image = draft.image, autoSendImages = draft.autoSendImages)
     StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid, meshModelId = draft.meshModelId)
-}
+}.let { if (followOverride == null) it else it.copy(followChatQuality = followOverride) }
 
 private data class StudioDiscovery(
     val models: List<StudioModel> = emptyList(),
@@ -158,6 +160,9 @@ internal fun StudioDefaultsEditor(
         return
     }
     var draft by rememberSaveable(kind, stateSaver = defaultsSaver) { mutableStateOf(saved) }
+    // Null leaves the live shared preference alone when saving unrelated renderer settings.
+    var followOverride by rememberSaveable(kind) { mutableStateOf<Boolean?>(null) }
+    val followChatQuality = followOverride ?: saved.followChatQuality
     var confirming by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
@@ -206,7 +211,7 @@ internal fun StudioDefaultsEditor(
     val model = draft.image.select(models)
     val pinnedMesh = draft.meshChoice
     val engine = when {
-        pinnedMesh != null -> engines.singleOrNull { it.choice == pinnedMesh }
+        pinnedMesh != null -> engines.singleOrNull { pinnedMesh.matches(it) }
         route == "OPENROUTER" -> engines.singleOrNull()
         else -> engines.firstOrNull()
     }
@@ -231,19 +236,20 @@ internal fun StudioDefaultsEditor(
 
     fun close() {
         if (saving) return
-        if (saved.edited(kind, draft) == saved) onDismiss() else confirming = true
+        if (saved.edited(kind, draft, followOverride) == saved) onDismiss() else confirming = true
     }
 
     fun save() {
         if (saving || discovery.checking || problem != null) return
         val selection = draft
+        val follow = followOverride
         saving = true
         saveError = false
         scope.launch {
             try {
                 StudioPreferences.update(context) { latest ->
                     check(kind.enabled(latest))
-                    latest.edited(kind, selection)
+                    latest.edited(kind, selection, follow)
                 }
                 onDismiss()
             } catch (cancelled: CancellationException) {
@@ -270,6 +276,7 @@ internal fun StudioDefaultsEditor(
                         Text(kind.entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(
                             onClick = {
+                                followOverride = null
                                 edit(saved.edited(kind, StudioDefaults()))
                                 resetGeneration++
                             },
@@ -344,8 +351,39 @@ internal fun StudioDefaultsEditor(
                         }
                     }
                 }
+                StudioPanel("Chat quality", Icons.Rounded.Tune) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("studio.followChatQuality")
+                            .toggleable(followChatQuality, enabled = !saving, role = Role.Switch) {
+                                followOverride = it.takeIf { choice -> choice != saved.followChatQuality }
+                                saveError = false
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Follow chat intelligence", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Switch(followChatQuality, null, enabled = !saving)
+                    }
+                    StudioNote(
+                        if (followChatQuality) {
+                            "New chat requests use the intelligence slider for image quality and 3D detail. Higher settings can take longer and cost more."
+                        } else {
+                            "Use saved quality settings. Turn on to follow the chat slider in both Image Studio and 3D Studio."
+                        }
+                    )
+                }
                 if (image) {
-                    ImageDefaults(draft.image, model, saved.followChatQuality) { edit(draft.copy(image = it)) }
+                    StudioPanel("Automatic rendering", Icons.Rounded.Tune) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(draft.autoSendImages, role = Role.Switch) { edit(draft.copy(autoSendImages = it)) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Send image prompts automatically", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Switch(draft.autoSendImages, null)
+                        }
+                        StudioNote("Send explicit image requests to the default renderer immediately. A selected cloud renderer may receive prompts and photos and incur charges.")
+                    }
+                    ImageDefaults(draft.image, model, followChatQuality) { edit(draft.copy(image = it)) }
                 } else {
                     MeshDefaults(draft.mesh, draft.meshRoute, engine) { edit(draft.copy(mesh = it)) }
                 }
@@ -476,11 +514,11 @@ private fun ImageConnection(form: StudioForm, models: List<StudioModel>, model: 
     }
     StudioNote(
         when (form.route) {
-            null -> "Use your paired Gateway or this device. Cloud providers are never selected automatically."
+            null -> "Use your Gateway or this device. Cloud providers are never selected automatically."
             StudioRoute.DEVICE -> "Install the on-device engine and import a compatible model."
             StudioRoute.FREE -> "Add a free provider below, then check for models. Only enabled profiles appear."
             StudioRoute.HORDE -> "Public community workers can see your request."
-            StudioRoute.GATEWAY -> "Check your paired Gateway for available models."
+            StudioRoute.GATEWAY -> "Check your Gateway for available models."
             else -> "Choose an enabled profile. Review every cloud job before sending."
         }
     )
@@ -513,14 +551,16 @@ private fun MeshConnection(
         when (draft.meshRoute) {
             "TRIPO" -> "H3.5 Standard accepts text or 1–4 ordered views. Requires a key and review of paid usage."
             "OPENROUTER" -> "Check for compatible GLB models on your Global profiles. You’ll review the price before each job."
-            else -> "TRELLIS.2 INT8 uses one reference image."
+            else -> "Choose a model on this PC. Open 3D Studio to download more Gateway models. Each model needs its own GPU test."
         }
     )
     if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {
         val cloud = draft.meshRoute == "OPENROUTER"
-        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else it.name }
+        val plans = listOf("Choose before sending") + engines.map {
+            if (cloud) "${it.displayLabel} · ${it.modelId}" else "${it.displayLabel} · ${it.gatewayStatus}"
+        }
         val index = if (draft.meshProfileUid == null) 0 else engine?.let { engines.indexOf(it) + 1 } ?: -1
-        val label = if (cloud) "Profile and 3D model" else "Saved profile"
+        val label = "Profile and 3D model"
         StudioSelect(label, plans.getOrNull(index) ?: "Choose another", plans, index) {
             val selection = engines.getOrNull(it - 1)?.choice
             onChange(draft.copy(meshProfileUid = selection?.uid, meshModelId = selection?.modelId))
@@ -553,7 +593,7 @@ private fun ImageDefaults(form: StudioForm, model: StudioModel?, followChatQuali
         }
         StudioQualitySlider(form, onChange)
         if (followChatQuality) {
-            StudioNote("Quality follows chat intelligence. This slider sets the fallback. Change this in Free Image Providers.")
+            StudioNote("This sets image quality when chat intelligence is unavailable.")
         }
         StudioSelect("Style", form.style.ifBlank { "Original" }, styles) {
             onChange(form.copy(style = if (it == 0) "" else styles[it]))

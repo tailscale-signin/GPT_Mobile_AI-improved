@@ -106,20 +106,37 @@ internal object GitHubReviewComparison {
      * An old single-item receipt need not contain a timestamp. Multiple items
      * must each carry valid creation evidence, with no duplicate IDs or ties.
      * This is read-only selection, not authorization to modify the selected PR.
-     *
-     * In the repository of this app, [buildBranch] names the branch that the running build came from. Its
-     * PR holds the code that the person uses, so it comes before a newer PR for something else. Only a PR
-     * stacked on that branch, and updated after it, can take its place.
+     * The running build is evidence for an installed-build comparison, not a
+     * replacement for an explicit latest/newest PR target.
      */
-    internal fun latestOpenPullNumber(result: JsonObject, items: JsonArray?, buildBranch: String = ""): Int? {
+    internal fun latestOpenPullNumber(result: JsonObject, items: JsonArray?): Int? {
         if (items.isNullOrEmpty() ||
             items.size > 100 ||
             result["has_more"] != JsonPrimitive(false) ||
-            result["pagination_inconsistent"] == JsonPrimitive(true) ||
-            result["complete"] == JsonPrimitive(false) ||
-            (result["total_count"] as? JsonPrimitive)?.intOrNull?.let { it != items.size } == true
+            "page" in result &&
+            result["page"] != JsonPrimitive(1) ||
+            "total_count" in result &&
+            result["total_count"] != JsonPrimitive(items.size) ||
+            "complete" in result &&
+            result["complete"] != JsonPrimitive(true) ||
+            listOf("upstream_has_more", "pagination_inconsistent", "truncated", "observationTruncated").any { it in result && result[it] != JsonPrimitive(false) }
         ) {
             return null
+        }
+        // A locally complete display page is insufficient when the upstream inventory
+        // is partial or changed mid-scan. Keep older single-page observations usable.
+        if ("pagination_progress" in result) {
+            val page = result["pagination_progress"] as? JsonObject ?: return null
+            if ("remote_page" in page &&
+                page["remote_page"] != JsonPrimitive(1) ||
+                "complete" in page &&
+                page["complete"] != JsonPrimitive(true) ||
+                "unique_records_observed" in page &&
+                page["unique_records_observed"] != JsonPrimitive(items.size) ||
+                page["upstream_changed_during_traversal"] == JsonPrimitive(true)
+            ) {
+                return null
+            }
         }
         val rows = items.map { it as? JsonObject ?: return null }
         val numbers = rows.map { row ->
@@ -131,23 +148,12 @@ internal object GitHubReviewComparison {
         if (rows.any { !it.text("state").equals("open", true) }) return null
         fun time(row: JsonObject, key: String) = runCatching { java.time.Instant.parse(row.text(key)) }.getOrNull()
         val dated = rows.mapIndexed { index, row -> numbers[index] to (time(row, "created_at") ?: return null) }
-        fun ref(row: JsonObject, side: String) = (row[side] as? JsonObject)?.text("ref").orEmpty()
-        val own = rows.indices.singleOrNull { buildBranch.isNotBlank() && ref(rows[it], "head") == buildBranch }
-        if (own != null) {
-            val ownUpdate = time(rows[own], "updated_at") ?: return numbers[own]
-            return rows.indices.filter { ref(rows[it], "base") == buildBranch }
-                .mapNotNull { index -> time(rows[index], "updated_at")?.takeIf { it > ownUpdate }?.let { numbers[index] to it } }
-                .maxByOrNull { it.second }?.first ?: numbers[own]
-        }
         val newest = dated.maxByOrNull { it.second } ?: return null
         return newest.first.takeIf { dated.count { candidate -> candidate.second == newest.second } == 1 }
     }
 
-    /** The branch of the running app matters only when the inventory is for the app's own repository. */
-    private fun buildBranch(repository: String): String {
-        val build = GitHubOwnerSteps.runningBuild()
-        return build.branch.takeIf { repository.isNotBlank() && build.repository.equals(repository, ignoreCase = true) }.orEmpty()
-    }
+    /** Why "the latest PR" means this one. The person and the model both see it. */
+    fun latestSelectionReason(): String = "It was the newest created open pull request in the verified inventory when this task selected its target."
 
     private enum class PullSelector { ONE, BRANCHES }
 
@@ -207,6 +213,13 @@ internal object GitHubReviewComparison {
     fun comparisonOnly(requirement: String): Boolean = Regex(
         "(?i)(?:inspect|resolve|establish|identify|compare|report) (?:the )?(?:exact )?(?:head/base|base/head|head and base|base and head) (?:revisions|commits)(?: and (?:the )?changed files)?[.!]?"
     ).matches(requirement.trim())
+
+    /** Changed line ranges of a verified comparison that no wave has requested yet. */
+    fun unreadRanges(task: String, receipts: Map<String, JsonObject>): Int {
+        if (!matches(task)) return 0
+        val checkpoint = plan(task, emptyList(), receipts)?.checkpoint?.takeIf { it["comparison_verified"] == JsonPrimitive(true) } ?: return 0
+        return ((checkpoint["source_work_queue"] as? JsonObject)?.get("remaining_windows") as? JsonPrimitive)?.intOrNull ?: 0
+    }
 
     fun comparisonIncompleteReason(task: String, receipts: Map<String, JsonObject>): String? =
         plan(task, emptyList(), receipts)?.checkpoint?.takeIf { it["comparison_verified"] != JsonPrimitive(true) }?.text("detail")
@@ -710,7 +723,8 @@ internal object GitHubReviewComparison {
             val candidates = work.recipes.mapNotNull { recipe ->
                 val raw = recipe["arguments"] as? JsonObject ?: return@mapNotNull null
                 val arguments = GitHubReviewWave.boundedArguments(raw, sourceRangesPerCall)
-                val candidate = call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
+                val issuedRange = (arguments["ranges"] as? JsonArray)?.any { it is JsonObject && "start_offset" in it } == true
+                val candidate = call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments || issuedRange })
                 if (candidate != null && firstAdmission == null) firstAdmission = requiredRead to schemaObservation
                 if (candidate == null && requiredRead != null && blockedAdmission == null) blockedAdmission = requiredRead to schemaObservation
                 candidate
@@ -806,7 +820,7 @@ internal object GitHubReviewComparison {
                     val changed = changedFiles.mapNotNull { it.text("filename").takeIf(String::isNotBlank) }.toSet()
                     val readPaths = eligible.filter { targetReceipt(it) && operation(it) == "github_read" && data(it).text("commit_sha") in setOf(base, head) }
                         .groupBy { data(it).text("commit_sha") }
-                        .mapValues { (_, rows) -> rows.flatMapTo(mutableSetOf(), GitHubCriterionAcceptance::observedSourcePaths) }
+                        .mapValues { (_, rows) -> GitHubEvidenceProjection.reviewCoverage(rows) }
                     val headPaths = readPaths[head].orEmpty()
                     val basePaths = readPaths[base].orEmpty()
                     val read = changedFiles.filter { file ->
@@ -1272,7 +1286,7 @@ internal object GitHubReviewComparison {
             // PR appearing during continuation cannot silently replace it.
             val prior = inventories.firstOrNull { row ->
                 row["success"] == JsonPrimitive(true) &&
-                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray, buildBranch(row.text("repository"))) != null
+                    latestOpenPullNumber(data(row), (data(row)["items"] ?: data(row)["pull_requests"]) as? JsonArray) != null
             } ?: inventories.lastOrNull()
             if (prior == null) {
                 val selected = nativeTarget ?: return state("HEAD_REQUIRED", "Select an authorized repository before resolving its latest open PR.")
@@ -1293,7 +1307,7 @@ internal object GitHubReviewComparison {
             }
             val result = data(prior)
             val items = (result["items"] ?: result["pull_requests"]) as? JsonArray
-            val number = latestOpenPullNumber(result, items, buildBranch(prior.text("repository")))
+            val number = latestOpenPullNumber(result, items)
             if (number == null) {
                 return state("PR_SELECTION_REQUIRED", "The latest-PR selector could not establish the newest open PR from a complete inventory. Specify the intended PR number; no branch or baseline was guessed.")
             }

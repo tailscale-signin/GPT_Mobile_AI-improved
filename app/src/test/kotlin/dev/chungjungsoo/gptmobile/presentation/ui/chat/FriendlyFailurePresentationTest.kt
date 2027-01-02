@@ -23,6 +23,15 @@ class FriendlyFailurePresentationTest {
         assertEquals("This task used all of its allowed steps. Progress is saved.", friendlyFailureMessage("TOOL_BUDGET_EXHAUSTED"))
     }
 
+    @Test fun gitHubRecoveryShowsSpecificAdviceWithoutLeakingDetails() {
+        val source = friendlyFailureMessage("GITHUB_TASK_SOURCE_MISMATCH: private-branch")
+        assertEquals("GitHub could not confirm the selected pull request revision. Review the selected branch and refresh the pull request.", source)
+        val unknown = friendlyFailureMessage("DISPATCH_OUTCOME_UNKNOWN: network timeout, GITHUB_TASK_INCOMPLETE")
+        assertEquals("A previous action may have gone through. Check its status before repeating it.", unknown)
+        val exhausted = friendlyFailureMessage("OUTPUT_CONTINUATION_BUDGET_EXHAUSTED: private model")
+        assertEquals("The answer reached its length limit. Review the saved progress and ask for the remaining findings.", exhausted)
+    }
+
     /** Every line is a failure of the captured session that a person saw as technical text or as a wrong cause. */
     @Test fun unavailableProfilesAndLimitsNameTheNextStep() {
         for ((detail, shown) in mapOf(

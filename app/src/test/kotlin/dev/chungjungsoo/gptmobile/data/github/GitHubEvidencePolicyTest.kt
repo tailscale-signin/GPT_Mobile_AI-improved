@@ -28,6 +28,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePolicyTest {
+    @Test fun metadataOnlyFixRequestNamesTheInvestigationAndTheListScope() {
+        val receipt = json("""{"tool":"github_pr","arguments":{"action":"list","state":"open"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"complete":true}}""")
+        val answer = json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/complete","value":true}]}""")
+        val task = "Fix the preview in Chat.kt"
+        val (text, report) = GitHubEvidencePolicy.render(answer, mapOf("r" to receipt), 1001, 0, task)
+        assertTrue(text, text.startsWith("# Investigation findings"))
+        assertTrue(text, text.contains("Open PR list captured"))
+        assertFalse(text, text.contains("| Complete |"))
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        val sha = "a".repeat(40)
+        val committed = json("""{"tool":"github","arguments":{"action":"commit_files"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"source_head_sha":"$sha","result":{"sha":"$sha","committed":true}}""")
+        fun heading(change: JsonObject) = GitHubEvidencePolicy.render(answer, mapOf("r" to receipt, "change" to change), 1001, 0, task).first.substringBefore('\n')
+        assertEquals("# Implementation update", heading(committed))
+        assertEquals("# Investigation findings", heading(JsonObject(committed + ("trusted" to JsonPrimitive(false)))))
+        assertEquals("# Investigation findings", heading(JsonObject(committed + ("result" to json("""{"sha":"$sha","committed":false}""")))))
+        assertEquals("# Investigation findings", heading(JsonObject(committed + ("error_code" to JsonPrimitive("REMOTE_OUTCOME_UNKNOWN")))))
+    }
+
     @Test fun staleCurrentClaimsRetainHistoricalValueAndTimeWithoutPassingAcceptance() {
         val receipt = json("""{"tool":"github_issue","arguments":{"action":"list"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"total_count":3}}""")
         val answer = json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/total_count","value":3}]}""")
@@ -50,6 +68,27 @@ class GitHubEvidencePolicyTest {
             assertFalse("historical_findings" in invalidReport)
             assertEquals(JsonPrimitive(false), invalidReport["completion_verified"])
         }
+    }
+
+    @Test fun aWrongCiLabelKeepsTheVerifiedValueAndProvesNothingAboutCi() {
+        val receipt = json("""{"tool":"github_issue","arguments":{"action":"list"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"total_count":3}}""")
+        fun claim(value: Int) = GitHubEvidencePolicy.render(
+            json("""{"claims":[{"kind":"ci_observation","receipt_id":"r","pointer":"/total_count","value":$value}]}"""),
+            mapOf("r" to receipt),
+            1000,
+            0,
+            "Show current issue count"
+        ).second.getValue("claims").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("VERIFIED"), claim(3)["status"])
+        assertEquals(JsonPrimitive("OBSERVATION"), claim(3)["evidence_type"])
+        assertFalse(claim(4).toString(), claim(4)["status"] == JsonPrimitive("VERIFIED"))
+    }
+
+    @Test fun aListedPullRequestIsNamedByItsNumberAndNotByTheBranch() {
+        val receipt = json("""{"tool":"github_context","arguments":{"action":"status","branch":"main"},"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"data":{"open_pull_requests":[{"number":7,"title":"Steady scrolling"}]}}}""")
+        val (text, _) = GitHubEvidencePolicy.render(json("""{"claims":[{"kind":"fact","receipt_id":"r","pointer":"/data/open_pull_requests/0/title","value":"Steady scrolling"}]}"""), mapOf("r" to receipt), 1000, 0, "Show repository status")
+        assertTrue(text, text.contains("| PR 7 · Title | Steady scrolling |"))
+        assertFalse(text, text.contains("Branch main · PR"))
     }
 
     @Test fun savedPageFailureNamesTheMissingReaderResourceInsteadOfClaimingCallExhaustion() {
@@ -833,7 +872,7 @@ class GitHubEvidencePolicyTest {
                 emit(ProviderEvent.Completed)
             }
         }
-        val gate = GitHubVerifiedSession(session("private"), GitHubEvidenceBook("b", "o/r", "main", emptySet()), "fix", { 8192 }, { extractor }, {}, {})
+        val gate = GitHubVerifiedSession(session("private"), GitHubEvidenceBook("b", "o/r", "main", emptySet()), "fix", { 8192 }, { extractor }, {}, {}, computationDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         val events = gate.streamRound(emptyList(), emptyList()).toList()
         assertEquals(1, attempts)
         val terminal = events.last() as ProviderEvent.Failed

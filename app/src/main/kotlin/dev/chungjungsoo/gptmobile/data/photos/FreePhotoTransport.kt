@@ -2,6 +2,11 @@ package dev.chungjungsoo.gptmobile.data.photos
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
+import android.graphics.Rect
+import android.media.FaceDetector
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
@@ -12,12 +17,15 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -28,22 +36,21 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val MAX_METADATA = 1_900_000
-private const val MAX_PREVIEW = 1024 * 1024
+internal const val MAX_PREVIEW = 1024 * 1024
 private const val MAX_TURN = 14 * MAX_PREVIEW
-private const val MAX_EDGE = 1024
-private const val MAX_PIXELS = 512_000
 private val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
 
 /** A new instance owns each accepted turn. No profile headers, automatic retries or redirect hops. */
 internal class FreePhotoTransport(
     private val networkClient: NetworkClient,
     private val cooldowns: PhotoHostCooldowns,
+    chatId: Int? = null,
     private val permitted: suspend () -> Boolean
 ) {
-    constructor(networkClient: NetworkClient, permitted: suspend () -> Boolean) : this(networkClient, sharedCooldowns, permitted)
+    constructor(networkClient: NetworkClient, chatId: Int? = null, permitted: suspend () -> Boolean) : this(networkClient, sharedCooldowns, chatId, permitted)
 
     private val budget = PhotoByteBudget()
-    private val previews = PhotoPreviewSession()
+    private val previews = PhotoPreviewSession(chatId)
     private val refusedHosts = ConcurrentHashMap.newKeySet<String>()
     val accessDenied: Boolean get() = refusedHosts.isNotEmpty()
 
@@ -69,6 +76,9 @@ internal class FreePhotoTransport(
         val bytes = fetch(PhotoRequest(hit.thumbnail), true) ?: return null
         return withContext(Dispatchers.Default) { previews.admit(hit, bytes) }
     }
+
+    /** Loads a saved photo again. Its address came from storage, so every host, type and size check still applies. */
+    suspend fun reload(hit: PhotoHit): ByteArray? = fetch(PhotoRequest(hit.thumbnail), true)
 
     private suspend fun fetch(request: PhotoRequest, image: Boolean): ByteArray? {
         val host = request.approvedHost(image) ?: return null
@@ -252,24 +262,37 @@ internal class PhotoByteBudget(private var remaining: Int = MAX_TURN) {
     }
 }
 
-/** Equal bytes have the same opaque identity only within this turn. */
-internal class PhotoPreviewSession {
+/** Equal bytes have the same opaque identity only within this turn. Without a [chatId], photos stay in memory. */
+internal class PhotoPreviewSession(private val chatId: Int? = null) {
     private val salt = UUID.randomUUID().toString().encodeToByteArray()
 
     fun admit(hit: PhotoHit, bytes: ByteArray): PhotoHit? {
         if (bytes.size !in 1..MAX_PREVIEW) return null
         val digest = MessageDigest.getInstance("SHA-256").apply { update(salt) }.digest(bytes)
         val key = Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        val bounds = previewBounds(bytes) ?: return null
+        val width = bounds.outWidth
+        val height = bounds.outHeight
         if (PhotoPreviewCache.get(key) == null) {
-            decodePreview(bytes)?.recycle() ?: return null
+            decodePreview(bytes, PhotoDetail.STANDARD, bounds)?.recycle() ?: return null
             PhotoPreviewCache.put(key, bytes)
+            chatId?.let { SavedPhotos.shared?.remember(it, key, bytes) }
         }
-        return hit.copy(thumbnail = "", original = "", previewId = key)
+        return hit.copy(
+            original = "",
+            previewId = key,
+            previewWidth = width,
+            previewHeight = height,
+            previewVariants = emptyMap(),
+            markedPreview = PhotoRelevance.likelyMarked(hit)
+        ).also {
+            PhotoDeliveryTrace.record(PhotoDeliveryTrace.Stage.PREVIEW_ADMITTED, it)
+        }
     }
 }
 
-/** Memory only. Evicted, restored and unknown references must never initiate a network fetch. */
-private object PhotoPreviewCache {
+/** The photos in use now. [SavedPhotos] answers for everything else. */
+internal object PhotoPreviewCache {
     private val items = LinkedHashMap<String, ByteArray>(64, 0.75f, true)
     private var size = 0
 
@@ -287,29 +310,127 @@ private object PhotoPreviewCache {
     }
 }
 
-internal suspend fun loadPhotoPreview(hit: PhotoHit): Bitmap? {
-    val bytes = PhotoPreviewCache.get(hit.previewId) ?: return null
-    return withContext(Dispatchers.Default) { decodePreview(bytes) }
+/** Memory, then this phone's saved copy, then the address in the message. */
+internal suspend fun loadPhotoPreview(hit: PhotoHit, chatId: Int? = null, detail: PhotoDetail = PhotoDetail.STANDARD): Bitmap? {
+    val bytes = PhotoPreviewCache.get(hit.previewId) ?: SavedPhotos.shared?.load(hit, chatId) ?: return null
+    return withContext(Dispatchers.Default) { decodePreview(bytes, detail) }
 }
 
-private fun decodePreview(bytes: ByteArray): Bitmap? {
+private fun previewBounds(bytes: ByteArray): BitmapFactory.Options? {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     val w = options.outWidth
     val h = options.outHeight
     if (options.outMimeType !in imageTypes || w !in 48..8192 || h !in 48..8192 || w.toLong() * h > 12_000_000L) return null
-    var sample = 1
+    return options
+}
 
-    // Some codecs round each dimension up independently for odd-sized images.
-    fun sampled(dimension: Int) = (dimension + sample - 1) / sample
-    while (sampled(maxOf(w, h)) > MAX_EDGE || sampled(w) * sampled(h) > MAX_PIXELS) sample *= 2
+internal fun decodePreview(bytes: ByteArray, detail: PhotoDetail = PhotoDetail.STANDARD): Bitmap? =
+    previewBounds(bytes)?.let { decodePreview(bytes, detail, it) }
+
+private fun decodePreview(bytes: ByteArray, detail: PhotoDetail, options: BitmapFactory.Options): Bitmap? {
+    val target = detail.targetSize(options.outWidth, options.outHeight)
+    if (target != null) {
+        // Decode to the target directly. Doubling the sample for a small overrun can discard most of the detail.
+        val scaled = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                val size = info.size
+                val rotated = size.width == options.outHeight && size.height == options.outWidth
+                require(rotated || size.width == options.outWidth && size.height == options.outHeight)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                if (rotated) decoder.setTargetSize(target.height, target.width) else decoder.setTargetSize(target.width, target.height)
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (scaled != null) {
+            val exact = scaled.width == target.width && scaled.height == target.height
+            val rotated = scaled.width == target.height && scaled.height == target.width
+            if (exact || rotated) return scaled
+            scaled.recycle()
+        }
+    }
     options.inJustDecodeBounds = false
-    options.inSampleSize = sample
+    options.inSampleSize = detail.sampleSize(options.outWidth, options.outHeight)
     options.inPreferredConfig = Bitmap.Config.ARGB_8888
     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-    if (maxOf(bitmap.width, bitmap.height) > MAX_EDGE || bitmap.width.toLong() * bitmap.height > MAX_PIXELS) {
+    if (maxOf(bitmap.width, bitmap.height) > detail.edge || bitmap.width.toLong() * bitmap.height > detail.pixels) {
         bitmap.recycle()
         return null
     }
     return bitmap
+}
+
+/** Inspect only already-authorized, locally cached pixels. Never infer a person's identity from a face. */
+internal fun cachedPhotoQuality(hit: PhotoHit, portrait: Boolean): Int {
+    val bytes = PhotoPreviewCache.get(hit.previewId) ?: return 0
+    val bitmap = decodePreview(bytes) ?: return 0
+    return try {
+        decodedPhotoQuality(bitmap, portrait, PhotoDetail.resolution(hit.previewWidth, hit.previewHeight))
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** Bounded sampling rewards resolution, contrast and detail; a detected face is a composition hint only. */
+internal fun decodedPhotoQuality(bitmap: Bitmap, portrait: Boolean, resolution: Int = PhotoDetail.resolution(bitmap.width, bitmap.height)): Int {
+    if (bitmap.isRecycled || bitmap.width < 32 || bitmap.height < 32) return 0
+    val samples = 16
+    var sum = 0.0
+    var squares = 0.0
+    var edges = 0
+    var comparisons = 0
+    var opaque = 0
+    val previous = IntArray(samples)
+    for (y in 0 until samples) {
+        var left = 0
+        for (x in 0 until samples) {
+            val pixel = bitmap.getPixel(x * (bitmap.width - 1) / (samples - 1), y * (bitmap.height - 1) / (samples - 1))
+            if (pixel ushr 24 >= 128) opaque++
+            val light = (((pixel ushr 16) and 255) * 77 + ((pixel ushr 8) and 255) * 150 + (pixel and 255) * 29) shr 8
+            sum += light
+            squares += light.toDouble() * light
+            if (x > 0) {
+                edges += abs(light - left)
+                comparisons++
+            }
+            if (y > 0) {
+                edges += abs(light - previous[x])
+                comparisons++
+            }
+            left = light
+            previous[x] = light
+        }
+    }
+    val count = samples * samples
+    if (opaque < count / 2) return 0
+    val contrast = sqrt((squares / count - (sum / count) * (sum / count)).coerceAtLeast(0.0))
+    val detail = edges.toDouble() / comparisons
+    if (contrast < 5 || detail < 1) return 0
+    val texture = (if (contrast >= 20) 2 else 1) + if (detail >= 8) 2 else 0
+    return resolution + texture + if (portrait && hasSinglePhotoFace(bitmap)) 2 else 0
+}
+
+/** Local, transient composition check. A missed detection never disqualifies a photo. */
+private fun hasSinglePhotoFace(bitmap: Bitmap): Boolean {
+    val scale = minOf(1f, 320f / maxOf(bitmap.width, bitmap.height))
+    val width = (bitmap.width * scale).toInt() and -2
+    val height = (bitmap.height * scale).toInt()
+    if (minOf(width, height) < 32) return false
+    val preview = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+    return try {
+        Canvas(preview).drawBitmap(bitmap, null, Rect(0, 0, width, height), null)
+        val faces = arrayOfNulls<FaceDetector.Face>(2)
+        FaceDetector(width, height, 2).findFaces(preview, faces) == 1 &&
+            (faces.first()?.confidence() ?: 0f) >= 0.5f
+    } catch (_: RuntimeException) {
+        false
+    } catch (_: LinkageError) {
+        false
+    } finally {
+        preview.recycle()
+    }
 }

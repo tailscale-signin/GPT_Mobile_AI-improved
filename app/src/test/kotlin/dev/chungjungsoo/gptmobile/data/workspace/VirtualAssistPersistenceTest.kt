@@ -63,6 +63,23 @@ class VirtualAssistPersistenceTest {
             assertEquals(chat, saved.chat)
             workspace.dao.delete(entry.id)
             assertNull(publish())
+
+            val recurring = task.copy(hours = 24, search = true)
+            val repeatEntry = entry.copy(id = "assist_" + UUID.randomUUID(), payload = workspace.json.encodeToString(recurring))
+            workspace.dao.save(repeatEntry)
+            suspend fun nextResult(message: String): Int {
+                val active = requireNotNull(workspace.dao.get(repeatEntry.id))
+                val next = requireNotNull(store.decode(active)).copy(due = System.currentTimeMillis() + ASSIST_DAY)
+                return requireNotNull(store.publish(active, next, "Blender", message, "selected", options))
+            }
+            val conversation = nextResult("First update")
+            assertEquals(conversation, nextResult("Second update"))
+            val turns = dao.rawGetMessages(conversation)
+            assertEquals(4, turns.size)
+            assertEquals(2, turns.filter { it.platformType != null }.map { it.linkedMessageId }.distinct().size)
+            db.chatRoomDao().updateArchived(conversation, true)
+            assertTrue(conversation != nextResult("New update"))
+            assertEquals(4, dao.rawGetMessages(conversation).size)
         } finally {
             db.close()
         }

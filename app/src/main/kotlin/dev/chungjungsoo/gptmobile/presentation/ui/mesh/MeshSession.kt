@@ -11,9 +11,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_LIMIT
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshDownload
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
@@ -22,6 +24,10 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.NexusLinkClient
 import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
+import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
+import dev.chungjungsoo.gptmobile.studio.mesh.allowSubmission
+import dev.chungjungsoo.gptmobile.studio.mesh.canCheckPhoto
+import dev.chungjungsoo.gptmobile.studio.mesh.converting
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
 import dev.chungjungsoo.gptmobile.studio.mesh.meshError
@@ -65,7 +71,10 @@ internal class MeshJobs(
     val resume: suspend (String) -> Unit,
     val tripoOffer: suspend () -> MeshEngine? = { null },
     val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") },
-    val tripoAccess: Flow<Boolean> = flowOf(false)
+    val tripoAccess: Flow<Boolean> = flowOf(false),
+    val discoverForImage: suspend (String?) -> List<MeshEngine> = { discover(false) },
+    val downloads: suspend (MeshEngine, MeshDownload?) -> List<MeshDownload> = { _, _ -> emptyList() },
+    val checkPhoto: suspend (String) -> Unit = { error("No Gateway status reader") }
 ) {
     val library by lazy(store)
 }
@@ -80,7 +89,20 @@ internal class MeshSession(
 
     @Inject constructor(@ApplicationContext context: Context, manager: MeshManager) : this(
         context,
-        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo, manager.observeTripoEnabled()),
+        MeshJobs(
+            { manager.library },
+            manager::open,
+            manager::discover,
+            manager::start,
+            manager::stop,
+            manager::resume,
+            manager::tripoOffer,
+            manager::editTripo,
+            manager.observeTripoEnabled(),
+            manager::discoverForImage,
+            manager::downloads,
+            manager::checkPhoto
+        ),
         { manager.nexus }
     )
 
@@ -96,6 +118,7 @@ internal class MeshSession(
     var visible by mutableStateOf(false)
     var composerOptions by mutableStateOf(MeshOptions())
     private var preferences = StudioDefaults()
+    private var referenceGateway: MeshChoice? = null
     var generationEnabled by mutableStateOf(true)
         private set
 
@@ -112,6 +135,7 @@ internal class MeshSession(
             value.meshChoice != preferences.meshChoice
         ) {
             composerOptions = value.mesh
+            referenceGateway = null
         }
         preferences = value
         generationEnabled = value.meshEnabled
@@ -145,7 +169,12 @@ internal class MeshSession(
 
     fun bindLinkRoom(roomId: Int, createdAt: Long) {
         val room = roomId to createdAt
-        if (linkRoom != null && linkRoom != room) linkId = null
+        if (linkRoom != null && linkRoom != room) {
+            cancelImageConnection()
+            linkId = null
+            inlineModel = null
+            restoredInline = false
+        }
         linkRoom = room
     }
 
@@ -213,16 +242,55 @@ internal class MeshSession(
         }
     }
 
+    private var restoredInline = false
+    var preparingImage by mutableStateOf<String?>(null)
+        private set
+
+    var connectingImage by mutableStateOf(false)
+        private set
+
+    /** Cancellation ends at discovery. Once staging starts, the durable job owns cancellation. */
+    fun cancelImageConnection() {
+        if (!connectingImage || preparingImage == null) return
+        task?.cancel()
+        connectingImage = false
+        preparingImage = null
+        busy = false
+    }
+
+    /** Reattach the newest conversion after process death without resubmitting or undoing Collapse. */
+    fun restoreInline(roomId: Int, roomCreated: Long) {
+        if (privateMode || !historyReady || restoredInline || roomId <= 0 || linkRoom != (roomId to roomCreated)) return
+        restoredInline = true
+        if (inlineModel == null) {
+            // A newer export or diagnostic job must not hide a usable conversion.
+            inlineModel = records.value.firstOrNull {
+                it.roomId == roomId &&
+                    it.roomCreated == roomCreated &&
+                    it.imageShortcut &&
+                    it.inlineGeneration &&
+                    (it.active || it.phase == "done" && it.file == "model.glb")
+            }?.id
+        }
+    }
+
     /** Only the selected chat card owns a renderer. A Studio dialog takes priority. */
-    fun previewInChat(row: MeshRecord) {
-        if (privateMode || busy || visible || row.roomId <= 0 || row.engine?.tripo != true) return
+    fun previewInChat(row: MeshRecord) = selectInChat(row, inlineModel != row.id)
+
+    fun selectInChat(row: MeshRecord, model: Boolean) {
+        if (privateMode || busy || visible || row.roomId <= 0 || !row.inlineGeneration) return
+        if (row.imageShortcut && linkRoom != (row.roomId to row.roomCreated)) return
         if (records.value.none { it.id == row.id && it.roomId == row.roomId && it.roomCreated == row.roomCreated && it.phase == "done" }) return
         error = null
-        inlineModel = row.id.takeUnless { it == inlineModel }
+        if (model) {
+            inlineModel = row.id
+        } else if (inlineModel == row.id) {
+            inlineModel = null
+        }
     }
 
     fun returnToChat(row: MeshRecord) {
-        if (privateMode || row.roomId <= 0 || row.engine?.tripo != true || detail != row.id) return
+        if (privateMode || row.roomId <= 0 || !row.inlineGeneration || detail != row.id) return
         inlineModel = row.id
         visible = false
         detail = null
@@ -247,10 +315,14 @@ internal class MeshSession(
         checking = false
         dismiss()
         historyReady = false
+        restoredInline = false
+        connectingImage = false
+        preparingImage = null
         records.value = emptyList()
         inlineModel = null
         release()
         privateMode = protectedChat
+        referenceGateway = null
         composerOptions = preferences.mesh
         watch = viewModelScope.launch {
             try {
@@ -273,14 +345,15 @@ internal class MeshSession(
     }
 
     /** The popup carries only output options. A connection check is an explicit, one-shot action. */
-    fun review(form: MeshDraft?, target: MeshReview) {
+    fun review(form: MeshDraft?, target: MeshReview, preserveOptions: Boolean = false) {
         if (busy || visible || !generationEnabled) return
         if (target == MeshReview.TRIPO && !tripoAvailable) {
             show()
             if (!privateMode) error = "Enable Tripo 3D in Plugins & Tools to review this request."
             return
         }
-        show((form ?: MeshDraft()).copy(options = composerOptions))
+        val initial = form ?: MeshDraft()
+        show(if (preserveOptions) initial else initial.copy(options = composerOptions))
         if (target != MeshReview.STUDIO && draft?.mode != MeshSource.MULTI && draft?.sourceReady == true) {
             page = MeshPage.REVIEW
         }
@@ -293,14 +366,110 @@ internal class MeshSession(
     fun prepareReference(form: MeshDraft): Boolean {
         if (privateMode || busy || !visible || draft != form || form.operation != "generate") return false
         composerOptions = form.options
+        referenceGateway = engine?.takeUnless { it.cloud }?.choice
         dismiss()
         return true
     }
 
     fun showReference(path: String) {
         if (privateMode || busy || !generationEnabled) return
+        val previous = referenceGateway
         show(MeshDraft(photos = listOf(MeshInput(path = path)), options = composerOptions))
-        reviewConnection(MeshReview.STUDIO)
+        if (previous != null) draftProfiles[MeshReview.GATEWAY] = previous
+        reviewConnection(if (previous != null) MeshReview.GATEWAY else MeshReview.STUDIO)
+    }
+
+    /** The toolbar is an explicit Gateway action. Never reuse a cloud offer or switch PCs. */
+    fun convertImage(
+        image: StudioImage,
+        options: MeshOptions,
+        currentSource: () -> TripoSource?,
+        owner: (suspend () -> ChatRoomV2)?,
+        accepted: (MeshRecord) -> Unit,
+        failed: (String) -> Unit
+    ) {
+        if (busy || visible || privateMode || !generationEnabled || !preferences.imageEnabled) return
+        val source = currentSource() ?: return failed("Reopen the finished image and try again.")
+        val form = image.meshReference(options, source.takeIf { owner != null })
+        val preferred = referenceGateway ?: preferences.meshChoice.takeIf { preferences.meshRoute == "GATEWAY" }
+        val turn = afterTurn
+        val saved = preferences
+        fun stillCurrent() = !privateMode &&
+            generationEnabled &&
+            preferences == saved &&
+            currentSource() == source &&
+            (owner == null || linkRoom == (source.roomId to source.roomCreated))
+        if (!stillCurrent()) return failed("Return to the original chat to create this model.")
+        val existing = records.value.firstOrNull { it.converting(source) }
+        if (existing != null) {
+            show(id = existing.id)
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 37 &&
+            context.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            review(form, MeshReview.GATEWAY, preserveOptions = true)
+            return
+        }
+        preparingImage = image.id
+        connectingImage = true
+        action {
+            try {
+                val offers = try {
+                    manager.discoverForImage(image.gatewayForConversion(preferred)).filter { !it.cloud && !it.tripo }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (problem: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    if (stillCurrent()) {
+                        present(form)
+                        page = MeshPage.REVIEW
+                        error = meshError(problem)
+                    }
+                    return@action
+                }
+                currentCoroutineContext().ensureActive()
+                connectingImage = false
+                if (!stillCurrent()) return@action failed("The image or settings changed. Tap the image again.")
+                val target = image.quickGateway(offers, preferred)
+                if (target == null || !form.canSubmit(target)) {
+                    present(form)
+                    engines = offers
+                    engine = target
+                    page = MeshPage.REVIEW
+                    error = "Choose a ready Gateway model and check its settings. One-tap creation requires idle model switching."
+                    return@action
+                }
+                val room = owner?.invoke()
+                currentCoroutineContext().ensureActive()
+                if (!stillCurrent() || room != null && (room.privateStudio || room.id <= 0 || room.id != source.roomId || room.createdAt != source.roomCreated)) {
+                    return@action failed("Return to the original chat to create this model.")
+                }
+                val row = form.proposal(target, turn).copy(
+                    roomId = room?.id ?: 0,
+                    roomCreated = room?.createdAt ?: 0,
+                    imageShortcut = true,
+                    tripoSources = listOf(source),
+                    status = "Waiting for Gateway"
+                )
+                manager.start(row, form.photos)
+                currentCoroutineContext().ensureActive()
+                if (privateMode || room != null && linkRoom != (room.id to room.createdAt)) return@action
+                referenceGateway = null
+                if (room != null) inlineModel = row.id else present(null, row.id)
+                accepted(row)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (problem: Exception) {
+                currentCoroutineContext().ensureActive()
+                failed(meshError(problem))
+            } finally {
+                if (currentCoroutineContext()[Job]?.isActive == true) {
+                    preparingImage = null
+                    connectingImage = false
+                }
+            }
+        }
     }
 
     fun consumeGatewayCheck(): Boolean {
@@ -331,6 +500,11 @@ internal class MeshSession(
 
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
+        present(form, id)
+    }
+
+    private fun present(form: MeshDraft?, id: String? = null) {
+        referenceGateway = null
         if (form?.operation == "generate") creationDraft = null else keepCreation()
         pendingGatewayCheck = false
         draftProfiles.clear()
@@ -477,7 +651,7 @@ internal class MeshSession(
         currentCoroutineContext().ensureActive()
         engines = found.filter { it.cloud == cloud && !it.tripo }
         if (prior != null) {
-            engine = engines.singleOrNull { it.choice == prior }
+            engine = engines.singleOrNull { prior.matches(it) }
             if (engine == null) error = "Selected 3D profile or model unavailable. Restore it or choose another."
         } else if (cloud && engines.size > 1) {
             error = "Choose an OpenRouter profile and 3D model to review the price."
@@ -487,6 +661,11 @@ internal class MeshSession(
                 ?: engines.firstOrNull()
         }
         engine?.let { draftProfiles[route] = it.choice }
+    }
+
+    suspend fun downloads(selected: MeshEngine, row: MeshDownload?): List<MeshDownload> {
+        require(visible && !privateMode && generationEnabled && engine == selected && !selected.cloud && !selected.tripo)
+        return manager.downloads(selected, row)
     }
 
     fun testGateway() = action {
@@ -501,10 +680,10 @@ internal class MeshSession(
         testId = row.id
     }
 
-    fun testComplete(id: String, uid: String) {
-        if (id == testId && !busy && engine?.uid == uid && !cloudEnabled) {
+    fun testComplete(test: MeshRecord) {
+        if (test.id == testId && !busy && engine?.let(test::tests) == true && !cloudEnabled) {
             testId = null
-            discover(false, uid)
+            discover(false)
         }
     }
 
@@ -517,7 +696,10 @@ internal class MeshSession(
         val room = owner?.invoke()
         require(room?.privateStudio != true)
         currentCoroutineContext().ensureActive()
-        val row = proposal.copy(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0)
+        val row = proposal.copy(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0).attachImage(form)
+        if (row.imageShortcut) {
+            check(linkRoom == (row.roomId to row.roomCreated)) { "3D · Reopen this image in its original chat." }
+        }
         val inputs = if (form.source != null) listOf(MeshInput()) else form.photos
         try {
             manager.start(row, inputs)
@@ -613,19 +795,28 @@ internal class MeshSession(
         detail = null
     }
 
+    fun checkPhoto(row: MeshRecord) = action(row = row) {
+        require(!privateMode && row.canCheckPhoto)
+        manager.checkPhoto(row.id)
+        if (!visible && linkRoom == (row.roomId to row.roomCreated)) inlineModel = row.id
+    }
+
     fun stop(row: MeshRecord) = action(row = row) {
         require(!privateMode && row.active)
         manager.stop(row.id)
     }
-    fun canResume(row: MeshRecord) = !privateMode && row.canResume && (generationEnabled || row.remote.isNotEmpty())
+    fun canResume(row: MeshRecord) = !privateMode &&
+        row.canResume &&
+        (row.remote.isNotEmpty() || row.allowSubmission(generationEnabled, preferences.imageEnabled))
 
     fun resume(row: MeshRecord) = action(row = row) {
         require(canResume(row) && (row.engine?.tripo != true || tripoAvailable))
         manager.resume(row.id)
+        if (row.imageShortcut && !visible && linkRoom == (row.roomId to row.roomCreated)) inlineModel = row.id
     }
 
     fun canExport(row: MeshRecord): Boolean = !privateMode &&
-        (if (visible) detail == row.id else row.roomId > 0 && row.engine?.tripo == true && inlineModel == row.id) &&
+        (if (visible) detail == row.id else row.roomId > 0 && row.inlineGeneration && inlineModel == row.id) &&
         records.value.any {
             it.id == row.id &&
                 it.roomId == row.roomId &&

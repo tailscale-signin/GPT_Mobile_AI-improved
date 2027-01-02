@@ -248,6 +248,20 @@ internal object GitHubAcceptanceWork {
             (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") in setOf("VALIDATION_JOBS", "SOURCE_OBSERVATION", "DEFECT_ANALYSIS") &&
             row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
 
+    // Some informational claims cite real observations that do not prove the
+    // statement. Allow a different authorized read, never reuse of that proof.
+    private fun unsupportedReadObservation(row: JsonObject): Boolean =
+        !invalidated(row) &&
+            row.text("state").ifBlank { row.text("acceptance_state") } == "BLOCKED" &&
+            row.text("blocker_code") == "REQUIRED_OPERATION_BLOCKED" &&
+            row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+            row.text("acceptance_mismatch") == "UNSUPPORTED_CLAIMS" &&
+            row.text("receipt_count_scope") == "LINKED_CRITERION_EVIDENCE" &&
+            ((row["eligible_receipt_count"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0) > 0 &&
+            row["excluded_receipt_count"] == JsonPrimitive(0) &&
+            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") in setOf("SOURCE_OBSERVATION", "DEFECT_ANALYSIS", "VALIDATION_JOBS") &&
+            row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
+
     /** A parent with an unresolved child decision cannot select a read on the child's behalf. */
     fun proofDeferred(row: JsonObject): Boolean = nextProof(row)?.let(::deferred) == true
 
@@ -255,7 +269,7 @@ internal object GitHubAcceptanceWork {
     fun recoverableProofGap(row: JsonObject): Boolean =
         !deferred(row) &&
             !proofDeferred(row) &&
-            (row.text("blocker_code").isBlank() || missingReadObservation(row)) &&
+            (row.text("blocker_code").isBlank() || missingReadObservation(row) || unsupportedReadObservation(row)) &&
             row.text("acceptance_mismatch") in setOf(
                 "NO_MATCHING_CLAIMS",
                 "UNSUPPORTED_CLAIMS",
@@ -328,7 +342,7 @@ internal object GitHubAcceptanceWork {
             GitHubCriterionBlocker.CHECK_SUBSCRIPTION_REQUIRED ->
                 return Step("Read checks at the verified target before requesting any subscription.", listOf("github_ci"))
             GitHubCriterionBlocker.OPERATION_IDENTITY_REQUIRED ->
-                return Step("Resolve the exact operation from the authorized catalog before dispatch.")
+                return Step("Match the requested tool and action to one entry in the authorized catalog. If several match, select the intended action before continuing.")
             GitHubCriterionBlocker.CONTINUATION_REQUIRED ->
                 return Step("Follow the exact retained continuation without repeating completed operations.")
             GitHubCriterionBlocker.BLOCKER_DETAIL_NOT_RECORDED ->
@@ -359,11 +373,35 @@ internal object GitHubAcceptanceWork {
         if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
+        if (unsupportedReadObservation(row)) {
+            return if (pendingProducer(row) == "VALIDATION_JOBS") {
+                Step("Check the exact run attempt and job at the accepted revision. Remove claims the job results cannot support.", listOf("github_ci"))
+            } else {
+                Step("Find a different source range at the pinned revision. Correct or remove claims that remain unsupported.", listOf("github_search", "github_read"))
+            }
+        }
         if (missingReadObservation(row) && pendingProducer(row) == "VALIDATION_JOBS") {
             return Step("Read the missing CI observation at the accepted revision and latest workflow attempt. Link only eligible evidence; do not rerun jobs to create proof.", listOf("github_ci"))
         }
         val contract = row["criterion_contract"] as? JsonObject
         val producer = contract?.text("evidence_producer")
+        // A read-only CI question can have a generic request contract. Other
+        // claims in the same report do not establish this criterion's result.
+        // Keep the original contract and select only a read of existing runs.
+        if (producer in setOf("REQUEST_SPECIFIC", "DEFECT_ANALYSIS") &&
+            row.text("category") == "CI_OBSERVATION" &&
+            row.text("state") == "NOT_TESTED" &&
+            row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
+            row.text("blocker_code") == "MATCHING_EVIDENCE_MISSING" &&
+            row.text("receipt_count_scope") == "LINKED_CRITERION_EVIDENCE" &&
+            row["eligible_receipt_count"] == JsonPrimitive(0) &&
+            row["excluded_receipt_count"] == JsonPrimitive(0) &&
+            !invalidated(row) &&
+            row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
+        ) {
+            return Step("Check retained CI evidence for the accepted revision first. Link the workflow, latest matching run attempt, job and log lines to this requirement. Read missing observations only. Keep causes unverified without supporting evidence.", listOf("github_ci"))
+        }
         if (producer == "SOURCE_OBSERVATION" && contract.text("coverage_scope") == "EXHAUSTIVE") {
             return Step("Establish the full path inventory at the pinned revision, then read only uncovered ranges. Report any gaps alongside scoped findings.", listOf("github_search", "github_read"))
         }

@@ -7,7 +7,10 @@ Source-exact output-lineage and reasoning-mode declarations are included.
 Private helper message projection, MessageV2 effective revision selection and attachment
 containers are compiled whole; repository projection call sites are source-exact fixtures.
 Network exception classification, the local replan calculation, tool stream admission,
-answer presence and reviewer patching are compiled whole. Native admission exception construction,
+answer presence and reviewer patching are compiled whole. Output continuation, its failure
+annotation and context, gateway uncertainty termination, output-limit detection and stream
+retry classification use real owners or source-exact declarations with real classification
+dependencies. Native admission exception construction,
 workflow failure attribution and private exception diagnostics are separate boundaries.
 Unused Android/provider DTOs are explicit shape-only ports; providers, storage, shared
 budget admission and the clock are controlled callback fixtures. This exercises stage
@@ -53,7 +56,7 @@ def main() -> int:
     for artifact in manifest.findall('.//artifact'):
         pins.setdefault(artifact.get('name'), set()).update(item.get('value') for item in artifact.findall('sha256'))
     names = ['kotlin-compiler-embeddable-2.4.20.jar', 'kotlin-stdlib-2.4.20.jar', 'kotlin-reflect-1.6.10.jar',
-             'kotlin-script-runtime-2.4.20.jar', 'annotations-23.0.0.jar', 'kotlinx-coroutines-core-jvm-1.11.0.jar',
+             'kotlin-script-runtime-2.4.20.jar', 'annotations-23.0.0.jar', 'kotlinx-coroutines-core-jvm-1.11.0.jar', 'kotlinx-coroutines-test-jvm-1.11.0.jar',
              'kotlinx-serialization-core-jvm-1.11.0.jar', 'kotlinx-serialization-json-jvm-1.11.0.jar',
              'junit-4.13.2.jar', 'hamcrest-core-1.3.jar']
     jars = [(args.dependencies / name).resolve() for name in names]
@@ -62,8 +65,8 @@ def main() -> int:
         if not jar.is_file() or sha(jar) not in pins.get(jar.name, set()):
             raise ValueError('Dependency differs from repository pins: ' + jar.name)
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
-    tests = ['AdaptiveIntelligenceControllerTest', 'IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceHelperMessagesTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest', 'UnsentCapacityReplanTest', 'ResearchAnswerPatchTest', 'ClaimCitationCheckTest', 'CitationLinksTest',
-             'BoundedTaskReasoningTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
+    tests = ['AdaptiveIntelligenceControllerTest', 'IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'OutputLimitRecoverySessionTest', 'IntelligenceHelperMessagesTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest', 'UnsentCapacityReplanTest', 'ResearchAnswerPatchTest', 'ClaimCitationCheckTest', 'CitationLinksTest',
+             'BoundedTaskReasoningTest', 'RequestedFinalOutputTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
     network_tests = ['ProviderReportedChargeTest', 'NetworkFailureKindTest']
     owners = ['agent/AdaptiveIntelligenceController.kt', 'agent/ResponseDetail.kt', 'model/AnswerDataset.kt', 'model/VisualSpecV2.kt', 'model/VisualNumericalValidation.kt', 'model/AnswerVisualCompletion.kt', 'model/NumericalClaimCheck.kt', 'agent/IntelligenceResearchPacket.kt', 'agent/IntelligenceEffort.kt', 'agent/IntelligenceExecutionPolicy.kt', 'agent/IntelligenceWorkflowSession.kt', 'agent/IntelligenceCheckpointJournal.kt',
               'agent/IntelligenceTurnExecution.kt', 'agent/AgentContracts.kt', 'agent/IntelligenceHelperMessages.kt',
@@ -73,6 +76,8 @@ def main() -> int:
               'agent/AnswerOnlySynthesisScope.kt', 'agent/IntelligenceRunControl.kt', 'network/WorkerRequestBudget.kt', 'context/RequestDeadlineReceipt.kt',
               'network/ProviderReportedCharge.kt', 'network/ProviderServingRouteEvidence.kt', 'network/ProviderRequestIdentity.kt',
               'agent/OutputLimitRecoverySession.kt', 'agent/ContinuationTextProgress.kt', 'agent/LongResponsePolicy.kt',
+              'agent/AdaptiveProgressPolicy.kt', 'agent/OutputContinuationFailure.kt', 'agent/LongResponseContinuationContext.kt',
+              'network/error/ProviderContractFailure.kt', 'network/error/OutputProtocolFailure.kt',
               'agent/RoundAnswerPresence.kt', 'agent/ToolProgressTracker.kt', 'conversation/AnswerProjection.kt', 'conversation/ConversationSubject.kt',
               'agent/ProviderUsageAccounting.kt', 'diagnostics/OutputPublication.kt',
               'agent/RequestedFinalOutput.kt', 'agent/RequestedNumericAnswer.kt', 'agent/LinearAnswerVerification.kt',
@@ -81,6 +86,7 @@ def main() -> int:
               'agent/ContinuationBoundary.kt', 'agent/DirectFactRoute.kt', 'agent/InstantAnswerBudget.kt',
               'agent/ReviewedAnswerRevision.kt', 'agent/SafetyCriticalIntent.kt', 'agent/StatusAnswerPolicy.kt',
               'agent/ToolContractFingerprint.kt', 'agent/tool/SearchUrlIdentity.kt', 'network/SearchEvidenceDispatch.kt',
+              'research/ResearchAssignmentLedger.kt',
               'model/AdaptiveAnswerLayout.kt', 'model/AnswerDatasetProjection.kt', 'model/DeclarativeDiagram.kt',
               'model/TimelinePanels.kt', 'model/UiDemoIntent.kt', 'model/UiDemoProjection.kt',
               'model/UiDemoSpec.kt', 'model/VisualFenceAdapter.kt',
@@ -89,6 +95,15 @@ def main() -> int:
         owners = ['agent/IntelligenceHelperMessages.kt', 'agent/IntelligenceResearchPacket.kt',
                   'database/entity/MessageV2.kt', 'model/ChatAttachment.kt', 'context/ConversationTurn.kt']
         tests, network_tests = [], []
+    owners.append('agent/tool/PassageSelection.kt')
+    if args.projection_only:
+        owners += ['agent/AdaptiveIntelligenceController.kt', 'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt',
+                   'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt']
+    else:
+        owners += ['agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt', 'agent/ReplayUtf8.kt',
+                   'agent/HtmlArtifactIntent.kt', 'agent/EditorialEvidence.kt', 'agent/ReviewSources.kt',
+                   'photos/PhotoIntent.kt', 'photos/PhotoTurn.kt',
+                   'photos/PhotoLinks.kt', 'photos/PhotoGroup.kt', 'photos/FreePhotoPlan.kt']
     paths = [base + path for path in owners] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/' + name + '.kt' for name in tests] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/' + name + '.kt' for name in network_tests]
     hashes = {}
     for name in paths:
@@ -106,6 +121,111 @@ def main() -> int:
                         'start_marker': start, 'end_marker': end}
 
     header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\n'
+    def declarations(owner, filename, package, spans, imports='', suffix=''):
+        path = base + owner + '.kt'
+        raw = (root / path).read_text()
+        parts = []
+        for start, end in spans:
+            offset = raw.index(start)
+            parts.append(raw[offset:raw.index(end, offset) if end is not None else len(raw)])
+        selected = '\n'.join(parts)
+        (source / filename).write_text(header(package) + imports + selected + suffix)
+        slices[filename] = {'source': path, 'source_sha256': sha(root / path), 'markers': spans,
+                            'declaration_sha256': hashlib.sha256(selected.encode()).hexdigest()}
+
+    if args.projection_only:
+        declarations('agent/IntelligenceEffort', 'IntelligenceEffort.kt', 'agent',
+                     [('@Serializable\nenum class IntelligenceEffort(', '/** Pure policy.')],
+                     imports='import kotlinx.serialization.Serializable\n')
+        declarations('agent/IntelligenceExecutionPolicy', 'StatusLookup.kt', 'agent', [
+            ('internal enum class IntelligenceTaskKind', '\n\n/**'),
+        ], imports='import kotlinx.serialization.json.Json\n')
+        declarations('agent/IntelligenceExecutionPolicy', 'LookupPolicy.kt', 'agent', [
+            ('        private val greeting', '        private fun complex'),
+            ('        private fun atomicVitalStatusLookup', '        private fun desiredReviews'),
+        ], imports='import kotlinx.serialization.json.Json\ninternal object IntelligenceExecutionPolicy {\n', suffix='}\n')
+    else:
+        declarations('agent/tool/ClaimEvidenceGraph', 'ClaimEvidenceGraph.kt', 'agent.tool',
+                     [('        private val contextPatterns =', '        // Deliberately narrow concepts')],
+                     imports='internal object ClaimEvidenceGraph {\n', suffix='}\n')
+        declarations('photos/FreePhotoSources', 'FreePhotoSource.kt', 'photos',
+                     [('internal enum class FreePhotoSource', '\n\n')])
+        declarations('model/QuestionFrequency', 'ClarificationAnswer.kt', 'model',
+                     [('internal object ClarificationAnswer', '    const val DESIGN')], suffix='}\n')
+        for name, package in [('ShowPhotosTool', 'agent.tool'), ('ProgressiveToolCatalog', 'agent')]:
+            declarations(package.replace('.', '/') + '/' + name, name + '.kt', package,
+                         [('        const val NAME =', '\n')], imports='internal object ' + name + ' {\n', suffix='\n}\n')
+        declarations('repository/UltraSearchEvidence', 'UltraSearchEvidence.kt', 'repository',
+                     [('    internal fun retainsPagePassages(', '\n\n')],
+                     imports='import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\ninternal object UltraSearchEvidence {\n', suffix='\n}\n')
+        declarations('agent/tool/SearchTopicPlan', 'PublicEventResearch.kt', 'agent.tool', [
+            ('    private val english =', '    /** Recognized topics'),
+            ('    private val word =', '    /** Publishers that'),
+            ('}\n\n/**\n * Search leads are routing signals', None),
+        ], imports='import java.util.Locale\nimport kotlinx.serialization.json.*\ninternal object SearchTopicPlan {\n')
+        declarations('repository/AppAssistedSearch', 'AppAssistedSearch.kt', 'repository', [
+            ('    internal data class PendingReconciliation(', '\n'),
+            ('    internal data class TopicOutcome(', '\n\n'),
+            ('    private data class EvidenceSpan(', '    internal sealed interface EvidenceCompaction'),
+            ('    private fun evidenceTerms(', '    /** A bounded projection, never an exception'),
+        ], imports='import dev.chungjungsoo.gptmobile.data.agent.tool.*\n'
+                   'import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult\nimport dev.chungjungsoo.gptmobile.data.agent.ProviderEvent\n'
+                   'import kotlinx.serialization.json.JsonObject\ninternal object AppAssistedSearch {\n', suffix='}\n')
+        declarations('agent/ToolArgumentValidator', 'ToolArgumentValidator.kt', 'agent', [
+            ('    fun errors(arguments:', '\n'),
+            ('    private fun validate(value:', '\n}'),
+        ], imports='import kotlinx.serialization.json.*\ninternal object ToolArgumentValidator {\n', suffix='\n}\n')
+        declarations('agent/ToolOperationEffect', 'ToolOperationEffect.kt', 'agent',
+                     [('enum class ToolOperationEffect', '\n')])
+        declarations('agent/ToolResultEnvelope', 'ToolResultEnvelope.kt', 'agent',
+                     [('    val unknownOutcomeCodes =', '\n')], imports='internal object ToolResultEnvelope {\n', suffix='\n}\n')
+        declarations('network/ProviderLimitDecision', 'ProviderLimitDecision.kt', 'network',
+                     [('@Serializable\ndata class ProviderLimitDecision(', '\n\ninternal suspend fun')],
+                     imports='import kotlinx.serialization.Serializable\n')
+        declarations('agent/ToolBatchPlan', 'ToolRepeatKey.kt', 'agent',
+                     [('internal fun toolRepeatKey(', '\n\n/** Accept only')])
+        declarations('agent/CombinedAnswerPolicy', 'CombinedWordCounter.kt', 'agent',
+                     [('object CombinedWordCounter', '\n\n/** Frozen')])
+        declarations('agent/GatewayOutcomeRecovery', 'GatewayOutcomeRecovery.kt', 'agent', [
+            ('internal object GatewayOutcomeRecovery', '    class UnreconciledTask'),
+            ('    fun requiresReconciliation(', '    /** Read persisted task identity'),
+        ], suffix='}\n')
+        declarations('agent/GatewayOutcomeRecovery', 'StopAtUnknownGatewayOutcome.kt', 'agent',
+                     [('internal fun Flow<ProviderEvent>.stopAtUnknownGatewayOutcome()', None)],
+                     imports='import kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.transformWhile\n')
+        declarations('agent/tool/DelegationFailureClassification', 'OutputLimitBoundary.kt', 'agent.tool',
+                     [('internal fun isProviderOutputLimitFailure(', '\n\n/** These pre-dispatch')])
+        declarations('agent/CombinedResponseBudget', 'RecoverableStreamFailure.kt', 'agent',
+                     [('internal fun isRecoverableStreamFailure(', None)])
+        declarations('agent/ProfileFailureRecord', 'ProfileFailureRecord.kt', 'agent', [
+            ('@Serializable\ndata class ProfileFailureRecord(', '    val isUserInputRequired'),
+            ('    companion object {', '        fun reviewRetryBlock'),
+            ('        private val phases =', '        internal fun retainedProviderCode'),
+            ('        private val missingModel =', '/** Local dispatch does not establish'),
+            ('@Serializable\nenum class RemoteRequestAcceptance', None),
+        ], imports='import java.time.Instant\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\nimport dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites\n')
+        declarations('github/GitHubFailurePolicy', 'GitHubFailurePolicy.kt', 'github', [
+            ('internal object GitHubFailurePolicy', '    fun classify(status:'),
+            ('    fun isRateLimited(', '\n\n'),
+        ], suffix='}\n')
+        declarations('github/GatewayEngineeringPrerequisiteRejected', 'GatewayEngineeringPrerequisites.kt', 'github',
+                     [('internal object GatewayEngineeringPrerequisites', '    fun recoveryAction(')], suffix='}\n')
+        declarations('github/GatewayAdmissionException', 'GatewayAdmissionReason.kt', 'github',
+                     [('enum class GatewayAdmissionReason', '\n\nenum class GatewayAdmissionSurface')])
+        declarations('repository/ProviderReadinessException', 'ProviderReadinessFailure.kt', 'repository',
+                     [('internal enum class ProviderReadinessFailure', '\n\ninternal class ProviderReadinessException')])
+        declarations('context/RequestCapacityException', 'AdmissionFailureBoundary.kt', 'context',
+                     [('        val CODES =', '\n')],
+                     imports='internal class RequestCapacityException: IllegalStateException() {\n    companion object {\n', suffix='    }\n}\n')
+        declarations('network/RequestByteBudget', 'RequestByteBudget.kt', 'network',
+                     [('    const val CODE =', '\n')], imports='internal object RequestByteBudget {\n', suffix='\n}\n')
+        declarations('agent/ToolReconciliationEvidence', 'ToolReconciliationEvidence.kt', 'agent',
+                     [('internal object ToolReconciliationEvidence', '    /** A changed tool catalog')],
+                     imports='import kotlinx.serialization.json.*\n', suffix='}\n')
+        declarations('agent/ObservedExecutionOutcome', 'ObservedExecutionOutcome.kt', 'agent',
+                     [('data class ObservedExecutionOutcome(', '        fun tool(result:')],
+                     imports='import kotlinx.serialization.json.*\ninternal ', suffix='    }\n}\n')
+
     if args.projection_only:
         extract(base + 'agent/IntelligenceExecutionPolicy.kt', 'HelperPrompt.kt',
                 'internal object IntelligenceHelperPrompt {', '\n\n/** The existing execution owner',
@@ -127,7 +247,7 @@ def main() -> int:
         extract(base + 'agent/ChartTurn.kt', 'ChartTurn.kt', '    fun evidence(exchanges:', '\n}',
                 header('agent') + 'internal object ChartTurn {\n', '\n}\n')
         extract(base + 'repository/AppAssistedSearch.kt', 'AppSearchContext.kt', 'internal class AppSearchContext', '    var recoveryDecision:',
-                header('repository') + 'import kotlin.coroutines.*\nimport dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\nimport kotlinx.serialization.json.JsonObject\n', '}\n')
+                header('repository') + 'import kotlin.coroutines.*\nimport dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedger\nimport dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\nimport kotlinx.serialization.json.JsonObject\n', '}\n')
         extract(base + 'repository/SearchTaskRecovery.kt', 'SearchTaskRecovery.kt',
                 'internal object SearchTaskRecovery', '    fun decide(result:',
                 header('repository') + 'import dev.chungjungsoo.gptmobile.data.agent.*\nimport dev.chungjungsoo.gptmobile.data.diagnostics.*\nimport kotlinx.coroutines.flow.*\n', '}\n')
@@ -153,8 +273,8 @@ def main() -> int:
     benchmark_start = '            val privateSources = if (privatePass)'
     benchmark_line = next(line for line in repository_source.splitlines() if line.startswith(benchmark_start))
     benchmark_turns = next(line for line in repository_source.splitlines() if line.startswith('            val passTurns = privateSources?.turns'))
-    conversation_line = next(line for line in repository_source.splitlines() if line.startswith('        var helperTurns = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.conversation('))
-    ordinary_line = next(line for line in repository_source.splitlines() if line.startswith('        fun helperSourceTurns(role: String) ='))
+    conversation_line = next(line for line in repository_source.splitlines() if line.lstrip().startswith('var helperTurns = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.conversation('))
+    ordinary_line = next(line for line in repository_source.splitlines() if line.lstrip().startswith('fun helperSourceTurns(role: String) ='))
     append_start = '                        fun appendPreparedEvidence(text: String, primaryOnlyEvidence: Boolean = false) {'
     append_end = '                        suspend fun prepareConnectedMemory() {'
     append_projection = repository_source[repository_source.index(append_start):repository_source.index(append_end)]
@@ -259,7 +379,6 @@ class ChatRoomV2
 class CombinedQualityReport
 class ProviderToolInvocation
 class ProviderWireEvidence
-class ProgressDeadlineOutcome(val deadline: String)
 class AgentContractVersion
 class ToolPayloadMetrics
 class ToolRepeatAdmissionEvidence
@@ -269,7 +388,7 @@ class ToolBatchProgress
 ''',
         'UnusedGatewayDtos.kt': header('dto.openai.response') + 'class GatewayProgress\nclass GatewayGenerationTiming\nclass GatewayDeliveryTiming\n',
         'UnusedGatewayMetadata.kt': header('network.gateway') + 'class GatewayResponseMetadata\n',
-        'UnusedNetworkDtos.kt': header('network') + 'class ProviderLimitDecision\nclass ReasoningControlReceipt\nclass ProviderResponseTiming\n',
+        'UnusedNetworkDtos.kt': header('network') + 'class ReasoningControlReceipt\nclass ProviderResponseTiming\n',
         'UnusedResearchDto.kt': header('research.delivery') + 'class ResearchDeliveryReceipt\n',
         'UnusedContextDtos.kt': header('context') + 'class ExecutionRequestDetails\nclass ToolExecutionMode\nobject ContextBudgetService { fun estimate(value: String) = (value.length + 2) / 3 }\n',
         'UnusedLocalDtos.kt': header('localruntime') + 'class LocalInferencePhase\nclass GgufNativeProgress\nclass LocalInferenceMetrics\nclass LocalAdmissionReceipt\n',
@@ -281,22 +400,10 @@ class CombinedAnswerPolicy(val task: Task? = null, val requiredFormat: String? =
     companion object { fun from(request: String) = CombinedAnswerPolicy() }
 }
 object CombinedContentCoverage { fun sentences(answer: String): List<String> = answer.split(Regex("[.!?]")) }
-object ToolArgumentValidator { fun errors(value: kotlinx.serialization.json.JsonObject, schema: kotlinx.serialization.json.JsonObject): List<String> = error("Schema validation is outside this host fixture") }
 ''',
         'UnexercisedOutputBoundaries.kt': header('agent') + '''
 class CombinedExecutionContext
-object CombinedWordCounter { fun count(value: String): Int = error("Combined output is outside this host fixture") }
-object LongResponseContinuationContext { fun build(value: String, tokens: Int, repeated: Int): String = error("Continuation context admission is outside this host fixture") }
-object ReplayUtf8 { fun byteCount(value: String) = value.toByteArray().size }
-internal object OutputContinuationFailure {
-    fun opening(error: Exception, trigger: ContinuationTrigger, saved: Int, count: Int, cap: Int?) = ProviderEvent.Failed(error.message.orEmpty())
-    fun annotate(error: ProviderEvent.Failed, saved: Int, count: Int, cap: Int?) = error
-}
-object GatewayOutcomeRecovery { const val ERROR_CODE = "TOOL_OUTCOME_UNKNOWN"; fun requiresReconciliation(message: String, code: String?) = code == "TOOL_OUTCOME_UNKNOWN" }
-fun toolRepeatKey(call: ProviderEvent.ToolCall): String = error("Tool execution is outside this host fixture")
-fun kotlinx.coroutines.flow.Flow<ProviderEvent>.stopAtUnknownGatewayOutcome() = this
 fun kotlinx.coroutines.flow.Flow<ProviderEvent>.withAssistantTextMarkupGuard(validateSearchClaims: Boolean) = this
-fun isRecoverableStreamFailure(message: String) = false
 ''',
         'NativeExceptionBoundary.kt': header('agent') + '''
 object AgentFailureEvidence {
@@ -309,13 +416,14 @@ object ToolExceptionEvidence {
     fun fields(error: Throwable) = kotlinx.serialization.json.JsonObject(emptyMap())
 }
 ''',
-        'AdmissionFailureBoundary.kt': header('context') + 'class RequestCapacityException: IllegalStateException()\n',
         'NetworkFailureBoundary.kt': header('network') + '''
 class ErrorDetail(val message: String, val code: String?, val failureDetails: kotlinx.serialization.json.JsonObject?)
-fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDetail? = error("Native admission exception construction is outside this host fixture")
+fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDetail? {
+    check(error.javaClass == IllegalStateException::class.java && error.cause == null) { "Typed native admission exception construction is outside this host fixture" }
+    return null
+}
 ''',
         'LoggingBoundary.kt': header('diagnostics') + 'object AppLogRecorder { fun record(tag: String, message: String, level: String = "I") {} }\n',
-        'OutputLimitBoundary.kt': header('agent.tool') + 'fun isProviderOutputLimitFailure(value: String) = value.contains("output limit", true)\n',
         'ReplacementHash.kt': header('research') + 'fun researchHash(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }\n',
     }
     if args.projection_only:
@@ -326,6 +434,26 @@ fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDet
         ports['UnusedLocalDtos.kt'] += 'class LocalEngineSpec\nenum class LocalStructuredOutputMode { NATIVE_JSON_SAFE_V1 }\n'
         ports['UnusedContextDtos.kt'] += 'class PlannedContextCapacity\n'
         ports['LoggingBoundary.kt'] += 'class SearchEvidenceReceipt\n'
+        ports['LoggingBoundary.kt'] += '''object IssueReportIncidentCapsule {
+    enum class ExceptionCaptureSite { OUTPUT_CONTINUATION_OPEN_CATCH }
+    fun exceptionFields(error: Throwable, site: ExceptionCaptureSite) = kotlinx.serialization.json.JsonObject(emptyMap())
+}
+'''
+        ports['UnusedContextDtos.kt'] += '''@kotlinx.serialization.Serializable class CapturedProviderAuthority
+class DispatchPolicyChangedException: IllegalStateException()
+class ProviderWaitAuthorityChanged: IllegalStateException()
+'''
+        ports['UnusedNetworkDtos.kt'] += '''@kotlinx.serialization.Serializable class GitHubProviderCheckpoint
+@kotlinx.serialization.Serializable class GitHubTransportCheckpoint(val key:String="")
+'''
+        ports['UnusedGatewayMetadata.kt'] += '@kotlinx.serialization.Serializable class GatewayCapabilityWaitCheckpoint(val scope:String="")\n'
+        ports['UnusedAgentDtos.kt'] += '''class SavedEvidenceAccessDenied: Exception()
+class ProviderRecoveryFailure: IllegalStateException() { fun event():ProviderEvent.Failed = error("Typed provider recovery is outside this host fixture") }
+'''
+        ports['UnusedWorkspaceFailure.kt'] = header('workspace') + '''class WorkspaceEvidenceConflict: IllegalStateException() {
+    fun event():dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.Failed = error("Workspace conflict construction is outside this host fixture")
+}
+'''
     for name, value in ports.items():
         (source / name).write_text(value)
     receipt = {
@@ -333,12 +461,12 @@ fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDet
         'source_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
         'source_binding': 'EXACT_WORKING_TREE_BYTES', 'whole_files': hashes,
         'declaration_slices': slices,
-        'ports': {name: {'sha256': hashlib.sha256(value.encode()).hexdigest(), 'purpose': 'Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior.'} for name, value in ports.items()},
+        'ports': {name: {'sha256': hashlib.sha256(value.encode()).hexdigest(), 'purpose': 'Unused DTOs, logging, unrelated Combined/schema checks, output transport markup and native exception construction boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior. Gateway uncertainty termination, output-limit detection, generic stream retry classification and its classification dependencies are source-exact.'} for name, value in ports.items()},
         'runner_sha256': sha(Path(__file__)), 'verification_manifest_sha256': sha(root / 'gradle/verification-metadata.xml'),
         'dependency_sha256': {jar.name: sha(jar) for jar in jars + [plugin]},
         'test_cases': {name: re.findall(r'@Test\s+fun (\w+)\(', (source / (name + '.kt')).read_text()) for name in tests + network_tests},
         'commands': [],
-        'not_run': ['Live provider quality or latency comparison', 'Real shared task ledger admission and accounting', 'Repository and dispatcher integration', 'Combined semantic coverage and JSON schema validation', 'Gateway recovery, transport markup, full runner admission, native exception metadata and continuation error classification', 'Android storage, lifecycle, rendering and full build', 'InvocationLedgerTest (requires full application test dependencies)']
+        'not_run': ['Live provider quality or latency comparison', 'Real shared task ledger admission and accounting', 'Repository and dispatcher integration', 'Combined semantic coverage and JSON schema validation', 'Gateway persisted task reconciliation and saved-result recovery, transport markup, full runner admission and native exception metadata/construction', 'Android storage, lifecycle, rendering and full build', 'InvocationLedgerTest (requires full application test dependencies)']
     }
     if args.projection_only:
         receipt['scope'] = ('Only the repository writer and private helper projections. Message, revision, attachment, conversation, '
@@ -366,7 +494,7 @@ fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDet
     compiled = run('compile', ['java', '-Xmx512m', '-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21', '-classpath', cp,
                                '-Xplugin=' + str(plugin), '-d', str(classes), *map(str, sorted(source.glob('*.kt')))])
     passed = compiled and run('junit', ['java', '-ea', '-Xmx256m', '-cp', str(classes) + os.pathsep + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.agent.' + name for name in tests + ['RepositoryHelperProjectionWiringTest']], *['dev.chungjungsoo.gptmobile.data.network.' + name for name in network_tests]])
-    unchanged = all(sha(root / name) == digest for name, digest in hashes.items()) and sha(Path(__file__)) == receipt['runner_sha256'] and all(sha(root / name) == entry['source_sha256'] for name, entry in receipt['declaration_slices'].items())
+    unchanged = all(sha(root / name) == digest for name, digest in hashes.items()) and sha(Path(__file__)) == receipt['runner_sha256'] and all(sha(root / entry.get('source', name)) == entry['source_sha256'] for name, entry in receipt['declaration_slices'].items())
     receipt['inputs_unchanged'] = unchanged
     receipt['status'] = 'PASSED' if passed and unchanged else 'FAILED'
     if (out / 'junit.log').exists():

@@ -133,6 +133,7 @@ internal object PreviewOperationResolver {
         "read_paper" to PreviewOperation.ACADEMIC_RESEARCH,
         "research_examine_article" to PreviewOperation.ARTICLE_READING,
         "airbnb" to PreviewOperation.LODGING_SEARCH,
+        "show_photos" to PreviewOperation.PHOTO_SEARCH,
         "amazon" to PreviewOperation.PRODUCT_SEARCH,
         "current_date" to PreviewOperation.TIME_CHECK,
         "device_location" to PreviewOperation.LOCATION_LOOKUP,

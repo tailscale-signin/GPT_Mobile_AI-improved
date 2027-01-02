@@ -28,7 +28,8 @@ data class BackupRestoreResult(
     val success: Boolean,
     val message: String,
     val count: Int = 0,
-    val failure: BackupFailure? = null
+    val failure: BackupFailure? = null,
+    val failedAt: RestorePhase? = null
 )
 
 data class BackupStatus(

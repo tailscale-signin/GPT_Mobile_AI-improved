@@ -291,6 +291,7 @@ class AssistRoundTripTest {
         }
         val updates = mockk<AssistFeedStore>()
         every { updates.loaded } returns MutableStateFlow(true)
+        every { updates.checking } returns MutableStateFlow(false)
         every { updates.state } returns MutableStateFlow(AssistFeedState())
         every { settings.observeFeatureSettings() } returns flowOf(AppFeatureSettings())
         coEvery { updates.restore() } returns Unit

@@ -105,6 +105,20 @@ class GitHubCheckWatchRepository @Inject constructor(
         workspace.dao.save(WorkspaceRecord(next.id, "github_checks", "${next.owner}/${next.repo} · ${next.status}", workspace.json.encodeToString(next), next.chatId, updatedAt = next.updatedAt))
         if (previous == null || previous.status != next.status || previous.headSha != next.headSha || previous.draft != next.draft) GitHubWatchNotifications.publish(context, next)
     }
+
+    /** Recheck local grants without executing the API's lazy token supplier. */
+    internal suspend fun visibleInAssist(watch: GitHubCheckWatch): Boolean {
+        if (watch.accountScopeHash.isBlank() || watch.permissionRevision.isBlank()) return false
+        return try {
+            api(watch)
+            true
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private suspend fun api(watch: GitHubCheckWatch, background: Boolean = true): GitHubEngineeringApi {
         val room = workspace.database.chatRoomDao().getChatRoomsByIds(listOf(watch.chatId)).singleOrNull()
         if (room == null) throw GitHubReadValidation("PERMISSION_DENIED", buildJsonObject { put("message", "This conversation no longer exists.") })

@@ -23,6 +23,7 @@ from gateway_security import DeviceStore
 from v14.config import Config
 from v14.identity import Admission
 from v14.inference_capabilities import InferenceCapabilities
+from v14.model_lifecycle import WorkloadResidency
 from v14.model_preparation_routes import ModelPreparationService, PreparationUnavailable, install_model_preparation_routes
 from v14.queued_model_readiness import await_queued_model
 from test_gateway_model_preparation import Response
@@ -41,6 +42,11 @@ class ModelPreparationHttpTests(unittest.TestCase):
             _durable_connect=self.connect, http_get=self.get, get_http_session=lambda: SimpleNamespace(post=self.post))
         self.capabilities = InferenceCapabilities(self.runtime)
         self.service = ModelPreparationService(self.capabilities)
+        # The fixture router supports explicit release between selections.
+        # Track every eviction separately from model load and wake requests.
+        self.releases = []
+        self.runtime.gateway_model_preparation = self.service
+        self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, self.releases.append)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=2)
@@ -117,6 +123,80 @@ class ModelPreparationHttpTests(unittest.TestCase):
         self.assertEqual(body, self.request(path='/v1/gateway/models/prepare').json())
         self.assertEqual([{'model': 'selected'}], [call[2]['json'] for call in self.mutations()])
         self.assertEqual('no-store', first.headers['cache-control'])
+
+    def test_receipt_replay_conflict_and_missing_model_do_not_evict_active_studio(self):
+        first = self.request().json()
+        gate = self.runtime.gateway_workload_residency
+        studio = ('comfy', 8188, 'image')
+        with gate.hold(studio, time.monotonic() + 2):
+            pass
+        self.assertEqual([('text', 'selected')], self.releases)
+        self.assertEqual(first, self.request().json())
+        self.assertEqual(409, self.request(model='other').status_code)
+        self.assertEqual('PRECHECK_REJECTED', self.request(model='missing', operation='invalid').json()['state'])
+        self.assertEqual([('text', 'selected')], self.releases)
+        self.assertEqual(studio, gate.last)
+        self.assertEqual(1, len(self.mutations()))
+
+    def test_switch_rechecks_target_after_lease_and_reconciles_without_duplicate_load(self):
+        gate = self.runtime.gateway_workload_residency
+        with gate.hold(('comfy', 8188, 'mesh'), time.monotonic() + 2):
+            pass
+        def finished_during_wait(previous):
+            self.releases.append(previous)
+            self.states['selected'] = 'loaded'
+        gate.release_previous = finished_during_wait
+        result = self.request().json()
+        self.assertEqual('METADATA_QUALIFIED', result['state'])
+        self.assertEqual([('comfy', 8188, 'mesh')], self.releases)
+        self.assertEqual([], self.mutations())
+        self.assertEqual(0, gate.users)
+
+    def test_phone_preparation_waits_out_busy_renderer_and_replays_only_the_receipt(self):
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with gate.hold(('comfy', 8188, '3d'), time.monotonic() + 2):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend:
+            request = backend.return_value.call
+            request.side_effect = [dict(queue_running=[], queue_pending=[['other']]),
+                dict(queue_running=[], queue_pending=[]), dict(devices=[dict(vram_free=200, vram_total=16000)]),
+                {}, dict(devices=[dict(vram_free=15000, vram_total=16000)])]
+            result = self.request()
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual('METADATA_QUALIFIED', result.json()['state'])
+            self.assertEqual(result.json(), self.request().json())
+        self.assertEqual(['/queue', '/queue', '/system_stats', '/free', '/system_stats'],
+                         [entry.args[0] for entry in request.call_args_list])
+        self.assertEqual(['selected'], [c[2]['json']['model'] for c in self.mutations()])
+
+    def test_real_gate_refuses_busy_slots_then_retries_same_operation_once(self):
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        self.assertEqual(200, self.request().status_code)
+        real_get, real_post = self.get, self.post
+        busy = True
+        def get(url, **kwargs):
+            if url.endswith('/slots'):
+                self.assertEqual({'model': 'selected', 'autoload': 'false'}, kwargs['params'])
+                return Response([{'is_processing': busy}])
+            return real_get(url, **kwargs)
+        def post(url, **kwargs):
+            if url.endswith('/models/unload'):
+                self.assertFalse(busy)
+                self.assertEqual({'model': 'selected'}, kwargs['json'])
+                self.releases.append(kwargs['json']['model'])
+                self.states['selected'] = 'unloaded'
+                return Response({'success': True})
+            return real_post(url, **kwargs)
+        self.runtime.http_get, self.runtime.get_http_session = get, lambda: SimpleNamespace(post=post)
+        blocked = self.request(model='other', operation='switch')
+        self.assertEqual(503, blocked.status_code)
+        self.assertTrue(blocked.json()['error']['retryable'])
+        self.assertEqual(('text', 'selected'), gate.last)
+        self.assertEqual([], self.releases)
+        busy = False
+        self.assertEqual('METADATA_QUALIFIED', self.request(model='other', operation='switch').json()['state'])
+        self.assertEqual(['selected'], self.releases)
+        self.assertEqual(['selected', 'other'], [call[2]['json']['model'] for call in self.mutations()])
 
     def test_queued_load_rechecks_authority_and_deadline_after_router_read(self):
         for reason, expected in [('revocation', 403), ('deadline', 504)]:
@@ -618,6 +698,7 @@ class ModelPreparationHttpTests(unittest.TestCase):
             response = self.request(model='other', operation='second-model')
             self.assertEqual(503, response.status_code)
             self.assertEqual('MODEL_PREPARATION_BUSY', response.json()['error']['code'])
+            self.assertEqual([], self.releases)
             self.assertEqual(1, len(self.mutations()))
             self.assertEqual(1, len(self.service.running))
         self.assertEqual(200, first.result().status_code)

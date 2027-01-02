@@ -39,6 +39,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioTransport
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.studio.requireStudioSpace
 import dev.chungjungsoo.gptmobile.studio.studioProfileMatches
+import dev.chungjungsoo.gptmobile.studio.withGatewayModelSwitch
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.ByteReadChannel
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 
@@ -70,7 +72,11 @@ private fun route(cloud: Boolean) = if (cloud) StudioRoute.OPENROUTER else Studi
 internal fun meshError(e: Exception): String = when (e) {
     is MeshCloudBlocked -> e.message.orEmpty()
     is StudioHttpFailure -> when (e.code) {
-        401, 403 -> "Access denied. Check pairing, key, policy and region."
+        401, 403 -> if (e.meshGateway) {
+            "Gateway denied 3D access. Check Open Network mode and the private connection, then refresh."
+        } else {
+            "Access denied. Check the provider account and region."
+        }
         402 -> "Insufficient OpenRouter credits."
         404 -> "3D job or service unavailable. Check the selected connection and file expiry."
         405 -> "3D service unavailable. Check the selected engine version."
@@ -167,6 +173,7 @@ internal fun MeshRecord.trackStudioSources(inputs: List<MeshInput>, root: File, 
         checkNotNull(image) { SOURCE_CHANGED }
         TripoSource(job.id, image.id, job.roomId, job.roomCreated)
     }
+    if (imageShortcut) check(sources.size == 1 && sources == tripoSources) { SOURCE_CHANGED }
     return copy(tripoSources = sources)
 }
 
@@ -269,7 +276,12 @@ internal suspend fun MeshRecord.uploadBody(dir: File, policy: JsonObject, models
     current.checkReferences(inputs)
     val limit = if (current.cloud) current.maxImageBytes else minOf(reviewed.limit, current.limit, INPUT_LIMIT)
     check(inputs.all { it.length() in 1L..limit.toLong() }) { "3D · Input file missing or too large. Select a smaller input." }
-    return payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, policy)
+    val body = payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, policy)
+    return if (!current.cloud && (operation == "generate" || operation == "smoke")) {
+        body.withGatewayModelSwitch(capabilities)
+    } else {
+        body
+    }
 }
 
 internal suspend fun streamMeshArtifact(channel: ByteReadChannel, target: File, expected: JsonObject?) {
@@ -337,14 +349,14 @@ class MeshManager @Inject constructor(
         library.records.value.filter { it.active }.forEach { enqueue(it.id) }
     }
 
-    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP): Operation {
+    private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP, photoWindow: Int = 0): Operation {
         val cloud = library.records.value.singleOrNull { it.id == id }?.engine?.cloud == true
         val work = OneTimeWorkRequestBuilder<MeshWorker>()
             .apply {
                 // Local-only Wi-Fi can reach a paired PC without a validated Internet connection.
                 if (cloud) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             }
-            .setInputData(workDataOf("mesh" to id))
+            .setInputData(workDataOf("mesh" to id, "photoWindow" to photoWindow))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         return WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
@@ -415,21 +427,44 @@ class MeshManager @Inject constructor(
         throw MeshCloudBlocked(setOf(MeshCloudRestriction.ROUTING))
     }
 
-    internal suspend fun discover(cloud: Boolean): List<MeshEngine> = withContext(Dispatchers.IO) {
+    internal suspend fun downloads(engine: MeshEngine, row: MeshDownload?): List<MeshDownload> = withContext(Dispatchers.IO) {
         requireEnabled()
-        val found = meshOffers(profiles(cloud)) { profile ->
+        require(!engine.cloud && !engine.tripo)
+        val profile = selectedProfile(engine)
+        val client = providers.transport(profile, route(false), directImageGateway = true)
+        engine.checkAuthority(client.authority)
+        val doc = if (row == null) client.json("$MESH_PATH/bundles") else client.json(row.path(), JsonObject(emptyMap()))
+        meshDownloads(doc)
+    }
+
+    internal suspend fun discover(cloud: Boolean): List<MeshEngine> = discover(cloud, false, null)
+
+    internal suspend fun discoverForImage(uid: String?): List<MeshEngine> = discover(false, true, uid)
+
+    private suspend fun discover(cloud: Boolean, forImage: Boolean, uid: String?): List<MeshEngine> = withContext(Dispatchers.IO) {
+        requireEnabled()
+        val available = profiles(cloud)
+        // Do not wait for unrelated PCs or infer consent from whichever PC happens to respond first.
+        val candidates = if (forImage) {
+            val selected = available.singleOrNull { uid == null || it.uid == uid }
+                ?: error("3D · Select Gateway and choose a computer for this image.")
+            listOf(selected)
+        } else {
+            available
+        }
+        val found = meshOffers(candidates) { profile ->
             val reviewedRouting = if (cloud) routing(profile) else null
-            val client = providers.transport(profile, route(cloud))
+            val client = providers.transport(profile, route(cloud), directImageGateway = !cloud)
             val doc = meshModels(cloud) { client.json(it) }
             val name = profile.name.take(64)
             if (cloud) {
                 discoverRouterMeshes(doc, profile.uid, client.authority, name).map { it.copy(reviewedRouting = reviewedRouting) }
             } else {
-                listOf(discoverMesh(doc, profile.uid, client.authority, name, false))
+                discoverLocalMeshes(doc, profile.uid, client.authority, name)
             }
         }
         if (found.isEmpty()) {
-            error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Connect an owner Gateway profile first.")
+            error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Enable a Gateway profile and check the private connection.")
         }
         found
     }
@@ -456,18 +491,25 @@ class MeshManager @Inject constructor(
         val engine = requireNotNull(row.engine)
         val fresh = selectedProfile(engine)
         if (engine.cloud) confirmMeshRouting(policy, routing(fresh))
-        engine.checkAuthority(providers.transport(fresh, route(engine.cloud)).authority)
+        engine.checkAuthority(providers.transport(fresh, route(engine.cloud), directImageGateway = !engine.cloud).authority)
         val live = library.records.value.singleOrNull { it.id == row.id }
         check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
         // The same client may poll after submission. Use the current phase during discovery.
-        if (live.phase == "queued") requireEnabled()
+        if (live.phase == "queued") {
+            if (live.imageShortcut) {
+                val settings = StudioPreferences.read(context)
+                if (!live.allowSubmission(settings.meshEnabled, settings.imageEnabled)) throw MeshUploadDisabled()
+            } else {
+                requireEnabled()
+            }
+        }
         owner(if (row.phase == "queued" && live.phase == "sending") row else live)
     }
 
     private fun MeshEngine.checkAuthority(current: String) {
         if (current == authority) return
         if (cloud) throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
-        error("3D · Gateway profile or pairing changed. Select the engine again.")
+        error("3D · Gateway connection changed. Select the engine again.")
     }
 
     private suspend fun bind(row: MeshRecord): Pair<StudioTransport, JsonObject> {
@@ -482,13 +524,15 @@ class MeshManager @Inject constructor(
             route(engine.cloud),
             beforePost = {
                 if (row.phase == "queued") {
-                    if (!StudioPreferences.read(context).meshEnabled) throw MeshUploadDisabled()
+                    val settings = StudioPreferences.read(context)
+                    if (!row.allowSubmission(settings.meshEnabled, settings.imageEnabled)) throw MeshUploadDisabled()
                     if (row.tripoSources.isNotEmpty()) {
                         row.confirmPhotoUpload(library.records.value.singleOrNull { it.id == row.id }, StudioLibrary.get(context).jobs.value)
                     }
                 }
             },
-            authorize = { authorize(row, policy) }
+            authorize = { authorize(row, policy) },
+            directImageGateway = !engine.cloud
         )
         engine.checkAuthority(client.authority)
         return client to policy
@@ -552,6 +596,23 @@ class MeshManager @Inject constructor(
         library.confirmQueue(staged) { enqueue(staged.id).await() }
     }
 
+    /** Wake the existing read loop. Never repost, rediscover a renderer or cancel a running job. */
+    internal suspend fun checkPhoto(id: String) = withContext(Dispatchers.IO) {
+        var legacy = false
+        var changed = false
+        val row = library.change(id) {
+            changed = it.canCheckPhoto
+            legacy = changed && it.photoFailures == 0
+            it.checkPhotoNow()
+        }
+        if (changed) {
+            // Older builds left a delayed WorkManager retry instead of a live watch to wake.
+            // The nonzero window makes even a replacement strictly read-only.
+            val policy = if (legacy) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            library.confirmQueue(row) { enqueue(id, policy, photoWindow = 1).await() }
+        }
+    }
+
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
         library.records.value.singleOrNull { it.id == id }?.let {
             if (it.remote.isEmpty()) requireEnabled()
@@ -564,18 +625,26 @@ class MeshManager @Inject constructor(
         val row = library.change(id) {
             require(it.canResume)
             if (it.remote.isEmpty()) requireEnabled()
-            if (it.phase == "unsent") it.copy(phase = "queued", status = "Waiting to send") else it.copy(phase = "running", status = "Resuming")
+            if (it.phase == "unsent") {
+                it.copy(phase = "queued", status = "Waiting to send")
+            } else {
+                it.copy(phase = "running", status = "Resuming", percent = null, checkingPhoto = false, photoFailures = 0)
+            }
         }
         // The previous worker may still be winding down when the user resumes.
         library.confirmQueue(row) { enqueue(id, ExistingWorkPolicy.REPLACE).await() }
     }
 
     internal suspend fun stop(id: String) = withContext(Dispatchers.IO) {
-        val row = library.change(id) { it.stopTracking() }
+        var downloading = false
+        val row = library.change(id) {
+            downloading = it.imageShortcut && it.phase == "downloading"
+            it.stopTracking()
+        }
         if (row.phase !in setOf("stopped", "paused")) return@withContext
         library.purgeInputs(row)
         WorkManager.getInstance(context).cancelUniqueWork(WORK_KEY + id)
-        if (row.engine?.cloud == false && row.remote.isNotBlank()) {
+        if (!downloading && row.engine?.cloud == false && row.remote.isNotBlank()) {
             val doc = bind(row).first.json("$MESH_PATH/jobs/${safeRemote(row.remote, false)}/cancel", JsonObject(emptyMap()))
             library.change(id) { if (it.phase == "paused" && doc.str("status") == "cancelled") it.copy(phase = "stopped", status = "Cancelled") else it }
         }
@@ -599,7 +668,13 @@ class MeshManager @Inject constructor(
         try {
             val receipt = download(tmp, ext)
             if (row.operation == "turntable") MeshFrames(tmp, row.options.frames, minOf(1024, row.options.texture)).validate()
-            val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
+            val facts = if (ext == "glb") {
+                val mesh = inspectGlb(tmp)
+                val warning = if (mesh.degenerateTriangles > 0) " · ${mesh.degenerateTriangles} collapsed" else ""
+                " · ${mesh.triangles} triangles · ${mesh.materials} materials$warning"
+            } else {
+                ""
+            }
             verify()
             active(id) {
                 val file = "model.$ext"
@@ -653,12 +728,38 @@ class MeshManager @Inject constructor(
         return false
     }
 
-    private suspend fun runRemote(id: String): Boolean {
+    // A late discovery failure must never erase an accepted job or reopen a submission.
+    private suspend fun holdQueuedPhoto(id: String): Boolean = !active(id) {
+        if (it.imageShortcut && it.phase == "queued" && it.remote.isEmpty()) it.holdPhoto() else it
+    }.active
+
+    /** Bound only the small job-status GET. A GLB download and the original POST have their own limits. */
+    private suspend fun readPhotoStatus(row: MeshRecord, read: suspend () -> JsonObject): JsonObject? {
+        check(row.canFollowPhoto && row.phase == "running")
+        return try {
+            withTimeoutOrNull(10_000L) { read() }
+        } catch (failure: StudioHttpFailure) {
+            if (failure.code != 408 && failure.code !in 500..599) throw failure
+            null
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
+
+    private suspend fun runRemote(id: String, pollOnly: Boolean): Boolean {
         var row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
+        if (pollOnly && !row.canFollowPhoto) return true
         val engine = requireNotNull(row.engine)
-        if (row.phase == "queued" && !StudioPreferences.read(context).meshEnabled) {
-            active(id) { it.copy(status = "Paused · Enable 3D Studio to continue.") }
-            return false
+        if (row.phase == "queued") {
+            val settings = StudioPreferences.read(context)
+            if (!row.allowSubmission(settings.meshEnabled, settings.imageEnabled)) {
+                if (row.imageShortcut) {
+                    return holdQueuedPhoto(id)
+                }
+                active(id) { it.copy(status = "Paused · Enable 3D Studio to continue.") }
+                return false
+            }
         }
         if (row.phase == "queued") requireStudioSpace(library.directory(id), 96 * STUDIO_MIB, mesh = true)
         if (engine.tripo) return runTripo(row)
@@ -701,8 +802,27 @@ class MeshManager @Inject constructor(
             row = active(id) { it.copy(phase = "running", status = "Checking previous submission") }
         }
         val path = "$base/${safeRemote(row.remote, engine.cloud)}"
+        var misses = 0
         repeat(if (engine.cloud) 12 else 24) {
-            val doc = client.json(path)
+            val doc = if (row.canFollowPhoto && row.phase == "running") {
+                readPhotoStatus(row) { client.json(path) }
+            } else {
+                client.json(path)
+            }
+            if (doc == null) {
+                row = active(id) { it.missedPhotoStatus() }
+                if (!row.active) return true
+                // A tap changes this job's journal entry. Delay is cancellable and a tap just
+                // before collection is observed too. Another photo cannot wake this worker.
+                withTimeoutOrNull(row.photoRetryMillis) {
+                    library.records.first { records -> records.none { it.id == id && it.canCheckPhoto } }
+                }
+                row = active(id) { it.checkPhotoNow() }
+                // Bound work per invocation, including slow connections. The continuation uses
+                // the same WorkManager chain and the persisted count of consecutive failures.
+                if (++misses >= 3) return false
+                return@repeat
+            }
             row = active(id) { it.reconcile(doc) }
             if (!row.active) return true
             if (row.phase == "downloading") {
@@ -730,19 +850,29 @@ class MeshManager @Inject constructor(
         return false
     }
 
-    internal suspend fun process(id: String, attempt: Int): Boolean {
+    internal suspend fun process(id: String, attempt: Int, photoWindow: Int = 0): Boolean {
         library.load()
         var finished = true
         try {
-            finished = withTimeout(240000) { runRemote(id) }
-            if (!finished && attempt >= 22 && library.records.value.any { it.id == id && it.remote.isNotEmpty() }) {
-                active(id) { it.copy(phase = "paused", status = "Still pending. Resume to check this job.") }
-                finished = true
+            finished = withTimeout(240000) { runRemote(id, pollOnly = photoWindow != 0) }
+            if (!finished) {
+                val row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
+                val next = row.nextPhotoWindow(photoWindow)
+                if (next != null) {
+                    // Healthy progress is not a network failure. Append a read-only worker under
+                    // the same cancellation key, and acknowledge it before finishing this one.
+                    withTimeout(15_000L) { enqueue(id, ExistingWorkPolicy.APPEND, next).await() }
+                    finished = true
+                } else if (row.canFollowPhoto || attempt >= 22 && row.remote.isNotEmpty()) {
+                    active(id) { it.copy(phase = "paused", status = "Still pending. Resume to check this job.") }
+                    finished = true
+                }
             }
         } catch (e: Exception) {
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
             if (library.records.value.none { it.id == id && it.active }) return true
+            if (e is MeshUploadDisabled) return holdQueuedPhoto(id)
             if (e is StudioSourceChanged) {
                 // The transport refused to send. A reserved Gateway ID cannot be polled or retried.
                 active(id) { it.copy(phase = "failed", remote = "", status = meshError(e)) }
@@ -770,6 +900,7 @@ class MeshWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
         val id = inputData.getString("mesh") ?: return@withContext Result.failure()
-        if (manager.process(id, runAttemptCount)) Result.success() else Result.retry()
+        val photoWindow = inputData.getInt("photoWindow", 0)
+        if (manager.process(id, runAttemptCount, photoWindow)) Result.success() else Result.retry()
     }
 }

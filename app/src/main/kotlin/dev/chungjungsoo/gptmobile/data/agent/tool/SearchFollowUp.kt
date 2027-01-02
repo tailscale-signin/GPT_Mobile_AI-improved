@@ -8,24 +8,28 @@ internal object SearchFollowUp {
     private const val MARKER = "MISSING:"
     private const val MAXIMUM = 2
 
-    fun topics(task: String): List<String> = ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)).take(9)
+    fun topics(task: String): List<String> =
+        SearchTopicPlan.researchTopics(task, ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))).take(12)
 
     fun instruction(task: String, covered: Set<String> = emptySet()): String {
-        val topics = topics(task).filterNot { it in covered }
+        val topics = SearchTopicPlan.unsearched(topics(task), covered)
         if (topics.isEmpty()) return ""
         return " End with one line that starts with $MARKER followed by up to $MAXIMUM topics, separated by semicolons and copied exactly from this list, that the excerpts do not cover and a complete answer needs. " +
             "Write $MARKER NONE when nothing is missing. Topics: " + topics.joinToString("; ") + "."
     }
 
-    /** Only exact topics from the fixed list are returned, in the list's own order. */
+    /** Prioritize gaps flagged by multiple reviewers. Break ties in app order. */
     fun missing(task: String, notes: Collection<String>, covered: Set<String> = emptySet()): List<String> {
-        val requested = notes.flatMap { note ->
+        val votes = notes.flatMap { note ->
             note.lineSequence().map { it.trimStart('*', '-', ' ') }
                 .filter { it.startsWith(MARKER, ignoreCase = true) }
                 .flatMap { it.drop(MARKER.length).split(';') }
                 .map { it.trim(' ', '*', '.', '\t').lowercase(java.util.Locale.ROOT) }
-                .toList()
-        }.toSet()
-        return topics(task).filter { it !in covered && it.lowercase(java.util.Locale.ROOT) in requested }.take(MAXIMUM)
+                .toSet()
+        }.groupingBy { it }.eachCount()
+        return SearchTopicPlan.unsearched(topics(task), covered)
+            .filter { it.lowercase(java.util.Locale.ROOT) in votes }
+            .sortedByDescending { votes[it.lowercase(java.util.Locale.ROOT)] }
+            .take(MAXIMUM)
     }
 }

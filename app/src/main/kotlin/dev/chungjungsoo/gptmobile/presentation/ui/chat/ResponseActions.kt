@@ -2,11 +2,14 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -40,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,8 +78,8 @@ import kotlinx.coroutines.launch
 internal val LocalResponseHighlights = staticCompositionLocalOf<ResponseHighlights?> { null }
 internal val LocalResponseDocument = staticCompositionLocalOf<String?> { null }
 
-internal const val CHAT_CONTROLS_REVEAL_MS = 1_500
-internal const val CHAT_CONTROLS_HIDE_MS = 240
+internal const val CHAT_CONTROLS_REVEAL_MS = 820
+internal const val CHAT_CONTROLS_HIDE_MS = CHAT_CONTROLS_REVEAL_MS
 internal val LocalChatControlsVisible = compositionLocalOf { false }
 internal val LocalChatTapPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
@@ -132,15 +136,17 @@ internal fun ResponseActionHost(
     pinRevisions: Boolean = false,
     revision: (@Composable () -> Unit)? = null,
     sources: (@Composable () -> Unit)? = null,
+    inlineCitations: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val reading = LocalReadingComfort.current
     val motion = LocalReadingMotionEnabled.current && !reading.reduceDecorativeEffects
     val pulse = remember(identity, motion) { Animatable(0f) }
     val highlightAction = allowHighlight && !readOnlyHighlights
-    val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || timestamp.isNotBlank()
+    val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || inlineCitations || timestamp.isNotBlank()
     val scope = rememberCoroutineScope()
     var revealed by remember(toolbarIdentity, enabled, reserveToolbar) { mutableStateOf(false) }
+    var citationsRevealed by remember(toolbarIdentity, identity, inlineCitations) { mutableStateOf(false) }
     val highlights = rememberResponseHighlights(
         highlightStorageIdentity ?: identity,
         persistentChatId,
@@ -157,10 +163,27 @@ internal fun ResponseActionHost(
         BackHandler(enabled = highlights.sheet == null && !highlights.saving) { highlights.editing = false }
     }
     val visible = revealed || pinned || highlights.editing
-    val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
+    val showNumbers = inlineCitations && citationsRevealed && !highlights.editing
+    // A new response can share the revision toolbar. Never show the previous
+    // response's last animation frames on an untapped revision.
+    val citationProgress = key(toolbarIdentity, identity, inlineCitations) {
+        animateFloatAsState(
+            if (showNumbers) 1f else 0f,
+            tween(if (motion) CHAT_CONTROLS_REVEAL_MS else 0),
+            label = "Response citations"
+        )
+    }
+    val label = stringResource(
+        when {
+            pinned && inlineCitations -> if (showNumbers) R.string.response_hide_citations else R.string.response_show_citations
+            visible -> R.string.response_hide_actions
+            else -> R.string.message_actions
+        }
+    )
     // Keep the same gesture recognizer while preferences, callbacks or the selected revision change.
     val tapMessage by rememberUpdatedState {
-        if (!pinned) revealed = !revealed
+        if (inlineCitations) citationsRevealed = !citationsRevealed
+        if (!pinned) revealed = if (inlineCitations) citationsRevealed else !revealed
         if (motion && reserveToolbar) {
             scope.launch {
                 pulse.animateTo(
@@ -178,7 +201,7 @@ internal fun ResponseActionHost(
     } else {
         Modifier
             .semantics {
-                if (!pinned) {
+                if (!pinned || inlineCitations) {
                     onClick(label) {
                         tapMessage()
                         true
@@ -195,7 +218,10 @@ internal fun ResponseActionHost(
             CompositionLocalProvider(
                 LocalResponseHighlights provides highlights,
                 LocalChatControlsVisible provides (visible && !highlights.editing),
-                LocalChatTapPulse provides pulse.asState()
+                LocalChatTapPulse provides pulse.asState(),
+                LocalInlineCitationsEnabled provides inlineCitations,
+                LocalCitationProgress provides citationProgress,
+                LocalCitationVisible provides showNumbers
             ) {
                 content()
             }
@@ -207,7 +233,7 @@ internal fun ResponseActionHost(
                 duration = if (!motion) {
                     0
                 } else if (reserveToolbar) {
-                    CHAT_CONTROLS_REVEAL_MS
+                    if (prompt) 1_500 else CHAT_CONTROLS_REVEAL_MS
                 } else {
                     reading.motion.toolbarMillis
                 },
@@ -235,6 +261,7 @@ internal fun ResponseActionHost(
                         val buttons = actions.filter { it.enabled }.map { action ->
                             action.copy(invoke = {
                                 revealed = false
+                                citationsRevealed = false
                                 action.invoke()
                             })
                         }.toMutableList()
@@ -312,7 +339,7 @@ private fun ResponseToolbar(
     val density = LocalDensity.current
     val scale = density.fontScale.coerceAtLeast(1f)
     val offset = with(density) { 12.dp.roundToPx() }
-    val exitDuration = if (reserveSpace && duration > 0) CHAT_CONTROLS_HIDE_MS else duration
+    val exitDuration = if (reserveSpace && duration > 0 && prompt) 240 else duration
     val bounds = if (reserveSpace) Modifier.height(maxOf(48.dp, 32.dp * scale)) else Modifier
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(bounds), contentAlignment = Alignment.CenterStart) {
         val width = if (constraints.hasBoundedWidth) maxWidth else 0.dp
@@ -321,8 +348,16 @@ private fun ResponseToolbar(
         val slots = if (reserveSpace) ((width - clockWidth - pickerWidth) / 48.dp).toInt().coerceAtLeast(1) else Int.MAX_VALUE
         androidx.compose.animation.AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { if (reserveSpace) -offset else it / 10 },
-            exit = fadeOut(tween(exitDuration)) + slideOutVertically(tween(exitDuration)) { if (reserveSpace) -offset else it / 10 }
+            enter = fadeIn(tween(duration)) + if (reserveSpace && !prompt) {
+                slideInHorizontally(tween(duration)) { -offset }
+            } else {
+                slideInVertically(tween(duration)) { if (reserveSpace) -offset else it / 10 }
+            },
+            exit = fadeOut(tween(exitDuration)) + if (reserveSpace && !prompt) {
+                slideOutHorizontally(tween(exitDuration)) { -offset }
+            } else {
+                slideOutVertically(tween(exitDuration)) { if (reserveSpace) -offset else it / 10 }
+            }
         ) {
             // The scroll fallback preserves full localized labels and 48 dp actions at large font scales.
             Row(

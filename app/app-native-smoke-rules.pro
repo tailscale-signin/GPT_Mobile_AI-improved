@@ -92,3 +92,8 @@
     java.lang.String getName();
     long getBytes();
 }
+
+# The separate test APK reads production agent records after R8.
+-keep class dev.chungjungsoo.gptmobile.data.github.GitHubAgentRole { *; }
+-keep class dev.chungjungsoo.gptmobile.data.github.GitHubAgentNotebook** { *; }
+-keep class dev.chungjungsoo.gptmobile.data.github.AgentRecord { *; }

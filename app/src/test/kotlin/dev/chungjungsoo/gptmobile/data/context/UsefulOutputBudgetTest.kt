@@ -7,6 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UsefulOutputBudgetTest {
+    @Test fun intelligenceAnswersAndVerdictsRequireUsefulHeadroomBeforeDispatch() {
+        for (role in listOf("primary", "provider_output_limit_continuation")) {
+            assertEquals(512L, UsefulOutputBudget.minimum(role, 4096, null, false, false, intelligenceTurn = true))
+            assertEquals(1024L, UsefulOutputBudget.minimum(role, 4096, null, false, true, intelligenceTurn = true))
+        }
+        for (role in listOf("intelligence-plan", "intelligence-review", "intelligence-repair")) {
+            val minimum = UsefulOutputBudget.minimum(role, 2048, null, false, true)
+            assertEquals(512L, minimum)
+            assertEquals(256L, UsefulOutputBudget.minimum(role, 2048, null, false, false))
+            // Positive output space is insufficient when it cannot hold a useful verdict.
+            assertThrows(IllegalArgumentException::class.java) {
+                LocalOutputAllocation.reserve(2048, 1536, 256, 2048, minimum = minimum.toInt())
+            }
+        }
+        assertEquals(128L, UsefulOutputBudget.minimum("intelligence-review", 128, null, false, true))
+        assertEquals(256L, UsefulOutputBudget.minimum("primary", 4096, 256, false, true, intelligenceTurn = true))
+        assertEquals(256L, UsefulOutputBudget.minimum("primary", 256, null, false, true, intelligenceTurn = true))
+        assertEquals(1L, UsefulOutputBudget.minimum("primary", 4096, null, false, true))
+        assertEquals(1L, UsefulOutputBudget.minimum("instant-parallel-reader", 128, null, false, false, intelligenceTurn = true))
+    }
+
     @Test fun usefulMinimumSurvivesAdaptiveDefaultAndNeverOverridesExplicitCeilings() {
         assertEquals(512, LocalOutputAllocation.reserve(1536, 400, 256, null, minimum = 512))
         assertEquals(128, LocalOutputAllocation.reserve(1536, 400, 256, 128, minimum = 512))

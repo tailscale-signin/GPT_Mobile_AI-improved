@@ -15,7 +15,8 @@ object DocumentTextExtractor {
         val lastPage: Int? = null,
         val totalPages: Int? = null,
         val nextPage: Int? = null,
-        val warnings: List<String> = emptyList()
+        val warnings: List<String> = emptyList(),
+        val pageEnds: List<Int> = emptyList()
     )
 
     class PdfWithoutText : IllegalArgumentException("This PDF has no readable text layer. Use a PDF-capable profile or attach a scanned page to a vision model.")

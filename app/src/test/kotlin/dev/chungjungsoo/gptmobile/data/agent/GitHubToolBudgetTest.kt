@@ -14,10 +14,35 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubToolBudgetTest {
+    @Test fun unlimitedGitHubContinuationRetainsKnownAdmissionAndExistingCallAccounting() = runTest {
+        val limits = AgentRunLimits(githubTask = true, maxToolCalls = Int.MAX_VALUE)
+        val budget = ToolExecutionBudget(limits, initialCalls = 40)
+        assertEquals(Int.MAX_VALUE, budget.remainingCalls())
+        assertEquals(40, budget.usedCalls())
+        assertNull("Unlimited presentation is distinct from unknown live admission", budget.snapshot().callsLimit)
+        val reader = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("read", "Budgeted source observation", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("source"), false)
+        })
+        assertFalse(reader.execute("continued-source", buildJsonObject {}).isError)
+        assertEquals(41, budget.usedCalls())
+        assertEquals(Int.MAX_VALUE, budget.remainingCalls())
+        val restored = ToolExecutionBudget(limits, initialCalls = budget.usedCalls())
+        assertEquals(41, restored.usedCalls())
+        assertEquals(Int.MAX_VALUE, restored.remainingCalls())
+
+        val finite = ToolExecutionBudget(limits.copy(maxToolCalls = 8), initialCalls = 3)
+        assertEquals(5, finite.remainingCalls())
+        assertEquals(0, ToolExecutionBudget(limits.copy(maxToolCalls = 0)).remainingCalls())
+        assertNull(ToolExecutionBudget(limits.copy(githubTask = false)).remainingCalls())
+        assertNull(ToolExecutionBudget(limits.copy(githubTask = false, researchAcquisition = true, maxToolCalls = 8)).remainingCalls())
+    }
+
     @Test fun officialMcpPermissionCallbackReceivesAcceptedTaskBeforeDispatchOrBudgetSpend() = runTest {
         var dispatches = 0
         var rejection: String? = null

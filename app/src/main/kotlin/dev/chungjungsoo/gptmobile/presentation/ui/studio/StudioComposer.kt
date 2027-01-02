@@ -68,6 +68,8 @@ import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.hostedCutout
+import dev.chungjungsoo.gptmobile.studio.imageChargeSummary
+import dev.chungjungsoo.gptmobile.studio.needsEndpointVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -103,9 +105,19 @@ internal fun StudioComposer(
     onChange: (StudioForm) -> Unit,
     onRefresh: () -> Unit,
     onSubmit: (StudioRequest) -> Unit,
-    onSendAsText: ((String) -> Unit)?
+    onSendAsText: ((String) -> Unit)?,
+    onLookup: ((String) -> Unit)? = null,
+    session: StudioSession? = null
 ) {
+    var marketOpen by rememberSaveable { mutableStateOf(false) }
     val options = remember(models, form.route, privateMode) { form.available(models, privateMode) }
+    val pickerOptions = remember(options, models, form.route, privateMode, onLookup != null) {
+        if (!privateMode && form.route == StudioRoute.OPENROUTER && onLookup != null) {
+            (options + models.filter { it.needsEndpointVerification }).distinctBy { it.key }
+        } else {
+            options
+        }
+    }
     val current = form.select(options)
     val photo = form.photoPlan(current)
     val problem = form.problem(current) ?: photo.problem
@@ -191,12 +203,15 @@ internal fun StudioComposer(
                         if (!privateMode) {
                             StudioChoices(listOf("Auto") + StudioRoute.entries.map { it.title }, form.route?.title ?: "Auto", !loading) { title ->
                                 val route = StudioRoute.entries.find { it.title == title }
-                                if (route != form.route) onChange(form.changeModel(route))
+                                if (route != form.route) onChange(form.switchRenderer(route))
                             }
                         }
                         if (!privateMode && form.route == StudioRoute.FREE) FreeImageSettings(onRefresh)
+                        if (!privateMode && session != null && (form.route == null || form.route == StudioRoute.GATEWAY)) {
+                            TextButton(onClick = { marketOpen = true }) { Text("Gateway model marketplace") }
+                        }
                         FreeEstimate(current, form)
-                        val enabled = options.isNotEmpty() && !loading
+                        val enabled = pickerOptions.isNotEmpty() && !loading
                         Row(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = enabled) { selectModel = true }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -211,13 +226,13 @@ internal fun StudioComposer(
                             tools -> stringResource(R.string.studio_photo_limits)
                             current == null && !loading -> when (form.route) {
                                 StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
-                                StudioRoute.GATEWAY -> "Connect your Gateway and enable Image Rendering, then refresh."
+                                StudioRoute.GATEWAY -> "Connect to the PC on its trusted network. Enable key-free network access and Image Rendering on the Gateway, then refresh."
                                 StudioRoute.FREE -> "Enable a compatible free profile or select another renderer."
                                 StudioRoute.HORDE -> "AI Horde needs a text prompt in Create mode."
                                 else -> "For generation, install the on-device image engine in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."
                             }
                             privateMode -> "Private images stay in this session unless you save or share them."
-                            form.route == null -> "Auto uses only your connected Gateway and device."
+                            form.route == null -> "Auto uses models and photo tools on this device. Select Gateway to render on your PC."
                             form.route == StudioRoute.HORDE -> "Public community workers receive this prompt. Never include sensitive information."
                             current?.cloud == true -> "Prompts and selected photos are sent to ${current.route.title}."
                             current?.id == "device-subject" -> "Magic Touch extracts the subject at the centre of the image on this phone."
@@ -237,8 +252,8 @@ internal fun StudioComposer(
                 }
                 if (form.unsupportedOption(current) != null) {
                     item {
-                        TextButton(onClick = { onChange(form.changeModel(form.route, form.key)) }) {
-                            Text("Use model settings for this request")
+                        TextButton(onClick = { onChange(form.resetIncompatible(current)) }) {
+                            Text("Reset unsupported settings · " + form.incompatibleSettings(current).joinToString())
                         }
                     }
                 }
@@ -273,10 +288,35 @@ internal fun StudioComposer(
             }
         }
     }
+    if (marketOpen && session != null && !privateMode) {
+        GatewayImageMarketDialog(
+            session,
+            onDismiss = { marketOpen = false },
+            onRefresh = onRefresh,
+            selectedKey = form.key,
+            onSelect = { model ->
+                onChange(form.switchRenderer(model.route, model.key))
+                marketOpen = false
+            },
+            onChooseModel = {
+                marketOpen = false
+                onRefresh()
+                selectModel = true
+            }
+        )
+    }
     if (selectModel) {
-        ModelPicker(options, current, form.operation, privateMode, onDismiss = { selectModel = false }) { model ->
+        ModelPicker(
+            pickerOptions,
+            current,
+            form.operation,
+            privateMode,
+            onDismiss = { selectModel = false },
+            loading = loading,
+            onLookup = onLookup
+        ) { model ->
             // Pin the current recommendation without resetting its compatible output options.
-            onChange(if (model.key == current?.key) form.copy(route = model.route, key = model.key) else form.changeModel(model.route, model.key))
+            onChange(form.switchRenderer(model.route, model.key))
             selectModel = false
         }
     }
@@ -286,13 +326,14 @@ internal fun StudioComposer(
             onDismissRequest = { confirm = null },
             title = { Text("Send to $route?") },
             text = {
-                val content = if (request.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
+                val content = if (request.references.isEmpty() && request.parentId == null) "your prompt" else "your prompt and the selected photos"
                 val charge = if (request.model.route == StudioRoute.FREE) {
                     request.freeNotice()
                 } else if (request.model.route == StudioRoute.HORDE) {
                     "A volunteer worker will process it."
                 } else {
-                    stringResource(R.string.studio_charge_notice) + " " + request.model.price
+                    val refs = maxOf(request.references.size, if (request.parentId == null) 0 else 1)
+                    stringResource(R.string.studio_charge_notice) + " " + request.model.imageChargeSummary(request.count, refs, request.resolution, request.quality)
                 }
                 Text("$route will receive $content. $charge")
             },
@@ -373,6 +414,8 @@ private fun ModelPicker(
     operation: StudioOperation,
     privateMode: Boolean,
     onDismiss: () -> Unit,
+    loading: Boolean = false,
+    onLookup: ((String) -> Unit)? = null,
     onSelect: (StudioModel) -> Unit
 ) {
     var search by rememberSaveable { mutableStateOf("") }
@@ -407,17 +450,29 @@ private fun ModelPicker(
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     if (matches.isEmpty()) item { Text("No matching models", Modifier.padding(14.dp)) }
                     items(matches, key = { it.key }) { model ->
-                        val supported = operation in model.operations
+                        val supported = operation in model.operations && model.unavailableReason.isBlank()
+                        val verify = !privateMode && onLookup != null && model.needsEndpointVerification
                         val shade = if (active?.key == model.key) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface
                         Column(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(shade)
-                                .clickable(enabled = supported) { onSelect(model) }.padding(horizontal = 10.dp, vertical = 12.dp)
+                                .clickable(enabled = !loading && (supported || verify)) {
+                                    if (verify) {
+                                        search = model.id
+                                        onLookup?.invoke(model.id)
+                                    } else {
+                                        onSelect(model)
+                                    }
+                                }.padding(horizontal = 10.dp, vertical = 12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(model.label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
                                 if (active?.key == model.key) Icon(Icons.Rounded.Check, "Selected model")
                             }
-                            val support = if (supported) "Up to ${minOf(model.maxReferences, 8)} references" else "Unavailable for ${operation.title}"
+                            val support = when {
+                                verify -> if (loading) "Verifying endpoint…" else "Tap to verify endpoint"
+                                supported -> "Up to ${minOf(model.maxReferences, 8)} references"
+                                else -> "Unavailable for ${operation.title}"
+                            }
                             Text("${model.subtitle()} · $support", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -485,14 +540,14 @@ internal fun StudioReview(
             }
         }
         if (model?.cloud == true) {
-            val content = if (form.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
+            val content = if (form.references.isEmpty() && form.parent == null) "your prompt" else "your prompt and the selected photos"
             FreeEstimate(model, form)
             val charge = if (model.route == StudioRoute.FREE) {
                 "Review the selected profile and its billing limits."
             } else if (model.route == StudioRoute.HORDE) {
                 "Public community workers can read this prompt. Avoid sensitive information."
             } else {
-                stringResource(R.string.studio_charge_notice) + " " + model.price
+                stringResource(R.string.studio_charge_notice) + " " + form.chargeSummary(model)
             }
             Text("${model.route.title} will receive $content. $charge", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium)
         } else if (privateMode) {

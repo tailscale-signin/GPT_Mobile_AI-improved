@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubCorrectionProgress
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubIssueInventoryProgressTest {
@@ -30,6 +33,28 @@ class GitHubIssueInventoryProgressTest {
             assertNull(progress.observe(inventory(index, listOf(ordered))))
         }
         assertNotNull(progress.observe(inventory(4, listOf(issue()))))
+    }
+
+    @Test fun refreshingAnIdenticalPageDoesNotEarnProgressForLocalInventoryDeltas() {
+        val progress = GitHubInvestigationProgress("Review open issues")
+        fun read(index: Int, changedElsewhere: Boolean = false) = inventory(
+            index,
+            listOf(issue(7)),
+            retained = buildJsonObject {
+                put("last_complete_scan_received_at_ms", 1000L + index)
+                put("added_issue_numbers", JsonArray(if (index == 0) listOf(JsonPrimitive(7)) else emptyList()))
+                val changed = when {
+                    changedElsewhere -> listOf(JsonPrimitive(8))
+                    index == 1 -> listOf(JsonPrimitive(7))
+                    else -> emptyList()
+                }
+                put("changed_issue_numbers", JsonArray(changed))
+                put("inventory_complete", true)
+            }
+        )
+        repeat(4) { assertNull(progress.observe(read(it))) }
+        assertNotNull(progress.observe(read(4)))
+        assertNull(progress.observe(read(5, changedElsewhere = true)))
     }
 
     @Test fun everyObservedIssueFieldStillCountsWithoutDependingOnUpdatedAt() {
@@ -98,6 +123,106 @@ class GitHubIssueInventoryProgressTest {
         assertNotNull(progress.observe(saved(5)))
     }
 
+    @Test fun repeatedPullAndBranchListsCannotBuyProgressWithFreshCaptureIds() {
+        for (family in listOf("github_pr", "github_context")) {
+            val progress = GitHubInvestigationProgress("Review the latest PR and its branch")
+            fun page(index: Int, revision: String): AgentToolExchange {
+                val source = inventory(index)
+                val action = if (family == "github_pr") "list" else "branches"
+                val tool = if (index % 2 == 0) family else "${family}_inspect"
+                val call = source.calls.single().copy(
+                    name = "${tool}__github_api",
+                    arguments = buildJsonObject {
+                        put("action", action)
+                        put("response_detail", if (index % 2 == 0) "full" else "compact")
+                        if (index % 2 == 0) put("page", 1)
+                    }
+                )
+                val result = source.results.single()
+                val data = buildJsonObject {
+                    put("page", 1)
+                    put("pagination_progress", requireNotNull(result.executionReceipt)["pagination_progress"]!!)
+                    val row = buildJsonObject {
+                        put(if (family == "github_pr") "head" else "commit", buildJsonObject { put("sha", revision) })
+                    }
+                    put(if (family == "github_pr") "pull_requests" else "items", JsonArray(listOf(row)))
+                }
+                return AgentToolExchange(listOf(call), listOf(result.copy(content = ToolResultContent.Json(data))))
+            }
+            repeat(4) { assertNull(progress.observe(page(it, "a".repeat(40)))) }
+            repeat(4) { assertNull(progress.observe(page(it + 4, "b".repeat(40)))) }
+            assertNotNull(progress.observe(page(8, "b".repeat(40))))
+        }
+    }
+
+    @Test fun repeatedIssueDetailsDoNotGainProgressFromRefreshControlsAcrossResume() {
+        fun detail(index: Int, row: JsonObject = issue(7)): AgentToolExchange {
+            val exchange = inventory(index)
+            val call = exchange.calls.single().copy(
+                arguments = buildJsonObject {
+                    put("action", "context")
+                    put("verify_live", index % 2 == 0)
+                    put("issue_number", 7)
+                }
+            )
+            val data = buildJsonObject {
+                put("issue", row)
+                put("comments_continuation", buildJsonObject { put("verify_live", index % 2 == 0) })
+                put("history_continuation", buildJsonObject { put("verify_live", index % 2 == 0) })
+                put(
+                    "retained_issue_inventory",
+                    buildJsonObject {
+                        put("last_complete_scan_received_at_ms", 1000L + index)
+                        put(if (index % 2 == 0) "added_issue_numbers" else "changed_issue_numbers", JsonArray(listOf(JsonPrimitive(7))))
+                    }
+                )
+            }
+            val content = if (index % 2 == 0) ToolResultContent.Text(data.toString()) else ToolResultContent.Json(data)
+            return AgentToolExchange(listOf(call), listOf(exchange.results.single().copy(content = content)))
+        }
+        val progress = GitHubInvestigationProgress("Review issue #7")
+        progress.restore((0..3).map { detail(it) })
+        assertNotNull(progress.observe(detail(4)))
+        assertNull(progress.observe(detail(5, JsonObject(issue(7) + ("comments" to JsonPrimitive(2))))))
+        assertNull(progress.observe(detail(6, JsonObject(issue(7) + ("body" to JsonPrimitive("Edited details"))))))
+    }
+
+    @Test fun branchCaptureClockCannotHideAChangedPolicyOrRevision() {
+        fun branch(index: Int, sha: Char = 'a', protected: Boolean = true): AgentToolExchange {
+            val source = inventory(index)
+            val call = source.calls.single().copy(
+                name = if (index % 2 == 0) "github_context__account" else "github_context_inspect__account",
+                arguments = buildJsonObject {
+                    put("action", "branch")
+                    put("branch", "topic")
+                }
+            )
+            val data = buildJsonObject {
+                put("observed_at", 1000L + index)
+                put("observed_head_sha", sha.toString().repeat(40))
+                put("branch", "topic")
+                put("protection", protected)
+            }
+            return AgentToolExchange(listOf(call), listOf(source.results.single().copy(content = ToolResultContent.Json(data))))
+        }
+        val progress = GitHubInvestigationProgress("Review the branch")
+        repeat(4) { assertNull(progress.observe(branch(it))) }
+        assertNotNull(progress.observe(branch(4)))
+        repeat(4) { assertNull(progress.observe(branch(it + 5, 'b'))) }
+        assertNull(progress.observe(branch(9, 'b', false)))
+    }
+
+    @Test fun shrinkingAReceiptWindowCannotRenewTheSameCorrection() {
+        val progress = GitHubCorrectionProgress()
+        progress.remember(setOf("one", "two"))
+        assertTrue(progress.advances(setOf("two", "three")))
+        progress.remember(setOf("two", "three"))
+        assertFalse(progress.advances(setOf("one", "three")))
+        assertTrue(progress.advances(setOf("one", "four")))
+        progress.remember((0..4096).mapTo(hashSetOf()) { it.toString() })
+        assertFalse(progress.advances(setOf("one", "four")))
+    }
+
     private fun issue(number: Int = 1): JsonObject = buildJsonObject {
         put("number", number)
         put("title", "Observed failure")
@@ -115,7 +240,8 @@ class GitHubIssueInventoryProgressTest {
         repository: String = "repo",
         connection: String = "github_api",
         page: Int = 1,
-        complete: Boolean = true
+        complete: Boolean = true,
+        retained: JsonObject? = null
     ): AgentToolExchange {
         val perPage = if (index % 2 == 0) 100 else 30
         val arguments = buildJsonObject {
@@ -148,6 +274,7 @@ class GitHubIssueInventoryProgressTest {
         val payload = buildJsonObject {
             put("resource_type", "issue")
             put("items", JsonArray(issues))
+            retained?.let { put("retained_issue_inventory", it) }
             put("returned", issues.size)
             put("page", page)
             put("per_page", perPage)

@@ -23,6 +23,44 @@ internal data class AgentRunTerminalDiagnostics(
     val retryable: Boolean = false,
     val memoryWaitFields: Map<String, Any> = emptyMap()
 ) {
+    /**
+     * An ordinary intelligence receipt describes answer delivery, not task
+     * acceptance. Keep the committed answer and distinguish outstanding gaps
+     * from a clean response flow. Never supersede stronger acceptance evidence.
+     */
+    fun withOrdinaryIntelligenceDelivery(receipt: AnswerDeliveryReceipt?): AgentRunTerminalDiagnostics {
+        if (reason != "RESPONSE_FLOW_COMPLETED" ||
+            taskVerification != "NOT_MEASURED" ||
+            taskOutcome != null ||
+            receipt?.version != 1 ||
+            receipt.streamCompleted != true ||
+            receipt.observedOutcome?.let { ObservedExecutionOutcome.fromJson(it).completion == ObservedExecutionOutcome.Completion.VERIFIED } == true
+        ) {
+            return this
+        }
+        return when (receipt.ordinaryIntelligenceGap()) {
+            "ANSWER_WITH_GAPS" -> copy(
+                reason = "ANSWER_WITH_GAPS",
+                stage = "intelligence_delivery",
+                executionState = "RESPONSE_FLOW_COMPLETED",
+                taskVerification = "UNVERIFIED",
+                taskOutcome = "PARTIAL",
+                recoveryAction = "REVIEW_RETAINED_EVIDENCE",
+                retryable = false
+            )
+            "RECONCILIATION_REQUIRED" -> copy(
+                reason = "RECONCILIATION_REQUIRED",
+                stage = "intelligence_delivery",
+                executionState = "UNKNOWN_OUTCOME",
+                taskVerification = "UNKNOWN_OUTCOME",
+                taskOutcome = "UNKNOWN_OUTCOME",
+                recoveryAction = "RECONCILE_TOOL_RECEIPTS",
+                retryable = false
+            )
+            else -> this
+        }
+    }
+
     companion object {
         private val settledAcceptance = setOf("VERIFIED", GitHubTurnOutcome.ACCEPTANCE_STATE)
 
@@ -43,8 +81,15 @@ internal data class AgentRunTerminalDiagnostics(
             val causalRecovery = dev.chungjungsoo.gptmobile.data.github.GitHubCausalFailure.text(causalFailure, "recovery_action")
             val acceptedStage = failure?.phase?.takeIf { it != "stage_not_recorded" && it.matches(Regex("[a-zA-Z0-9_:-]{1,80}")) }
             val acceptedReason = failure?.category?.takeUnless { it in setOf("INCOMPLETE", "GITHUB_TASK_INCOMPLETE", "TASK_INCOMPLETE") }
+            val userChoice = !completed &&
+                !unknown &&
+                !waitingForApproval &&
+                !rejectedApproval &&
+                (acceptedReason == "GITHUB_CHOICE_PENDING" || acceptance?.taskState == "WAITING_FOR_USER") &&
+                failure?.dispatched != true
             val state = when {
                 unknown -> "UNKNOWN_OUTCOME"
+                userChoice -> "WAITING_FOR_USER"
                 waitingForApproval -> "WAITING_FOR_APPROVAL"
                 rejectedApproval -> "REJECTED"
                 completed -> "COMPLETED"
@@ -88,13 +133,18 @@ internal data class AgentRunTerminalDiagnostics(
                 invocationId = failure?.invocationId.takeUnless { completed },
                 recoveryAction = when {
                     unknown -> "RECONCILE_TOOL_RECEIPTS"
+                    userChoice -> "ANSWER_SAVED_CHOICE"
                     settledResponse -> "NONE"
                     else -> causalRecovery.takeIf { acceptedReason == null || acceptedReason == causalCode } ?: failure?.recoveryActions?.firstOrNull() ?: recoveryAction(failure?.category, acceptance)
                 },
-                taskState = acceptance?.taskState ?: when {
-                    waitingForApproval -> "WAITING_FOR_APPROVAL"
-                    rejectedApproval -> "REJECTED"
-                    else -> null
+                taskState = if (userChoice) {
+                    "WAITING_FOR_USER"
+                } else {
+                    acceptance?.taskState ?: when {
+                        waitingForApproval -> "WAITING_FOR_APPROVAL"
+                        rejectedApproval -> "REJECTED"
+                        else -> null
+                    }
                 },
                 stopCode = if (settledResponse) null else acceptance?.stopCode ?: failure?.category?.takeIf { it.startsWith("GITHUB_") || it in setOf("WAITING_FOR_APPROVAL", "APPROVAL_REJECTED", "TOOL_BUDGET_EXHAUSTED", "TASK_BUDGET_EXHAUSTED") },
                 approvalState = acceptance?.approvalState ?: when {

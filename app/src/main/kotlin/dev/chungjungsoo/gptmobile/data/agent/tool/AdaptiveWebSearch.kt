@@ -36,7 +36,7 @@ internal class AdaptiveWebSearch(
             pagesAllowed: Boolean = searchAllowed,
             rules: WebTurnRules = WebTurnRules()
         ): AdaptiveWebSearch? = effort?.let {
-            val budget = if (rules.conserve && it.ordinal > IntelligenceEffort.FAST.ordinal) IntelligenceEffort.FAST.budget else it.budget
+            val budget = if (rules.conserve && it.rank > IntelligenceEffort.FAST.rank) IntelligenceEffort.FAST.budget else it.budget
             AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed, acquisitionTimeoutMillis = budget.acquisitionMillis, pagesAllowed = pagesAllowed, rules = rules)
                 .apply { this.answerDetail = answerDetail }
         }
@@ -50,7 +50,11 @@ internal class AdaptiveWebSearch(
 
     val parallelism = minOf(effort.budget.parallelism, if (rules.conserve) 2 else Int.MAX_VALUE)
     val enginePermits = kotlinx.coroutines.sync.Semaphore(parallelism)
-    val pagePermits = kotlinx.coroutines.sync.Semaphore(parallelism)
+
+    // Only the admitted page-read scheduler may use the second Instant slot.
+    // Search engines and other effort levels retain their existing concurrency.
+    val pageParallelism = if (effort == IntelligenceEffort.INSTANT && !rules.conserve) 2 else parallelism
+    val pagePermits = kotlinx.coroutines.sync.Semaphore(pageParallelism)
 
     /** One overlapping backup for a slow Instant search; it still spends the search allowance. */
     val backupPermits = kotlinx.coroutines.sync.Semaphore(1)
@@ -149,31 +153,59 @@ internal class AdaptiveWebSearch(
     @Volatile private var blockedSearchUntil = 0L
     val searchCoolingDown: Boolean get() = blockedSearchUntil > System.currentTimeMillis()
 
-    /** Only an aggregate receipt proving that all selected engines refused can stop
-     * optional discovery. Independent page reads retain their own authorization. */
-    fun observedSearch(result: AgentToolResult, payload: JsonObject?) {
-        val cooldown = if (result.errorCode in setOf("CHALLENGE", "PROVIDER_COOLDOWN", "RATE_LIMITED") &&
-            SearchAllowanceFinalization.pauseAggregate(listOf(result))
-        ) {
-            (result.executionReceipt?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()
-                ?.takeIf { it > System.currentTimeMillis() }
-        } else {
-            null
+    /** A single full search and a parallel topic wave have the same evidence boundary:
+     * one challenged sibling cannot pause a search facade that returned useful results. */
+    fun observedSearch(result: AgentToolResult, payload: JsonObject?) =
+        observedSearchWave(listOf(result to payload))
+
+    @Synchronized
+    fun observedSearchWave(results: List<Pair<AgentToolResult, JsonObject?>>) {
+        if (results.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val deadlines = results.map { (result, _) ->
+            if (result.errorCode in setOf("CHALLENGE", "PROVIDER_COOLDOWN", "RATE_LIMITED") &&
+                SearchAllowanceFinalization.pauseAggregate(listOf(result))
+            ) {
+                (result.executionReceipt?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > now }
+            } else {
+                null
+            }
         }
-        if (cooldown != null) blockedSearchUntil = cooldown
-        observedSources(payload, cooldown)
+        if (deadlines.all { it == null } &&
+            results.all { (result, _) -> result.errorCode == "PROVIDER_COOLDOWN" && result.executionReceipt?.get("cooldownUntil") == null } &&
+            SearchAllowanceFinalization.pauseAggregate(results.map { it.first })
+        ) {
+            // A preflight refusal may omit the upstream expiry. Suppress repeat
+            // recovery only in this accepted turn, without inventing a retry date.
+            blockedSearchUntil = Long.MAX_VALUE
+        } else if (deadlines.all { it != null }) {
+            blockedSearchUntil = deadlines.filterNotNull().minOrNull() ?: 0L
+        } else if (results.any { (result, _) -> !result.isError && result.dispatched && !result.sharedResult }) {
+            // A real success disproves a facade-wide pause; a cached reply does not.
+            blockedSearchUntil = 0L
+        }
+        val health = mutableListOf<dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth>()
+        results.forEachIndexed { index, (_, payload) ->
+            health += sourceHealthFor(payload, deadlines[index], health.size).orEmpty()
+        }
+        if (results.any { (_, payload) -> payload?.get("engines") is kotlinx.serialization.json.JsonArray }) {
+            sourceHealth = health.take(32)
+        }
     }
 
     fun observedSources(payload: JsonObject?, aggregateCooldown: Long? = null) {
-        val engines = payload?.get("engines") as? kotlinx.serialization.json.JsonArray ?: return
+        sourceHealthFor(payload, aggregateCooldown, 0)?.let { sourceHealth = it }
+    }
+
+    private fun sourceHealthFor(payload: JsonObject?, aggregateCooldown: Long?, offset: Int): List<dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth>? {
+        val engines = payload?.get("engines") as? kotlinx.serialization.json.JsonArray ?: return null
         val outcomes = setOf("success", "superseded", "partial_success", "empty", "challenge", "timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "authentication_failed", "denied", "access_blocked", "budget_exhausted", "effort_exhausted", "policy_skipped", "malformed_response", "failed", "unstructured", "invalid_request", "empty_budget", "duplicate")
-        sourceHealth = engines.take(32).mapIndexedNotNull { index, item ->
-            val engine = item as? JsonObject ?: return@mapIndexedNotNull null
+        return engines.take((32 - offset).coerceAtLeast(0)).filterIsInstance<JsonObject>().mapIndexed { index, engine ->
             val outcome = (engine["outcome"] as? JsonPrimitive)?.content?.takeIf { it in outcomes } ?: "unknown"
             val metadata = engine["providerMetadata"] as? JsonObject
             val until = (metadata?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0 }
             val retryAt = until ?: aggregateCooldown?.takeIf { engines.size == 1 && outcome in setOf("challenge", "cooldown", "rate_limited") }
-            dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth(index, outcome, engine["dispatched"] == JsonPrimitive(true), retryAt)
+            dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth(offset + index, outcome, engine["dispatched"] == JsonPrimitive(true), retryAt)
         }
     }
 
@@ -265,7 +297,7 @@ internal class AdaptiveWebSearch(
         engineErrors,
         rules.conserve
     )
-    fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
+    fun reserveSearch(): Boolean = searchAllowed && remainingAcquisitionMillis() > 0 && reserve(engineAttempts, dispatches)
     fun reservePage(): Boolean = pagesAllowed && remainingAcquisitionMillis() > 0 && reserve(pageAttempts, pages)
 
     private fun reserve(count: AtomicInteger, limit: Int): Boolean {
@@ -333,8 +365,9 @@ internal object SearchAllowanceFinalization {
     // Remove only exhausted tools before the next proposal. Keep independently funded
     // readers, unrelated tools and the original receipts available to the answer writer.
     fun spentTools(tools: Map<String, AgentTool>, policy: AdaptiveWebSearch?): Set<String> {
-        val searchesSpent = policy != null && policy.usedSearches >= policy.dispatches
-        val pagesSpent = policy != null && policy.usedPages >= policy.pages
+        val deadlineSpent = policy?.remainingAcquisitionMillis(start = false) == 0L
+        val searchesSpent = policy != null && (deadlineSpent || policy.usedSearches >= policy.dispatches)
+        val pagesSpent = policy != null && (deadlineSpent || policy.usedPages >= policy.pages)
         return tools.filterValues { tool ->
             val capabilities = tool.definition.capabilities
             val search = AgentToolCapability.WEB_SEARCH in capabilities
@@ -349,6 +382,15 @@ internal object SearchAllowanceFinalization {
             }
         }.keys
     }
+
+    // The shared page allowance is reserved inside the reader, where the effort policy cannot see it.
+    // One refusal settles it for this answer, so asking again only spends another model round.
+    fun refusedReaders(results: List<Pair<String, AgentToolResult>>, tools: Map<String, AgentTool>): Set<String> = results.filter { (name, result) ->
+        result.isError &&
+            !result.dispatched &&
+            result.errorCode in pageCodes &&
+            tools[name]?.definition?.capabilities.orEmpty().let { AgentToolCapability.PAGE_READER in it && AgentToolCapability.WEB_SEARCH !in it }
+    }.mapTo(linkedSetOf()) { it.first }
 
     // A new query cannot reopen a provider cooldown or replenish an effort budget.
     // Withdraw the search facade for this response only when every engine
@@ -647,6 +689,42 @@ internal object AuthoritativeSearchEvidence {
         val urls = lead.split(' ').filter { it.startsWith("https://") }
         if (urls.size != 2 || !urls.all { it in dates }) return lead
         return lead.replaceFirst("has died. ", "died on ${formatter.format(dates.getValue(urls.first()))}. ")
+    }
+
+    /** Direct replay needs a full event date in two independent snippet accounts.
+     * Headline and publication dates never establish when the event happened.
+     * Other reusable previews still go to the writer instead of becoming a dated verdict. */
+    fun datedCachedStatus(query: String, sources: List<JsonObject>, today: java.time.LocalDate = java.time.LocalDate.now(java.time.ZoneOffset.UTC)): String? {
+        if (sources.size > 100 || !cacheable(sources) || corroboratedStatus(query, sources) == null) return null
+        val subject = statusQuestion.matchEntire(query.trim())?.groupValues?.get(1) ?: return null
+        val dated = Regex(
+            """^\Q$subject\E (?:died|passed away) on ([A-Za-z]+ \d{1,2}, \d{4})(?=[., ]|$)""",
+            RegexOption.IGNORE_CASE
+        )
+        val formatter = java.time.format.DateTimeFormatterBuilder().parseCaseInsensitive()
+            .appendPattern("MMMM d, uuuu").toFormatter(Locale.US)
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+        val dates = mutableMapOf<String, java.time.LocalDate>()
+        val reports = mutableListOf<JsonObject>()
+        val seen = mutableSetOf<Set<String>>()
+        for (source in sources) {
+            val sentences = PassageSelection.sentences(text(source, "snippet").take(4000))
+                .filter { dated.containsMatchIn(it) }.toList()
+            if (sentences.isEmpty()) continue
+            val url = text(source, "url")
+            for (sentence in sentences) {
+                val value = requireNotNull(dated.find(sentence)).groupValues[1]
+                val date = runCatching { java.time.LocalDate.parse(value, formatter) }.getOrNull() ?: return null
+                if (date.isAfter(today) || dates.values.any { it != date }) return null
+                dates[url] = date
+            }
+            // Different publisher URLs carrying the same account are not corroboration.
+            if (sufficient(query, listOf(source)) && seen.add(PassageSelection.words(sentences.first()))) reports += source
+        }
+        val answer = corroboratedStatus(query, reports) ?: return null
+        val urls = answer.split(' ').filter { it.startsWith("https://") }
+        if (urls.size != 2 || !urls.all { it in dates }) return null
+        return answer.replaceFirst("has died. ", "died on ${formatter.format(dates.getValue(urls.first()))}. ")
     }
 
     /** Only an unambiguous affirmative headline corroborated by a second publisher is replayable. */

@@ -15,7 +15,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -489,8 +493,12 @@ class BatchExplorerInstrumentedTest {
         compose.onNodeWithTag("batch_use_tokens").assertIsNotEnabled()
         compose.onNodeWithTag("batch_expected_tokens").performTextReplacement("1024")
         compose.onNodeWithText("Discounted costs about", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("batch_use_tokens").performScrollTo().performClick()
+        // As in the planner, the keyboard can move this sheet during pointer dispatch on API 36.
+        compose.onNodeWithTag("batch_use_tokens").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        compose.onNodeWithTag("batch_use_tokens").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1024, tokens.intValue) }
+        compose.onNodeWithText("1024 output tokens each", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -508,13 +516,23 @@ class BatchExplorerInstrumentedTest {
                     change = { error("The planner replaced an existing draft") },
                     choose = {},
                     ultraEnabled = true,
-                    plan = { staged = it }
+                    plan = {
+                        check(staged == null) { "Duplicate planning request" }
+                        staged = it
+                    }
                 )
             }
         }
         compose.onNodeWithTag("batch_ai").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("batch_goal").performScrollTo().performTextReplacement("Review scene lighting")
-        compose.onNodeWithTag("batch_prepare_plan").performScrollTo().performClick()
+        compose.onNodeWithTag("batch_goal").assertTextContains("Review scene lighting")
+        // The IME and the new forecast both move the sheet after the goal changes.
+        // Only repeat the scroll. The billable planning action must run exactly once.
+        val prepare = compose.onNodeWithTag("batch_prepare_plan")
+        compose.waitUntil(timeoutMillis = 5_000) { prepare.performScrollTo().isDisplayed() }
+        prepare.assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        compose.onNodeWithTag("batch_prepare_plan").assertDoesNotExist()
         compose.runOnIdle {
             val request = requireNotNull(staged)
             assertTrue(request.contains("Review scene lighting"))

@@ -22,9 +22,16 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkConversation
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalLinkConversation
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.inlineGeneration
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.meshReference
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.studioSource
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.ImageMeshAction
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.InlineImageModels
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalImageMeshAction
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalStudioSelection
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
@@ -40,6 +47,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.studio.rememberTripoImages
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.retryForm
 import dev.chungjungsoo.gptmobile.studio.StudioConversation
 import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
@@ -71,6 +79,7 @@ internal class ChatStudios(
     val chatImages: List<StudioJob>,
     val chatMeshes: List<MeshRecord>,
     val makeMesh: ((String) -> Unit)?,
+    val convertImage: ImageMeshAction?,
     val tripo: TripoImages?,
     val editImagePrompt: ((StudioRequest) -> Unit)?,
     val researchLanding: Boolean,
@@ -84,29 +93,23 @@ internal class ChatStudios(
     val send: () -> Unit
 )
 
-internal sealed class StudioItem(val key: String, val afterTurn: Int, val created: Long) {
-    class Image(val job: StudioJob) : StudioItem("image-" + job.id, job.afterTurn, job.created)
-    class Model(val job: MeshRecord) : StudioItem("mesh-" + job.id, job.afterTurn, job.created)
-}
-
-/** An existing room may contain only Studio replies. Wait for both journals before offering the empty-draft lock. */
-internal fun List<StudioItem>.allowsDraftPrivacy(roomId: Int, imagesReady: Boolean, modelsReady: Boolean): Boolean =
-    isEmpty() && (roomId == 0 || (roomId > 0 && imagesReady && modelsReady))
-
-/** Preserve the creation order across both journals. Equal timestamps put the source image first. */
-internal fun studioTimeline(images: List<StudioJob>, models: List<MeshRecord>): List<StudioItem> =
-    (images.asReversed().map { StudioItem.Image(it) } + models.asReversed().map { StudioItem.Model(it) }).sortedBy { it.created }
-
 @Composable
 internal fun StudioReply(entry: StudioItem, studios: ChatStudios, privateMode: Boolean) {
     when (entry) {
         is StudioItem.Model -> MeshCard(entry.job, studios.mesh, inChat = true)
         is StudioItem.Image -> androidx.compose.runtime.CompositionLocalProvider(
             LocalMakeMesh provides studios.makeMesh,
+            LocalImageMeshAction provides studios.convertImage,
             LocalStudioSelection provides studios.imageSelection,
             LocalTripoImages provides studios.tripo
         ) {
-            StudioCard(entry.job, studios.studio, onEditPrompt = studios.editImagePrompt, privateMode = privateMode)
+            StudioCard(
+                entry.job,
+                studios.studio,
+                onEditPrompt = studios.editImagePrompt,
+                privateMode = privateMode,
+                inlineModels = if (privateMode || entry.models.isEmpty()) null else InlineImageModels(studios.mesh, entry.models)
+            )
         }
     }
 }
@@ -166,7 +169,10 @@ internal fun chatStudios(
         studioJobs.filter { it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
     }
     LaunchedEffect(mesh, privateImages, isLoaded) { if (isLoaded) mesh.bind(privateImages) }
-    LaunchedEffect(mesh, chatRoom.id, chatRoom.createdAt) { mesh.bindLinkRoom(chatRoom.id, chatRoom.createdAt) }
+    LaunchedEffect(mesh, chatRoom.id, chatRoom.createdAt, mesh.historyReady, privateImages) {
+        mesh.bindLinkRoom(chatRoom.id, chatRoom.createdAt)
+        if (!privateImages) mesh.restoreInline(chatRoom.id, chatRoom.createdAt)
+    }
     androidx.compose.runtime.SideEffect { mesh.afterTurn = imageTurn }
     val meshJobs by mesh.records.collectAsStateWithLifecycle()
     LaunchedEffect(mesh, defaults, privateImages) { mesh.applyDefaults(defaults) }
@@ -211,7 +217,8 @@ internal fun chatStudios(
             imageTurn,
             imageSelection::expanded
         )
-        mesh.review(form, target)
+        val review = (form ?: MeshDraft()).copy(options = mesh.composerOptions)
+        mesh.review(turn.meshQuality(review), target, preserveOptions = true)
         if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
     }
     // Reading an older page must never drop a slash command or route it to the text model.
@@ -239,7 +246,8 @@ internal fun chatStudios(
         caption: String,
         draft: String?,
         references: List<String> = emptyList(),
-        continuation: StudioChatDraft? = null
+        continuation: StudioChatDraft? = null,
+        referenceModel: StudioModel? = null
     ) {
         if (!imageAllowed || studio.submitting) {
             notice(if (!defaults.imageEnabled) "Enable Image Studio in Plugins & Tools." else "Image Studio is unavailable in this chat right now.")
@@ -247,7 +255,8 @@ internal fun chatStudios(
         }
         val files = if (draft == null) references else imageFiles
         val source = continuation ?: if (draft == null) StudioChatDraft() else studio.composer
-        val form = turn.image(source, prompt, files, null, true) ?: return
+        val draftForm = turn.image(source, prompt, files, null, true) ?: return
+        val form = if (referenceModel == null) draftForm else draftForm.changeModel(referenceModel.route, referenceModel.key)
         pauseVoice?.invoke()
         studio.show(
             StudioLaunch(
@@ -350,7 +359,41 @@ internal fun chatStudios(
         }
     }
 
-    var pendingInline by remember(mesh, privateImages) { mutableStateOf<String?>(null) }
+    var pendingInline by remember(mesh, privateImages, chatRoom.id, chatRoom.createdAt) { mutableStateOf<String?>(null) }
+    val convert = if (makeMesh == null || privateImages || chatRoom.id <= 0) {
+        null
+    } else {
+        ImageMeshAction(
+            !mesh.busy && !studio.submitting,
+            mesh.preparingImage,
+            if (mesh.connectingImage) mesh::cancelImageConnection else null
+        ) { image ->
+            if (!mesh.busy && !studio.submitting && studio.publicLibrary) {
+                val source = image.studioSource(studio.jobs.value)
+                if (source == null) {
+                    notice("Wait for the finished image before making a model.")
+                } else if (source.roomId != chatRoom.id || source.roomCreated != chatRoom.createdAt) {
+                    // Library results from another conversation still require manual review.
+                    makeMesh(image.path)
+                } else {
+                    pauseVoice?.invoke()
+                    studio.dismiss()
+                    mesh.convertImage(
+                        image,
+                        turn.meshQuality(image.meshReference(mesh.composerOptions)).options,
+                        { image.studioSource(studio.jobs.value).takeIf { studio.publicLibrary } },
+                        chatViewModel::prepareStudioRoom,
+                        accepted = { row ->
+                            chatViewModel.studioAccepted(row.roomId, row.title)
+                            // The model will replace this image in place. Do not scroll past it.
+                            if (imageSelection.expanded(image)) imageSelection.toggle(image)
+                        },
+                        failed = ::notice
+                    )
+                }
+            }
+        }
+    }
     val meshPanel: @Composable ((() -> Unit)?) -> Unit = { sendText ->
         if (isLoaded && mesh.privateMode == privateImages) {
             val conversation = if (defaults.linkEnabled && mesh.linkId != null && meshReady && !privateImages && !turn.privateMode) {
@@ -382,25 +425,27 @@ internal fun chatStudios(
                             mesh.draft?.original == chatViewModel.question.text.toString() &&
                             (chatViewModel.question.text.isNotBlank() || selectedAttachments.isNotEmpty())
                     },
-                    onConcept = if (imageAllowed) ({ description -> reviewIllustration(description, "", null) }) else null
+                    onConcept = if (imageAllowed) ({ description -> reviewIllustration(description, "", null) }) else null,
+                    gatewayReferences = if (imageAllowed && !privateImages && !studio.submitting) studio::gatewayReferences else null,
+                    onGatewayReference = { description, model -> reviewIllustration(description, "", null, referenceModel = model) }
                 ) { row, form ->
                     chatViewModel.studioAccepted(row.roomId, row.title)
-                    if (row.engine?.tripo == true) {
+                    if (row.inlineGeneration) {
                         mesh.returnToChat(row)
-                        pendingInline = row.id
+                        if (!row.imageShortcut) pendingInline = row.id
                     }
                     if (form.composer && chatViewModel.question.text.toString() == form.original) {
                         chatViewModel.question.edit { replace(0, length, "") }
                         studio.composer.clear()
                         meshPhotos.filterValues { it in form.photos }.keys.forEach(chatViewModel::removeSelectedFile)
                     }
-                    followChatBottom()
+                    if (!row.imageShortcut) followChatBottom()
                 }
             }
         }
     }
     if (!researchLanding) meshPanel(submitWithPermissions.takeIf { canSendText })
-    androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, LocalTripoImages provides tripo) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, LocalImageMeshAction provides convert, LocalTripoImages provides tripo) {
         StudioHost(
             session = studio,
             jobs = if (privateImages) chatImages else studioJobs,
@@ -425,11 +470,19 @@ internal fun chatStudios(
     }
     val latestImage = chatImages.firstOrNull()
     val latestMesh = chatMeshes.firstOrNull()
-    LaunchedEffect(studio.selectedJob, latestImage?.stage, latestImage?.id, mesh.detail, latestMesh?.id, latestMesh?.phase, pendingInline, hasNewerHistory) {
-        val showingImage = studio.selectedJob != null && latestImage?.id == studio.selectedJob
+    // A still-selected last image must not pull the chat down when an older photo changes phase.
+    LaunchedEffect(studio.selectedJob, latestImage?.stage, latestImage?.id, hasNewerHistory) {
+        if (studio.selectedJob != null && latestImage?.id == studio.selectedJob && !hasNewerHistory) {
+            androidx.compose.runtime.withFrameNanos { }
+            val index = listState.layoutInfo.totalItemsCount - 1
+            if (index >= 0) listState.scrollToItem(index)
+        }
+    }
+    LaunchedEffect(mesh.detail, latestMesh?.id, latestMesh?.phase, pendingInline, hasNewerHistory) {
+        if (latestMesh?.imageShortcut == true) return@LaunchedEffect
         val showingMesh = mesh.detail != null && latestMesh?.id == mesh.detail
         val showingInline = pendingInline != null && pendingInline == mesh.inlineModel && pendingInline == latestMesh?.id
-        if ((showingImage || showingMesh || showingInline) && !hasNewerHistory) {
+        if ((showingMesh || showingInline) && !hasNewerHistory) {
             androidx.compose.runtime.withFrameNanos { }
             val index = listState.layoutInfo.totalItemsCount - 1
             if (index >= 0) {
@@ -464,7 +517,7 @@ internal fun chatStudios(
         null
     }
     return ChatStudios(
-        studio, mesh, chatImages, chatMeshes, makeMesh, tripo, editImagePrompt, researchLanding, meshPanel, meshShortcut,
+        studio, mesh, chatImages, chatMeshes, makeMesh, convert, tripo, editImagePrompt, researchLanding, meshPanel, meshShortcut,
         onMeshes = if (meshReady) ::openMesh else null,
         onImages = if (imageAllowed) ({ openImages(true) }) else null,
         settings = settings,
@@ -510,6 +563,23 @@ internal fun chatStudios(
             } else if (brief != null) {
                 pauseVoice?.invoke()
                 studio.pendingQuestion = StudioQuestion(brief, text, imageTurn, chatRoom.id, chatRoom.createdAt)
+            } else if (image && defaults.autoSendImages && brief == null && studio.composer.editingPrompt == null) {
+                val form = imageForm(false)
+                if (form == null) {
+                    notice("The default image renderer is unavailable.")
+                } else {
+                    pauseVoice?.invoke()
+                    val originalFiles = imageFiles.toList()
+                    studio.autoSubmit(form, imageTurn, chatViewModel::prepareStudioRoom, accepted = { job ->
+                        chatViewModel.studioAccepted(job.roomId, job.request.prompt)
+                        if (chatViewModel.question.text.toString() == text) {
+                            chatViewModel.question.edit { replace(0, length, "") }
+                            studio.composer.clear()
+                            originalFiles.forEach(chatViewModel::removeSelectedFile)
+                        }
+                        followChatBottom()
+                    }, failed = { notice(it) })
+                }
             } else if (!openImages(false)) {
                 submitWithPermissions()
             }

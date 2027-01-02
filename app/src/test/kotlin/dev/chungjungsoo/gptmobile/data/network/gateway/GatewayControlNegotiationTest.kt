@@ -28,12 +28,42 @@ import org.junit.Test
 
 class GatewayControlNegotiationTest {
     @Test
+    fun performanceRetentionRechecksTheConversationOwnerForEachDispatch() = kotlinx.coroutines.test.runTest {
+        val api = Fake(
+            GatewayCapabilities(
+                contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
+                features = mapOf(
+                    "conversation_sync_v1" to JsonPrimitive(true),
+                    "web_filters_v1" to JsonPrimitive(true),
+                    "web_performance_v1" to JsonPrimitive(true)
+                )
+            )
+        )
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val request = ProviderRequestConfig(
+            "https://search-learning.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "pro",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        var retain = true
+        val owner = dev.chungjungsoo.gptmobile.data.research.SearchPerformanceRetention { retain }
+        for (allowed in listOf(true, false)) {
+            retain = allowed
+            val selected = kotlinx.coroutines.withContext(GatewayExclusiveTurn("pro") + owner) { negotiation.prepare(request) }
+            assertEquals(JsonPrimitive(allowed), selected.gatewayWebFilters?.get("retainPerformance"))
+        }
+        val unknown = kotlinx.coroutines.withContext(GatewayExclusiveTurn("pro")) { negotiation.prepare(request) }
+        assertEquals(JsonPrimitive(false), unknown.gatewayWebFilters?.get("retainPerformance"))
+    }
+
+    @Test
     fun ultraNeedsAnExplicitCapabilityAndFallsBackBeforeCreatingTheCommand() = kotlinx.coroutines.test.runTest {
         val payload = """{"model":"selected","messages":[{"role":"user","content":"hello"}]}"""
         val levels = listOf("instant", "medium", "high", "extra_high", "pro", "ultra")
         for (flag in listOf(null, JsonPrimitive("true"), JsonPrimitive(false), JsonPrimitive(true))) {
             val features = mapOf("conversation_sync_v1" to JsonPrimitive(true)) +
-                if (flag == null) emptyMap() else mapOf(GATEWAY_WEB_ULTRA to flag)
+                if (flag == null) emptyMap() else mapOf(GATEWAY_WEB_ULTRA to flag, "exclusive_fast_v1" to flag)
             val api = Fake(GatewayCapabilities(contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)), features = features))
             val negotiation = GatewayControlNegotiation(api, diagnostic = {})
             for (level in levels) {
@@ -48,6 +78,11 @@ class GatewayControlNegotiationTest {
                 val actual = body["gateway"]?.jsonObject?.get("exclusive_execution")?.jsonObject?.get("level")
                 val expected = if (level == "ultra" && flag != JsonPrimitive(true)) "pro" else level
                 assertEquals(JsonPrimitive(expected), actual)
+                if (level == "medium") {
+                    val fast = request.copy(requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST)
+                    val negotiated = kotlinx.coroutines.withContext(GatewayExclusiveTurn(level)) { negotiation.prepare(fast) }
+                    assertEquals(if (flag == JsonPrimitive(true)) "fast" else "medium", negotiated.gatewayExclusiveLevel)
+                }
             }
         }
     }

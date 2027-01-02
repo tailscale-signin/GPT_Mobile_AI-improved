@@ -33,6 +33,7 @@ internal class GitHubClaimRepair(
         private set
     private var kind: String? = null
     private var stage: String? = null
+    private var criterionCorrection: GitHubClaimBatches.Request? = null
     var reviewFindings: JsonObject? = null
         private set
 
@@ -68,15 +69,35 @@ internal class GitHubClaimRepair(
                 savedKind !in GitHubClaimBatches.invalidKinds ||
                 "validation_stage" in saved &&
                 savedStage !in GitHubClaimBatches.validationStages
+            if (savedStage == "CRITERION_MAPPING" && "review_findings" !in saved) invalidState = true
+            if ("criterion_correction_sha256" in saved && savedStage != "CRITERION_MAPPING") invalidState = true
             if (!invalidState && "review_findings" in saved) {
                 val proposed = saved["review_findings"] as? JsonObject
                 reviewFindings = proposed?.let {
                     runCatching { GitHubClaimBatches.validate(it, original) }.getOrNull()
                 }
-                invalidState = savedStage != "RECOMMENDATION_MAPPING" ||
+                invalidState = savedStage !in setOf("RECOMMENDATION_MAPPING", "CRITERION_MAPPING") ||
                     reserved != 1 ||
                     saved["schema_correction"] != JsonPrimitive(true) ||
-                    reviewFindings?.let { it == proposed && GitHubClaimBatches.needsRecommendationCorrection(it, original) } != true
+                    reviewFindings?.let {
+                        it == proposed &&
+                            when (savedStage) {
+                                "RECOMMENDATION_MAPPING" -> GitHubClaimBatches.needsRecommendationCorrection(it, original)
+                                "CRITERION_MAPPING" -> {
+                                    // Legacy reservations were for one criterion. Never widen a saved dispatch.
+                                    val expected = saved["criterion_correction_sha256"]
+                                    val count = requireNotNull(savedLimit)
+                                    criterionCorrection = criterionRequest(it, count, allowMultiple = expected != null)
+                                    // A reservation from before review context was retained may
+                                    // only resume with the exact payload it originally reserved.
+                                    if (expected != null && criterionCorrection?.let { request -> JsonPrimitive(identity(request)) } != expected) {
+                                        criterionCorrection = criterionRequest(it, count, allowMultiple = true, legacyCatalog = true)
+                                    }
+                                    criterionCorrection?.let { request -> expected == null || expected == JsonPrimitive(identity(request)) } == true
+                                }
+                                else -> false
+                            }
+                    } != true
             }
             if (!invalidState) {
                 limit = requireNotNull(savedLimit)
@@ -94,6 +115,15 @@ internal class GitHubClaimRepair(
                 kind = savedKind
                 stage = savedStage
             }
+        }
+    }
+
+    private fun criterionRequest(findings: JsonObject, count: Int, allowMultiple: Boolean, legacyCatalog: Boolean = false): GitHubClaimBatches.Request? {
+        val selected = if (count < original.maxClaims) GitHubClaimBatches.withClaimLimit(original, count) else original
+        return try {
+            GitHubClaimBatches.withMissingCriterionCorrection(selected, findings, allowMultiple, legacyCatalog)
+        } catch (_: IllegalArgumentException) {
+            null
         }
     }
 
@@ -160,6 +190,7 @@ internal class GitHubClaimRepair(
                 observations = JsonObject(observations() + ("claim_extraction_repair_blocker" to JsonPrimitive("SAVED_REPAIR_ATTEMPT_REQUIRES_INSPECTION")))
             )
         }
+        criterionCorrection?.let { return it }
         val selected = if (limit < original.maxClaims) {
             GitHubClaimBatches.withClaimLimit(original, limit, invalidResponse = correction && !outputReduced)
         } else {
@@ -225,7 +256,17 @@ internal class GitHubClaimRepair(
             attemptState = "READY"
             return false
         }
-        if (stage == "RECOMMENDATION_MAPPING") reviewFindings = failure.reviewFindings
+        if (stage in setOf("RECOMMENDATION_MAPPING", "CRITERION_MAPPING")) {
+            reviewFindings = failure.reviewFindings
+            if (stage == "CRITERION_MAPPING") {
+                criterionCorrection = reviewFindings?.let { criterionRequest(it, limit, allowMultiple = true) }
+                if (criterionCorrection == null) {
+                    invalidState = true
+                    attemptState = "BLOCKED"
+                    return false
+                }
+            }
+        }
         schemaRepairs++
         // A complete malformed response needs a format correction, not narrower
         // task coverage. Valid cardinality overflow is already repaired locally.
@@ -266,6 +307,7 @@ internal class GitHubClaimRepair(
         kind?.let { put("validation_kind", it) }
         stage?.let { put("validation_stage", it) }
         reviewFindings?.let { put("review_findings", it) }
+        criterionCorrection?.takeIf { it.requirementIds.size > 1 }?.let { put("criterion_correction_sha256", identity(it)) }
     }
 
     fun describe(failure: GitHubClaimExtraction.Failure, blockedBy: String? = null): GitHubClaimExtraction.Failure = GitHubClaimExtraction.Failure(
@@ -305,7 +347,7 @@ internal class GitHubClaimRepair(
         return GitHubClaimExtraction.Failure(
             "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED",
             ProviderEvent.Failed(
-                "The saved completed batch exhausted its bounded schema repair allowance. Retain its evidence and inspect the extraction contract before another attempt.",
+                "The app could not read the result of its own answer check, even after one correction. The saved GitHub results are kept.",
                 errorCode = "GITHUB_EXTRACTION_INVALID_RESPONSE",
                 transportComplete = true,
                 failureDetails = fields

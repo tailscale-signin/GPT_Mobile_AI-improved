@@ -29,6 +29,94 @@ internal object GitHubClaimWindows {
         return indexes
     }
 
+    /** Resolve a retained batch without granting proof or trusting position after a replan. */
+    fun reusableBatch(
+        index: Int,
+        requirementIds: Set<String>,
+        intent: String,
+        samePlan: Boolean,
+        savedRequirementIds: List<Set<String>>,
+        savedIndexes: Map<Set<String>, Int>,
+        savedBatches: JsonArray
+    ): JsonObject? {
+        if (index < 0 || requirementIds.isEmpty() || intent.isBlank()) return null
+        val priorIndex = if (samePlan) index else savedIndexes[requirementIds] ?: return null
+        // Legacy exact-plan checkpoints may lack criterion metadata. A present
+        // manifest must match even on the exact-plan path.
+        if (savedRequirementIds.isNotEmpty() && savedRequirementIds.getOrNull(priorIndex) != requirementIds) return null
+        val prior = savedBatches.getOrNull(priorIndex) as? JsonObject ?: return null
+        val retainedIntent = prior["extraction_intent"]
+        if ((!samePlan || retainedIntent != null) && retainedIntent != JsonPrimitive(intent)) return null
+        return prior
+    }
+
+    /** A recorded absence can save a formatting call, but can never establish a fact. */
+    fun retainUnmeasuredBatch(
+        saved: JsonObject?,
+        samePlan: Boolean,
+        resumeAcceptance: Boolean,
+        draft: String,
+        intent: String,
+        prior: JsonObject,
+        validated: JsonObject
+    ): Boolean {
+        if (!samePlan || saved == null || draft.isBlank() || intent.isBlank()) return false
+        if (saved["pending"] != JsonPrimitive(true) && !(resumeAcceptance && saved["pending"] == JsonPrimitive(false))) return false
+        if (saved["draft"] != JsonPrimitive(draft) || prior["extraction_intent"] != JsonPrimitive(intent)) return false
+        val rows = validated["claims"] as? JsonArray ?: return false
+        return rows.isNotEmpty() && rows.all { (it as? JsonObject)?.get("kind") == JsonPrimitive("not_measured") }
+    }
+
+    private const val RECOVERY_BYTES = 24_000
+    private const val RECOVERY_ROWS = 32
+
+    /** Small optional recovery projection; never counted as completed batches. */
+    fun recoveryRows(candidates: Map<Int, JsonObject>, requirements: List<Set<String>>, intents: List<String>): JsonArray {
+        val rows = mutableListOf<JsonObject>()
+        for ((index, batch) in candidates.toSortedMap()) {
+            if (rows.size >= RECOVERY_ROWS) break
+            val ids = requirements.getOrNull(index) ?: continue
+            val intent = intents.getOrNull(index) ?: continue
+            val claims = batch["claims"] as? JsonArray ?: continue
+            if (ids.isEmpty() || intent.isBlank() || claims.isEmpty() || claims.size > GitHubClaimBatches.MAX_RETAINED_CLAIMS) continue
+            fun row(selected: List<JsonElement>) = buildJsonObject {
+                put("batch", index + 1)
+                put("requirements", JsonArray(ids.sorted().map(::JsonPrimitive)))
+                put("intent", intent)
+                put("claims", JsonArray(selected))
+            }
+            // A single large excerpt must not evict every smaller observation
+            // in its batch. Admit complete claims only, never truncate values.
+            val selected = mutableListOf<JsonElement>()
+            for (claim in claims) {
+                if (claim !is JsonObject) continue
+                val next = row(selected + claim)
+                if (dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes.countUpTo(JsonArray(rows + next), RECOVERY_BYTES) <= RECOVERY_BYTES) {
+                    selected += claim
+                }
+            }
+            if (selected.isNotEmpty()) rows += row(selected)
+        }
+        return JsonArray(rows)
+    }
+
+    /** Restore proposals only; the caller must independently reverify every source. */
+    fun recoveryCandidate(saved: JsonObject?, priorIndex: Int, requirementIds: Set<String>, intent: String): JsonObject? {
+        if (saved == null || saved["pending"] != JsonPrimitive(true) || priorIndex < 0 || requirementIds.isEmpty() || intent.isBlank()) return null
+        val batches = saved["batches"] as? JsonArray ?: return null
+        if (batches.getOrNull(priorIndex) != JsonNull) return null
+        val requirements = saved["batch_requirement_ids"] as? JsonArray ?: return null
+        val expected = JsonArray(requirementIds.sorted().map(::JsonPrimitive))
+        if (requirements.getOrNull(priorIndex) != expected) return null
+        val rows = saved["recovery_observations"] as? JsonArray ?: return null
+        if (rows.size > RECOVERY_ROWS || dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes.countUpTo(rows, RECOVERY_BYTES) > RECOVERY_BYTES) return null
+        val row = rows.filterIsInstance<JsonObject>().singleOrNull { it["batch"] == JsonPrimitive(priorIndex + 1) } ?: return null
+        if (row["requirements"] != expected || row["intent"] != JsonPrimitive(intent)) return null
+        val claims = row["claims"] as? JsonArray ?: return null
+        if (claims.isEmpty() || claims.size > GitHubClaimBatches.MAX_RETAINED_CLAIMS || claims.any { it !is JsonObject }) return null
+        return buildJsonObject { put("claims", claims) }
+    }
+
     /** Scoped to one evidence store. Entries are installed only after their write succeeds. */
     class WindowCache {
         internal data class Entry(val binding: JsonObject, val batches: List<JsonObject?>, val requirements: List<Set<String>>, val reference: JsonObject)

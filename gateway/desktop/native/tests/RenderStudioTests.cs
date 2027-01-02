@@ -19,6 +19,62 @@ internal static class RenderStudioTests
         check(tools.Length == 13, "All supported local operations remain reachable");
         CheckOutputSettings(tools, check);
         CheckSavedModel(check);
+        CheckImageModelSelection(check);
+        var market = JsonNode.Parse("""
+            {"fluxCatalog":[{"id":"flux3-klein-int8","family":"flux3","name":"FLUX 3 Image Klein INT8","state":"available","downloadGB":20.8},
+             {"id":"flux3-klein-base-bf16","family":"flux3","name":"Base BF16","state":"installed","verified":true,"downloadGB":30.0},
+             {"id":"flux3-klein-nvfp4","family":"flux3","name":"NVFP4","state":"paused","downloadGB":20.2},
+             {"id":"other","family":"other","name":"Other","downloadGB":2}]}
+            """)!.AsObject();
+        var offers = RenderStudio.FluxOffers(market);
+        check(offers.Length == 3 && offers[0].Id == "flux3-klein-int8" && offers[0].CanInstall &&
+              offers[0].ToString().Contains("20.8 GB"), "Show the download size and retain the exact FLUX catalog ID");
+        check(!offers[1].CanInstall && offers[2].Action == "Resume download", "Distinguish verified and interrupted installations");
+        check(RenderStudio.FluxOffers(new JsonObject()).Length == 0, "Do not invent FLUX downloads on older Gateways");
+        var packages = JsonNode.Parse("""
+            {"schemaVersion":1,"catalog":[{"id":"kandinsky3d-geo","state":"available","downloadGB":14.67},
+             {"id":"hi3d-v1-fp16","state":"available","downloadGB":19.61},
+             {"id":"trellis_2_int8_convrot.safetensors","state":"installing","downloadGB":8.95},
+             {"id":"all","state":"available","downloadGB":1},
+             {"id":"direct3d-v3-1.1-int8","state":"paused","downloadGB":3.43},{"id":"unknown","state":"available","downloadGB":1}]}
+            """)!.AsObject();
+        check(RenderStudio.MeshDownloads(packages).Length == 4 && RenderStudio.MeshDownloads(new()).Length == 0,
+              "3D Studio shows only known packages from a compatible PC");
+        var downloads = new RenderStudio.MeshDownloadWatch();
+        downloads.Expect(RenderStudio.Trellis);
+        var active = downloads.Receive(packages).Single(item => item.Text("id") == RenderStudio.Trellis);
+        check(downloads.Active && !downloads.RefreshEngines, "Track setup until the PC reports completion");
+        active["progress"] = JsonNode.Parse("""{"phase":"downloading","downloadedBytes":3000000000,"totalBytes":6000000000}""");
+        check(RenderStudio.MeshFilePercent(active) == 50, "File progress supports multi-GB weights");
+        active["progress"]!["totalBytes"] = 0;
+        check(RenderStudio.MeshFilePercent(active) == null, "Unknown file length never reports a fake percentage");
+        check(downloads.Missed() == 3 && downloads.Missed() == 6 && downloads.Missed() == null, "Bounded receipt checks");
+        active["state"] = "installed";
+        active["verified"] = true;
+        downloads.Receive(packages);
+        check(!downloads.Active && !RenderStudio.MeshTested(active), "Installed bytes alone never qualify a model");
+        active["generationVerified"] = true;
+        downloads.Expect(RenderStudio.Trellis);
+        downloads.Receive(packages);
+        check(downloads.RefreshEngines && RenderStudio.MeshTested(active), "A confirmed test refreshes model choices");
+        bool missing = false;
+        downloads.Expect(RenderStudio.Hi3D);
+        downloads.Missed();
+        try { downloads.Receive(packages); } catch (InvalidOperationException) { missing = true; }
+        check(missing, "An unchanged available model cannot confirm an install");
+        var multiple = observation.DeepClone().AsObject();
+        multiple["models"] = JsonNode.Parse("""
+            [{"id":"trellis_2_a.safetensors","available":true,"ready":true},
+             {"id":"kandinsky3d-geo","available":true,"ready":false},
+             {"id":"direct3d-v3-1.1-int8","available":true,"ready":true},
+             {"id":"trellis_2_b.safetensors","available":true,"ready":false}]
+            """);
+        check(RenderStudio.Available(multiple, "trellis_2_a.safetensors").Any(t => t.Id == "generate"), "Verified model allows generation");
+        check(RenderStudio.Available(multiple, RenderStudio.Refinement).Any(t => t.Id == "generate") &&
+              RenderStudio.Available(multiple, RenderStudio.Geometry).All(t => t.Id != "generate"), "Independent 3D package GPU tests");
+        var unverified = RenderStudio.Available(multiple, "trellis_2_b.safetensors");
+        check(unverified.Any(t => t.Id == "smoke") && unverified.All(t => t.Id != "generate"), "Each model needs its own test");
+        check(RenderStudio.Available(multiple, "missing.safetensors").All(t => t.Group != "Create"), "Missing weight never falls back");
         observation["blender"] = false;
         check(RenderStudio.Available(observation).Length == 2, "Missing Blender disables its render, editing and conversion tools");
         observation["comfyui"] = false;
@@ -201,6 +257,48 @@ internal static class RenderStudioTests
             file["name"] = edit + ".glb";
             check(RenderStudio.CanSuggestModel(job, Local(edit + ".glb")), "Saved edits can continue to Blender");
         }
+    }
+
+    private static void CheckImageModelSelection(Action<bool, string> check)
+    {
+        var tools = JsonNode.Parse("""{"localai":8081,"model":"sd-cpp-local","diffusers":8000,"pipeline":"owner/first"}""")!.AsObject();
+        check(ImageModelSelection.Read(tools) == "sd-cpp-local" && ImageModelSelection.Read(tools, true) == "owner/first",
+            "Legacy single image model and pipeline selections remain readable");
+        ImageModelSelection.Write(tools, " owner/first, owner/second\nowner/third ", true);
+        check(!tools.ContainsKey("pipeline") && tools["pipelines"] is JsonArray { Count: 3 } &&
+            ImageModelSelection.Read(tools, true) == "owner/first, owner/second, owner/third" && tools.Text("model") == "sd-cpp-local",
+            "Multiple Diffusers selections round trip without changing the selected local API model");
+        ImageModelSelection.Write(tools, "image-one, image-two");
+        check(!tools.ContainsKey("model") && tools["models"] is JsonArray { Count: 2 }, "Multiple local models replace the single setting");
+        ImageModelSelection.Write(tools, "owner/second", true);
+        check(!tools.ContainsKey("pipelines") && tools.Text("pipeline") == "owner/second" && tools["models"] is JsonArray { Count: 2 },
+            "Returning to one pipeline removes the stale list without affecting local models");
+        foreach (bool pipelines in new[] { false, true })
+        {
+            foreach (string invalid in new[] { "", "same,same", "../model", "https://example.test/model", "owner/model/extra", "model?key=x",
+                "model#fragment", "unicode-图像", new string('a', 129), string.Join(',', Enumerable.Range(0, 17).Select(i => "m" + i)) })
+            {
+                string before = tools.ToJsonString();
+                bool rejected = false;
+                try { ImageModelSelection.Write(tools, invalid, pipelines); }
+                catch (InvalidOperationException) { rejected = true; }
+                check(rejected && tools.ToJsonString() == before, "Invalid image selections cannot replace saved settings");
+            }
+            string maximum = string.Join(',', Enumerable.Range(0, 16).Select(i => (pipelines ? "owner/" : "") + "m" + i + new string('a', 110)));
+            ImageModelSelection.Write(tools, maximum, pipelines);
+            check(ImageModelSelection.Read(tools, pipelines).Split(", ").Length == 16, "All 16 configured image choices survive a round trip");
+        }
+        foreach (string invalid in new[] { "owner/model", "online-CLOUD" })
+        {
+            bool rejected = false;
+            try { ImageModelSelection.Write(tools, invalid); }
+            catch (InvalidOperationException) { rejected = true; }
+            check(rejected, "Local API IDs cannot add paths or cloud fallbacks");
+        }
+        check(ImageModelSelection.Read(JsonNode.Parse("""{"models":["a",null]}""")!.AsObject()) == "" &&
+            ImageModelSelection.Read(JsonNode.Parse("""{"models":"one"}""")!.AsObject()) == "" &&
+            ImageModelSelection.Read(JsonNode.Parse("""{"pipeline":"one","pipelines":["two"]}""")!.AsObject(), true) == "",
+            "Malformed or ambiguous saved selections require a new explicit choice");
     }
 
     private static void CheckTurntable(Action<bool, string> check)

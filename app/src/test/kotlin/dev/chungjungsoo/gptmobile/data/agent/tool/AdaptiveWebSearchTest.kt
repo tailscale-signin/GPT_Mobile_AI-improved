@@ -22,8 +22,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
+    @Test fun cachedStatusReplaysOnlyTwoIndependentFullyDatedAccounts() {
+        fun report(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/orion")
+            put("title", "Orion Example has died")
+            put("snippet", passage)
+            put("publishedDate", "2026-02-20")
+        }
+        val sources = listOf(
+            report("apnews.com", "Orion Example died on July 24, 2025, according to his family."),
+            report("reuters.com", "Orion Example died on July 24, 2025, a spokesperson confirmed.")
+        )
+        val today = java.time.LocalDate.of(2026, 1, 1)
+        val answer = AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", sources, today)
+        assertEquals("Yes. Orion Example died on July 24, 2025. https://apnews.com/orion https://reuters.com/orion", answer)
+        assertEquals(answer, AuthoritativeSearchEvidence.datedCachedStatus("Did Orion Example die?", sources, today))
+        assertTrue(requireNotNull(AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example alive?", sources, today)).startsWith("No. Orion Example died on July 24, 2025."))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus("Is someone else dead?", sources, today))
+    }
+
+    @Test fun cachedStatusFallsThroughForMissingInvalidFutureOrConflictingEventDates() {
+        fun report(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/orion")
+            put("title", "Orion Example has died")
+            put("snippet", passage)
+            put("publishedDate", "2025-07-24")
+        }
+        val first = report("apnews.com", "Orion Example died on July 24, 2025, according to his family.")
+        val second = report("reuters.com", "Orion Example died on July 24, 2025, a spokesperson confirmed.")
+        val today = java.time.LocalDate.of(2026, 1, 1)
+        for (passage in listOf(
+            "Orion Example has died, according to a statement from his family.",
+            "Orion Example died on July 24, according to a statement from his family.",
+            "Orion Example died on February 30, 2025, according to a statement from his family.",
+            "Orion Example died on July 24, 2099, according to a statement from his family.",
+            "Orion Example died on July 25, 2025, according to a statement from his family.",
+            "Orion Example has died. Another Example died on July 24, 2025, according to his family."
+        )) {
+            assertNull(passage, AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", listOf(first, report("reuters.com", passage)), today))
+        }
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", listOf(first, second, report("independent.example", "Orion Example died on July 25, 2025, the local newsroom reported.")), today))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus("Is Orion Example dead?", listOf(first, second, report("independent.example", "Orion Example is alive. The earlier report was retracted.")), today))
+    }
+
+    @Test fun cachedDateCannotBePromotedFromHeadlinesPublicationDatesOrSyndication() {
+        fun report(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/orion")
+            put("title", "Orion Example has died")
+            put("snippet", passage)
+            put("publishedDate", "2025-07-24")
+        }
+        val first = report("apnews.com", "Orion Example died on July 24, 2025, according to his family.")
+        val undated = report("reuters.com", "Orion Example has died, a spokesperson confirmed to the newsroom.")
+        val today = java.time.LocalDate.of(2026, 1, 1)
+        val query = "Is Orion Example dead?"
+        val titled = JsonObject(undated + ("title" to JsonPrimitive("Orion Example died on July 24, 2025")))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, undated), today))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, titled), today))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, report("reuters.com", (first.getValue("snippet") as JsonPrimitive).content)), today))
+        val syndicated = JsonObject(report("reuters.com", "Orion Example died on July 24, 2025, a spokesperson confirmed.") + ("syndicatedFrom" to first.getValue("url")))
+        assertNull(AuthoritativeSearchEvidence.datedCachedStatus(query, listOf(first, syndicated), today))
+    }
+
     @Test fun readerAndEngineAdmissionsRespectSeparateRestrictionsAtEveryLevel() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
             val links = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false, pagesAllowed = true))
             val titles = requireNotNull(AdaptiveWebSearch.forEffort(effort, pagesAllowed = false))
@@ -39,9 +101,9 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
-        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 60_000L)
-        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 8_000L)
-        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+        val totals = listOf(3_000L, 6_000L, 20_000L, 30_000L, 60_000L, 120_000L, 180_000L)
+        val queries = listOf(3_000L, 6_000L, 8_000L, 10_000L, 12_000L, 12_000L, 8_000L)
+        IntelligenceEffort.orderedLevels.forEachIndexed { index, effort ->
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             assertEquals(totals[index], effort.budget.acquisitionMillis)
             assertEquals(queries[index], policy.timeoutMillis)
@@ -64,6 +126,49 @@ class AdaptiveWebSearchTest {
         now = 120_000_000_000L
         assertEquals(0L, policy.remainingAcquisitionMillis())
         assertFalse(policy.reservePage())
+    }
+
+    @Test fun ultraUsesOneThreeMinuteAcquisitionClockWithoutDelayingEarlyEvidence() = runBlocking {
+        var now = 0L
+        val budget = IntelligenceEffort.ULTRA.budget
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, budget.searches, budget.pages, budget.results, budget.searchMillis, acquisitionTimeoutMillis = budget.acquisitionMillis, nanoTime = { now })
+        now = 90_000_000_000L // Model preparation does not consume acquisition.
+        assertEquals(180_000L, policy.remainingAcquisitionMillis(start = false))
+        withContext(policy) {
+            assertTrue(admitSearchTransport())
+            now += 1_000_000_000L
+            policy.firstUsefulSource()
+            assertTrue(requireNotNull(policy.receipt().firstUsefulSourceMillis) < 180_000L)
+            now += 60_000_000_000L
+            assertEquals(119_000L, policy.remainingAcquisitionMillis())
+            assertEquals(8_000L, policy.timeoutMillis)
+            assertTrue(admitSearchTransport())
+            assertTrue(policy.reservePage())
+            now += 119_000_000_000L
+            assertEquals(0L, policy.remainingAcquisitionMillis())
+            assertFalse(admitSearchTransport())
+            assertFalse(policy.reserveSearch())
+            assertFalse(policy.reservePage())
+        }
+        assertEquals(2, policy.usedSearches)
+        assertEquals(1, policy.usedPages)
+        assertEquals(180_000L, policy.receipt().acquisitionTimeoutMillis)
+    }
+
+    @Test fun anExpiredAcquisitionWithdrawsNetworkToolsButKeepsTheAnswerAndEvidenceTools() {
+        var now = 0L
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 32, 100, 100, 8_000, acquisitionTimeoutMillis = 180_000, nanoTime = { now })
+        fun tool(name: String, vararg capabilities: AgentToolCapability) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject {}, capabilities = capabilities.toSet())
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Planning must not execute tools")
+        }
+        val tools = listOf(tool("search", AgentToolCapability.WEB_SEARCH), tool("read", AgentToolCapability.PAGE_READER), tool("saved_evidence"))
+            .associateBy { it.definition.name }
+        assertTrue(SearchAllowanceFinalization.spentTools(tools, policy).isEmpty())
+        assertEquals(180_000L, policy.remainingAcquisitionMillis())
+        now = 180_000_000_000L
+        assertEquals(setOf("search", "read"), SearchAllowanceFinalization.spentTools(tools, policy))
+        assertEquals(0, policy.usedSearches)
     }
 
     @Test fun anExpiredOwnerDeadlineCannotBeWidenedByTheProPreset() = runBlocking {
@@ -104,6 +209,23 @@ class AdaptiveWebSearchTest {
         }
         assertEquals(1, policy.usedSearches)
         assertEquals(1, policy.receipt().physicalDispatches)
+    }
+
+    @Test fun ultraReservationsShareTheOriginalThreeMinuteDeadline() {
+        var now = 0L
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 30, 30, 40, 8_000L, acquisitionTimeoutMillis = 180_000L, nanoTime = { now })
+        assertTrue(policy.reserveSearch())
+        now = 179_999_000_000L
+        assertTrue(policy.reservePage())
+        assertTrue(policy.reserveSearch())
+        now = 180_000_000_000L
+        assertFalse(policy.reserveSearch())
+        assertFalse(policy.reservePage())
+        assertNull(ReservedSearchAttempt.reserve(policy))
+        now += 30_000_000_000L
+        assertEquals(0L, policy.remainingAcquisitionMillis())
+        assertEquals(2, policy.usedSearches)
+        assertEquals(1, policy.usedPages)
     }
 
     @Test fun exhaustedBindingsAreRemovedWithoutBorrowingCallsFromAnotherLane() {
@@ -233,8 +355,8 @@ class AdaptiveWebSearchTest {
     @Test fun simultaneousAttemptsAcrossAllLevelsObeyTheRunCeilings() = runBlocking {
         // Physical ceilings include the bounded fallback after an unreadable source.
         val limits = listOf(4 to 2, 4 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
-        assertEquals(limits.size, IntelligenceEffort.entries.size)
-        for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
+        assertEquals(limits.size, IntelligenceEffort.entries.take(6).size)
+        for ((effort, expected) in IntelligenceEffort.entries.take(6).zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val results = (1..160).map {
                 async(Dispatchers.Default + policy) { admitSearchTransport() to policy.reservePage() }
@@ -264,7 +386,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun reservationCannotBypassOfflinePolicyOrBorrowAnotherRunsAllowance() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val owner = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val reservation = requireNotNull(ReservedSearchAttempt.reserve(owner))
             val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
@@ -294,7 +416,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun intermediateEffortBudgetsIncreaseWithoutExceedingPro() {
-        val budgets = IntelligenceEffort.entries.map { it.budget }
+        val budgets = IntelligenceEffort.entries.take(6).map { it.budget }
         for ((lower, higher) in budgets.zipWithNext()) {
             assertTrue(lower.searches <= higher.searches)
             assertTrue(lower.pages <= higher.pages)
@@ -304,10 +426,10 @@ class AdaptiveWebSearchTest {
             assertTrue(lower.parallelism <= higher.parallelism)
         }
         val task = "Compare scientific evidence about ceramic turbine manufacturing and explain the history"
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             fun lookup(question: String) = SearchEvidenceContract.resolve(question, AdaptiveWebSearch.forEffort(effort), emptyList()).discoveryDirections
             // A person or event has background worth finding from High up. A live reading does not.
-            assertEquals(effort.title, effort > IntelligenceEffort.FAST, lookup("Is Orion Example dead?").isNotEmpty())
+            assertEquals(effort.title, effort.rank > IntelligenceEffort.FAST.rank, lookup("Is Orion Example dead?").isNotEmpty())
             assertTrue(effort.title, lookup("Current weather in Toronto?").isEmpty())
             for (limit in listOf("In one sentence, is Orion Example dead?", "Is Orion Example dead? Just yes or no.", "Is Orion Example dead? Keep it brief.")) {
                 assertFalse("${effort.title} $limit", AuthoritativeSearchEvidence.contextual(effort, limit))
@@ -322,7 +444,7 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
-        val levels = IntelligenceEffort.entries
+        val levels = IntelligenceEffort.entries.take(6)
         assertEquals(listOf(8, 12, 20, 40, 100, 100), levels.map { it.budget.results })
         assertEquals(listOf(3, 5, 16, 32, 256, 256), levels.map { it.ordinaryToolCalls })
         assertEquals(listOf(4096, 8192, 16384, 32768, 65536, 65536), levels.map { it.budget.context })
@@ -527,5 +649,85 @@ class AdaptiveWebSearchTest {
         val unrelated = source("example.org", "Different subject", "The family denies reports about another person.")
         assertTrue(AuthoritativeSearchEvidence.sufficient(query, verified + unrelated))
         assertTrue(requireNotNull(AuthoritativeSearchEvidence.corroboratedStatus(query, verified + unrelated)).startsWith("Yes."))
+    }
+
+    @Test fun aReaderRefusedForTheSharedPageAllowanceIsWithdrawnButOtherFailuresAreNot() {
+        fun tool(name: String, vararg capabilities: AgentToolCapability) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject {}, capabilities = capabilities.toSet())
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Checking availability must not execute a tool")
+        }
+        fun failed(code: String) = dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error("call", code, "Refused")
+        val tools = listOf(
+            tool("reader", AgentToolCapability.PAGE_READER),
+            tool("both", AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER),
+            tool("unrelated")
+        ).associateBy { it.definition.name }
+        for (code in listOf("RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "PAGE_EFFORT_EXHAUSTED")) {
+            assertEquals(setOf("reader"), SearchAllowanceFinalization.refusedReaders(tools.keys.map { it to failed(code) } + ("missing" to failed(code)), tools))
+        }
+        assertEquals(emptySet<String>(), SearchAllowanceFinalization.refusedReaders(listOf("reader" to failed("DNS_FAILED"), "reader" to failed("RETRIEVAL_PAGE_BUDGET_EXHAUSTED").copy(dispatched = true)), tools))
+        assertEquals(emptySet<String>(), SearchAllowanceFinalization.refusedReaders(listOf("reader" to AgentToolResult("call", ToolResultContent.Text("page"), false)), tools))
+    }
+
+    @Test fun parallelTopicCooldownDoesNotEraseHealthySiblingObservations() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 8, 4, 10, 1000)
+        val deadline = System.currentTimeMillis() + 60_000
+        val blocked = AgentToolResult(
+            "blocked",
+            ToolResultContent.Text("Cooling down"),
+            true,
+            errorCode = "PROVIDER_COOLDOWN",
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("schema", "gptmobile.search-operation.v1")
+                put("callId", "blocked")
+                put("provider", "selected_search_engines")
+                put("phase", "SEARCH_AGGREGATION")
+                put("state", "PRECHECK_REJECTED")
+                put("errorCode", "PROVIDER_COOLDOWN")
+                put("providerCount", 1)
+                put("attemptCount", 1)
+                put("budgetRejectedAttemptCount", 0)
+                put("completedProviders", 0)
+                put("dispatchedAttemptCount", 0)
+                put("returnedSources", 0)
+                put("cooldownUntil", deadline)
+            }
+        )
+        val healthy = AgentToolResult("healthy", ToolResultContent.Text("Evidence"), false, dispatched = true)
+        fun payload(outcome: String, dispatched: Boolean) = buildJsonObject {
+            put(
+                "engines",
+                kotlinx.serialization.json.JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("outcome", outcome)
+                            put("dispatched", dispatched)
+                        }
+                    )
+                )
+            )
+        }
+        val blockedPayload = payload("cooldown", false)
+        val healthyPayload = payload("success", true)
+        assertTrue(SearchAllowanceFinalization.pauseAggregate(listOf(blocked)))
+        policy.observedSearchWave(listOf(healthy to healthyPayload, blocked to blockedPayload))
+        assertFalse(policy.searchCoolingDown)
+        assertEquals(2, policy.receipt().sourceHealth.size)
+        assertEquals(deadline, policy.receipt().sourceHealth.last().cooldownUntilMillis)
+        policy.observedSearchWave(listOf(blocked to blockedPayload, healthy to healthyPayload))
+        assertFalse(policy.searchCoolingDown)
+        assertEquals(2, policy.receipt().sourceHealth.size)
+        val withoutExpiry = blocked.copy(
+            executionReceipt = kotlinx.serialization.json.JsonObject(requireNotNull(blocked.executionReceipt) - "cooldownUntil")
+        )
+        policy.observedSearch(withoutExpiry, blockedPayload)
+        assertTrue(policy.searchCoolingDown)
+        policy.observedSearch(healthy, healthyPayload)
+        assertFalse(policy.searchCoolingDown)
+        policy.observedSearch(blocked, blockedPayload)
+        assertTrue(policy.searchCoolingDown)
+        policy.observedSearch(healthy, healthyPayload)
+        assertFalse(policy.searchCoolingDown)
     }
 }

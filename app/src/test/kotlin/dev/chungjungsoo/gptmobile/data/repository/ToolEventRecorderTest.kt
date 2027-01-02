@@ -528,6 +528,59 @@ class ToolEventRecorderTest {
         }
     }
 
+    @Test fun onlyOwnedOptionalPhotoCancellationStaysOutOfFailureReports() = runBlocking {
+        val logs = mutableListOf<Triple<String, String?, Map<String, Any?>>>()
+        mockkObject(AppLogRecorder)
+        try {
+            every { AppLogRecorder.record("Tool", any(), any(), any(), any(), any(), any()) } answers {
+                if (arg<String>(1).startsWith("Finished")) logs += Triple(arg(2), arg(3), arg(5))
+                Unit
+            }
+            suspend fun record(
+                run: String,
+                id: String = "$run:editorial-photo",
+                tool: String = "show_photos",
+                owner: String? = id,
+                dispatched: Boolean = true,
+                connection: String? = null,
+                code: String = "CANCELLED"
+            ): ToolEvent {
+                val event = recorder.startTool(run, 0, id, tool, tool, buildJsonObject {}, connectionUid = connection, startedAt = 10)
+                val result = AgentToolResult(
+                    id,
+                    ToolResultContent.Text("Optional photo research interrupted or withheld."),
+                    true,
+                    errorCode = code,
+                    dispatched = dispatched,
+                    executionReceipt = owner?.let { buildJsonObject { put("optional_photo_cancelled", it) } }
+                )
+                return requireNotNull(recorder.finishTool(event.eventId, result, 20))
+            }
+            for (sent in listOf(false, true)) {
+                val saved = record("owned-$sent", dispatched = sent)
+                assertEquals(ToolEventStatus.CANCELED, saved.status)
+                assertFalse(saved.isToolFailure())
+                assertTrue(saved.result.orEmpty().contains("CANCELLED"))
+                assertEquals("I", logs.last().first)
+                assertEquals(null, logs.last().second)
+                assertTrue(logs.last().third.isEmpty())
+            }
+            val failures = listOf(
+                record("manual", id = "manual"),
+                record("missing", owner = null),
+                record("copied", owner = "another:editorial-photo"),
+                record("foreign", tool = "web_search"),
+                record("remote", connection = "other"),
+                record("real-error", code = "APP_ERROR")
+            )
+            assertTrue(failures.all { it.status == ToolEventStatus.FAILED && it.isToolFailure() })
+            assertEquals(8, logs.size)
+            assertTrue(logs.drop(2).all { it.first == "E" })
+        } finally {
+            unmockkObject(AppLogRecorder)
+        }
+    }
+
     @Test fun runnerTempPrecheckKeepsTheFailureLocalWithoutHidingMissingRepositoryEvidence() = runBlocking {
         val logs = mutableListOf<Triple<String, String?, Map<String, Any?>>>()
         val args = Json.parseToJsonElement("""{"owner":"owner","repo":"repo","ranges":[{"path":"RUNNER_TEMP/job/inputs.json","start_line":1,"end_line":20}]}""").jsonObject

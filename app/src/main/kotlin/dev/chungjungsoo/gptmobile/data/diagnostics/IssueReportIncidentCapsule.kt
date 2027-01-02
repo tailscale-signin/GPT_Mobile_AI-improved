@@ -22,7 +22,7 @@ internal object IssueReportIncidentCapsule {
     val acceptanceProofBranches = setOf("CRITERION_SPECIFIC_ACCEPTANCE", "SUBORDINATE_PROOF_ACCEPTANCE")
     val acceptanceProofMismatches = setOf("PINNED_SOURCE_ASSESSMENT_REQUIRED", "DEPENDENCIES_INCOMPLETE", "SUBORDINATE_PROOF_REQUIRED")
     const val CLAIM_REPAIR_FEATURE = "CLAIM_EXTRACTION_REPAIR_EVIDENCE_V1"
-    val claimRepairStages = setOf("REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS")
+    val claimRepairStages = setOf("REQUIREMENT_IDS", "CLAIM_INDEXES", "CRITERION_MAPPING", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS")
     val claimRepairCodes = setOf("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT")
     val claimRepairActions = setOf("REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT", "INSPECT_SAVED_EXTRACTION_STATE", "UPDATE_EXTRACTION_INPUT_CAPACITY")
     val phases = IssueReportContext.stages + setOf("acceptance_verification", "review_comparison", "approval", "model_preparation", "unknown")
@@ -39,7 +39,7 @@ internal object IssueReportIncidentCapsule {
         "issue_number", "pull_number", "pr_number", "pull_request_number", "number", "title", "body", "state", "state_reason", "labels",
         "assignees", "milestone", "head", "base", "ref", "sha", "base_sha", "head_sha", "branch", "path", "paths", "content", "message",
         "draft", "maintainer_can_modify", "merge_method", "commit_title", "commit_message", "expected_updated_at", "event", "comments", "line", "side",
-        "start_line", "end_line", "max_lines", "start_offset", "ranges", "evidence_id", "start_side", "commit_id", "in_reply_to", "thread_id", "review_id", "comment_id", "run_id", "job_id", "workflow_id",
+        "start_line", "end_line", "max_lines", "start_offset", "ranges", "evidence_id", "expected_source_sha256", "start_side", "commit_id", "in_reply_to", "thread_id", "review_id", "comment_id", "run_id", "job_id", "workflow_id",
         "check_run_id", "artifact_id", "release_id", "tag_name", "query", "q", "sort", "order", "direction", "page", "per_page", "limit",
         "cursor", "after", "view_cursor", "index_cursor", "search_id", "view_id", "operation", "operation_id", "model", "schema", "schema_version",
         "includeLinks", "includeDomains", "excludeDomains", "extractDocument", "documentPageStart", "documentPageLimit", "documentTextOffset", "expectedDocumentSha256",
@@ -194,7 +194,7 @@ internal object IssueReportIncidentCapsule {
         // Capture only the producer's closed type, never its raw error string.
         "provider_error_code_state" to setOf("ABSENT"),
         "provider_error_origin" to setOf("OPENAI_COMPAT_STREAM_ERROR_VALUE"),
-        "claim_extraction_validation_stage" to setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"),
+        "claim_extraction_validation_stage" to setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "CRITERION_MAPPING", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"),
         "github_prerequisite_observation" to setOf("CATALOG_TOOL_NOT_EXPOSED", "CATALOG_INITIAL_REQUEST_UNAVAILABLE", "STATUS_TOOL_NOT_EXPOSED", "STATUS_ARGUMENTS_UNAVAILABLE", "STATUS_READ_FAILED", "STATUS_RECEIPT_UNUSABLE") + reviewCatalogObservations + GitHubCapabilityReadiness.observations,
         "claim_extraction_failure_kind" to setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED"),
         "inventory_pagination_reason" to setOf("MISSING_VERSION", "VERSION_MISMATCH"),

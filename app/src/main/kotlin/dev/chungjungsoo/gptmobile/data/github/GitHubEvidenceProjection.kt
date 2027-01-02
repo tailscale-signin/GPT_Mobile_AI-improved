@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /** Review material is bounded independently of the immutable, encrypted source receipt. */
@@ -91,6 +92,8 @@ internal object GitHubEvidenceProjection {
         if (source["review_projection"] == JsonPrimitive("EXACT_VALUES_WITH_DURABLE_ORIGINAL")) return source
         val compact = when {
             source["tool"] == JsonPrimitive(GitHubAuthorizedCatalog.TOOL) -> catalog(original) ?: result(original)
+            (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" ->
+                result(original, priority = setOf("data", "commit_sha", "items", "path", "sha", "expected_blob_sha", "range_complete", "continuation", "has_more", "start_line", "end_line", "start_offset", "total_lines"))
             source["error_code"] == JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") &&
                 (
                     (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_pr" ||
@@ -126,12 +129,162 @@ internal object GitHubEvidenceProjection {
                 put("retained_excerpts", JsonObject(excerpts))
                 put("review_projection", "EXACT_VALUES_WITH_DURABLE_ORIGINAL")
                 put("review_projection_complete", compact == original)
-                pinnedDigest?.let { put("verified_source_digest", it) }
+                pinnedDigest?.let {
+                    put("verified_source_digest", it)
+                    // Compute coverage before long content fields leave memory.
+                    // Store only indices, never duplicate the source or promote a
+                    // display projection to evidence for an implementation claim.
+                    val paths = GitHubCriterionAcceptance.observedSourcePaths(source)
+                    val items = ((original as? JsonObject)?.let(GitHubSemanticSummary::data)?.get("items") as? JsonArray).orEmpty()
+                    val indices = items.take(8).mapIndexedNotNull { index, item ->
+                        if (((item as? JsonObject)?.get("path") as? JsonPrimitive)?.content in paths) JsonPrimitive(index) else null
+                    }
+                    if (indices.isNotEmpty()) put("review_observed_path_indices", JsonArray(indices))
+                    val lengths = items.take(8).map { item ->
+                        val content = (item as? JsonObject)?.get("content") as? JsonPrimitive
+                        JsonPrimitive(content?.takeIf { value -> value.isString && value.content.isNotBlank() }?.content?.length ?: 0)
+                    }
+                    if (lengths.isNotEmpty()) put("review_content_lengths", JsonArray(lengths))
+                }
                 source["receipt_id"]?.let { put("original_receipt_id", it) }
                 put("original_result_sha256", source["result_sha256"] ?: JsonPrimitive(GitHubRepositoryStateStore.digest(original.toString())))
                 put("original_retrieval", "The immutable receipt and saved result pages retain omitted text. A projection does not establish omitted facts or complete remote coverage.")
             }
         )
+    }
+
+    /** Display coverage only. Verification still needs the actual text of its source window. */
+    fun reviewPaths(row: JsonObject): Set<String> {
+        val observed = GitHubCriterionAcceptance.observedSourcePaths(row)
+        val indices = row["review_observed_path_indices"] as? JsonArray ?: return observed
+        val digest = row["verified_source_digest"] as? JsonPrimitive ?: return observed
+        val result = (row["result"] as? JsonObject)?.let(GitHubSemanticSummary::data) ?: return observed
+        if (row["review_projection"] != JsonPrimitive("EXACT_VALUES_WITH_DURABLE_ORIGINAL") ||
+            row["immutable"] != JsonPrimitive(true) ||
+            row["trusted"] != JsonPrimitive(true) ||
+            row["success"] != JsonPrimitive(true) ||
+            row["verification_eligible"] != JsonPrimitive(true) ||
+            row["original_result_sha256"] != digest ||
+            row["result_sha256"] != digest ||
+            row["original_receipt_id"] == null ||
+            row["receipt_id"] != row["original_receipt_id"] ||
+            row["source_head_sha"] != result["commit_sha"]
+        ) {
+            return observed
+        }
+        return observed + (result["items"] as? JsonArray).orEmpty().take(8).mapIndexedNotNull { index, value ->
+            val item = value as? JsonObject ?: return@mapIndexedNotNull null
+            if (JsonPrimitive(index) !in indices || item["commit_sha"] != result["commit_sha"] || item["range_complete"] != JsonPrimitive(true)) return@mapIndexedNotNull null
+            (item["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        }
+    }
+
+    private data class Window(val binding: String, val repository: String, val reader: String, val commit: String, val blob: String, val path: String, val start: Int, val end: Int, val total: Int)
+    private val revision = Regex("[a-fA-F0-9]{40}")
+
+    /** A suffix alone never establishes a window. Match every UTF-16 boundary
+     * from offset zero to an observed terminal fragment of the very same blob. */
+    fun reviewCoverage(rows: List<JsonObject>): Set<String> {
+        val paths = rows.flatMapTo(linkedSetOf(), ::reviewPaths)
+        val fragments = mutableMapOf<Window, MutableMap<Int, Int>>()
+        fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        for (row in rows) {
+            if (row["immutable"] != JsonPrimitive(true) ||
+                row["trusted"] != JsonPrimitive(true) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["verification_eligible"] != JsonPrimitive(true) ||
+                row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                row.string("tool").githubOperationFamily() != "github_read"
+            ) {
+                continue
+            }
+            val binding = row.string("binding")
+            val repo = row.string("repository")
+            val commit = row.string("source_head_sha")
+            val args = row["arguments"] as? JsonObject ?: continue
+            val ranges = args["ranges"] as? JsonArray ?: continue
+            val data = (row["result"] as? JsonObject)?.let(GitHubSemanticSummary::data) ?: continue
+            if (binding.isBlank() ||
+                repo.isBlank() ||
+                !revision.matches(commit) ||
+                data.string("commit_sha") != commit ||
+                args.string("commit_sha") != commit
+            ) {
+                continue
+            }
+            val lengths = if ("review_projection" in row) {
+                if (row["verified_source_digest"] == null ||
+                    row["verified_source_digest"] != row["result_sha256"] ||
+                    row["original_result_sha256"] != row["result_sha256"] ||
+                    row["receipt_id"] == null ||
+                    row["receipt_id"] != row["original_receipt_id"]
+                ) {
+                    continue
+                }
+                row["review_content_lengths"] as? JsonArray
+            } else {
+                null
+            }
+            val items = data["items"] as? JsonArray ?: continue
+            for ((index, value) in items.take(8).withIndex()) {
+                val item = value as? JsonObject ?: continue
+                val range = ranges.getOrNull(index) as? JsonObject ?: continue
+                val path = item.string("path")
+                val blob = item.string("sha")
+                val start = item.number("start_line") ?: continue
+                val end = item.number("end_line") ?: continue
+                val total = item.number("total_lines") ?: continue
+                val offset = item.number("start_offset") ?: continue
+                if (item["range_complete"] != JsonPrimitive(false) ||
+                    item.string("commit_sha") != commit ||
+                    !revision.matches(blob) ||
+                    item.string("expected_blob_sha") != blob ||
+                    path in paths ||
+                    path.isBlank() ||
+                    path.split('/').any { it in setOf("", ".", "..") } ||
+                    range.string("path") != path ||
+                    range.number("start_line") != start ||
+                    (range["start_offset"] ?: JsonPrimitive(0)) != JsonPrimitive(offset) ||
+                    start !in 1..end ||
+                    end > total ||
+                    offset < 0
+                ) {
+                    continue
+                }
+                val length = (lengths?.getOrNull(index) as? JsonPrimitive)?.intOrNull ?: item.string("content").takeIf(String::isNotBlank)?.length ?: continue
+                if (length <= 0 || offset > Int.MAX_VALUE - length) continue
+                val next = item["continuation"] as? JsonObject
+                val advance = when {
+                    next?.number("start_offset") == offset + length &&
+                        next.number("start_line") == start &&
+                        next.string("path") == path &&
+                        next.string("commit_sha") == commit &&
+                        next.number("end_line")?.let { minOf(it, total) == end } == true -> offset + length
+                    offset > 0 && next == null && item["has_more"] == JsonPrimitive(false) && end == total -> -1
+                    offset > 0 &&
+                        next != null &&
+                        "start_offset" !in next &&
+                        next.number("start_line") == end + 1 &&
+                        next.string("path") == path &&
+                        next.string("commit_sha") == commit -> -1
+                    else -> continue
+                }
+                val key = Window(binding, repo, row.string("tool"), commit, blob, path, start, end, total)
+                val offsets = fragments.getOrPut(key) { mutableMapOf() }
+                if (offsets.putIfAbsent(offset, advance)?.let { it != advance } == true) offsets[offset] = 0
+            }
+        }
+        for ((window, offsets) in fragments) {
+            var cursor = 0
+            while (true) {
+                val next = offsets[cursor] ?: break
+                if (next == -1) paths += window.path
+                if (next <= cursor) break
+                cursor = next
+            }
+        }
+        return paths
     }
 
     /** A pull request read answers with its merge and review state. Feeds and repository metadata only support it. */

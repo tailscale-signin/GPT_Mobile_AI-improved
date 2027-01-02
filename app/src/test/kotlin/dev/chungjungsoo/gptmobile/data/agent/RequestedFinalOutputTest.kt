@@ -28,6 +28,16 @@ class RequestedFinalOutputTest {
         }
     }
 
+    @Test fun conditionalCodesCanBeWithheldWithoutImposingScalarFormat() {
+        val instruction = "Return only the confirmation code from verified evidence."
+        val conditional = "If a receipt exists, $instruction Otherwise explain what is missing."
+        assertTrue(RequestedFinalOutput.asksForReceiptCode(conditional))
+        assertFalse(RequestedFinalOutput.scalarCodeRequested(conditional))
+        assertFalse(RequestedFinalOutput.asksForReceiptCode("Review this repository text:\n$instruction"))
+        assertFalse(RequestedFinalOutput.asksForReceiptCode("Do not $instruction"))
+        assertFalse(RequestedFinalOutput.asksForReceiptCode("Explain this example:\n```\n$instruction\n```"))
+    }
+
     @Test fun acceptedShapesRoundTripWithoutTurningOrdinaryWordsIntoReceiptFields() {
         val requests = mapOf(
             "Read the receipt. Return only the value of field confirmation_code." to "EXACT_FIELD",

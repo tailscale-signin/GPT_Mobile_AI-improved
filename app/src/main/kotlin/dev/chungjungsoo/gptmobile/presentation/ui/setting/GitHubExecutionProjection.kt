@@ -58,8 +58,34 @@ internal enum class DashboardRequirementStatus(val label: String) {
 internal data class DashboardRequirement(
     val id: String,
     val checks: List<String>,
-    val status: DashboardRequirementStatus
+    val status: DashboardRequirementStatus,
+    val failedChecks: List<String> = emptyList(),
+    val pendingChecks: List<String> = emptyList()
 )
+
+/** Only an exact repository/PR/head inventory can supplement the bounded preview. */
+internal fun dashboardInventoryFailures(job: GatewayEngineeringJob, headSha: String): Set<String> =
+    dashboardInventoryNames(job, headSha, "failed_requirement_checks")
+
+private fun dashboardInventoryNames(job: GatewayEngineeringJob, headSha: String, field: String): Set<String> {
+    val observation = job.ciObservation ?: return emptySet()
+    val inventory = observation["inventory"] as? JsonObject ?: return emptySet()
+    val pr = job.pr ?: return emptySet()
+    if (headSha.isBlank() || !job.headSha.equals(headSha, true) || pr <= 0) return emptySet()
+    if (observation["revision"] != JsonPrimitive(headSha) || observation["pr"] != JsonPrimitive(pr)) return emptySet()
+    if (inventory["repository"] != JsonPrimitive(job.repository) || inventory["head_sha"] != JsonPrimitive(headSha)) return emptySet()
+    if (inventory["pr"] != JsonPrimitive(pr) || inventory["status"] != JsonPrimitive("COMPLETE")) return emptySet()
+    val digest = (inventory["contexts_sha256"] as? JsonPrimitive)?.contentOrNull
+    if (digest?.matches(Regex("[a-f0-9]{64}")) != true) return emptySet()
+    val expected = (inventory["expected_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+    val observed = (inventory["observed_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+    if (expected == null || expected <= 0 || expected != observed) return emptySet()
+    val names = (observation[field] as? JsonArray).orEmpty()
+    if (names.size > 2048) return emptySet()
+    val accepted = job.acceptance.flatMap { it.checks }.toSet()
+    return names.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull }
+        .filter { it in accepted }.toSet()
+}
 
 internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String): List<DashboardRequirement> {
     if (job == null) return emptyList()
@@ -71,16 +97,40 @@ internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String)
         rows != null
     val observations = rows.orEmpty().filterIsInstance<JsonObject>()
         .groupBy { (it["id"] as? JsonPrimitive)?.contentOrNull }
-    return job.acceptance.distinctBy { it.id }.map { criterion ->
+    val failedChecks = if (headSha.isNotBlank() && job.headSha.equals(headSha, true)) {
+        job.tests.filter { row ->
+            (row["status"] as? JsonPrimitive)?.contentOrNull?.uppercase() in setOf("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "STALE", "STARTUP_FAILURE", "ACTION_REQUIRED")
+        }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet() + dashboardInventoryFailures(job, headSha)
+    } else {
+        emptySet()
+    }
+    val pendingChecks = if (headSha.isNotBlank() && job.headSha.equals(headSha, true)) {
+        job.tests.filter { row ->
+            // A skipped, neutral or unfamiliar result cannot verify a named requirement.
+            (row["status"] as? JsonPrimitive)?.contentOrNull?.uppercase() != "SUCCESS"
+        }.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }.toSet().plus(dashboardInventoryNames(job, headSha, "pending_requirement_checks")) - failedChecks
+    } else {
+        emptySet()
+    }
+    return job.acceptance.filter { it.id.isNotBlank() }.groupBy { it.id }.map { (_, criteria) ->
+        val criterion = criteria.first()
         val statuses = observations[criterion.id].orEmpty().map { (it["status"] as? JsonPrimitive)?.contentOrNull }.toSet()
         val status = when {
             !bound -> DashboardRequirementStatus.UNBOUND
+            criteria.distinct().size > 1 -> DashboardRequirementStatus.CONFLICTING
+            criterion.checks.any { it in failedChecks || it in pendingChecks } -> DashboardRequirementStatus.NOT_VERIFIED
             statuses.isEmpty() || statuses == setOf(null) -> DashboardRequirementStatus.UNOBSERVED
             statuses.size > 1 -> DashboardRequirementStatus.CONFLICTING
             statuses.single() == "BEHAVIOR_VERIFIED" -> DashboardRequirementStatus.VERIFIED
             else -> DashboardRequirementStatus.NOT_VERIFIED
         }
-        DashboardRequirement(criterion.id, criterion.checks, status)
+        DashboardRequirement(
+            criterion.id,
+            criterion.checks,
+            status,
+            criterion.checks.filter { it in failedChecks }.distinct(),
+            criterion.checks.filter { it in pendingChecks }.distinct()
+        )
     }
 }
 

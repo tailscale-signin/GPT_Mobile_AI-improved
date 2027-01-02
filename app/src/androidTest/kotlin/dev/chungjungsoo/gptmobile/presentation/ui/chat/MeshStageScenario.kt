@@ -5,11 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,24 +24,32 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.GatewayModelCard
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshJobs
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
 import dev.chungjungsoo.gptmobile.studio.mesh.HY_MODEL
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudRestriction
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
+import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
 import dev.chungjungsoo.gptmobile.studio.mesh.checkMeshAccess
+import dev.chungjungsoo.gptmobile.studio.mesh.checkPhotoNow
 import dev.chungjungsoo.gptmobile.studio.mesh.discoverMesh
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
+import dev.chungjungsoo.gptmobile.studio.mesh.missedPhotoStatus
 import dev.chungjungsoo.gptmobile.studio.mesh.obj
+import dev.chungjungsoo.gptmobile.studio.mesh.reconcile
 import dev.chungjungsoo.gptmobile.studio.mesh.stagePhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.str
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoBody
@@ -49,6 +59,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -79,6 +90,21 @@ internal class MeshStageScenario(
     private var probes = 0
     private var tripoChecks = 0
     private var restricted = true
+    private val checked = mutableListOf<String>()
+
+    private suspend fun recoverPhoto(id: String) {
+        checked.add(id)
+        withContext(Dispatchers.IO) {
+            val pending = library.change(id) { it.checkPhotoNow() }
+            check(pending.remote == id && pending.percent == 85)
+            val reply = Json.parseToJsonElement("""{"id":"$id","operation":"generate","status":"completed"}""").jsonObject
+            val saving = library.change(id) { it.reconcile(reply) }
+            check(saving.phase == "downloading")
+            val complete = saving.copy(file = "model.glb", phase = "done", status = "Saved")
+            library.artifact(complete).writeBytes(OrbitSample.glb())
+            library.change(id) { complete }
+        }
+    }
 
     private val jobs = MeshJobs(
         { library },
@@ -96,7 +122,8 @@ internal class MeshStageScenario(
             tripoChecks++
             tripoEngine("offline-revision")
         },
-        tripoAccess = kotlinx.coroutines.flow.flowOf(true)
+        tripoAccess = kotlinx.coroutines.flow.flowOf(true),
+        checkPhoto = ::recoverPhoto
     )
     private val session = MeshSession(context, jobs)
 
@@ -105,8 +132,19 @@ internal class MeshStageScenario(
         MeshStudio(session = session, owner = { room }) { record, _ -> accepted.add(record) }
         if (!session.visible && !session.privateMode) {
             val records by session.records.collectAsStateWithLifecycle()
-            records.firstOrNull { it.engine?.tripo == true }?.let { row ->
-                Column(Modifier.verticalScroll(rememberScrollState())) { MeshCard(row, session, inChat = true) }
+            records.firstOrNull { it.engine?.tripo == true || it.operation == "generate" && it.engine?.cloud == false }?.let { row ->
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (row.imageShortcut) {
+                        GatewayModelCard(
+                            row,
+                            session,
+                            original = { StudioPreview(photo.path, "Original", Modifier.height(180.dp).testTag("source.photo")) },
+                            poster = { StudioPreview(photo.path, "Opening") }
+                        )
+                    } else {
+                        MeshCard(row, session, inChat = true)
+                    }
+                }
             }
         }
     }
@@ -195,6 +233,46 @@ internal class MeshStageScenario(
             library.purgeInputs(result)
             assertFalse(input.exists())
         }
+    }
+
+    // A viewer container, a static poster or a message about unsupported GL is not a rendered frame.
+    private fun verifyPhotoRecovery(rule: ComposeTestRule, local: MeshRecord) = with(rule) {
+        val id = UUID.randomUUID().toString()
+        val pending = local.copy(
+            id = id, remote = id, created = local.created + 1, phase = "running", file = "",
+            percent = 85, status = "Baking occlusion", imageShortcut = true,
+            tripoSources = listOf(TripoSource("job", "photo", room.id, room.createdAt))
+        ).missedPhotoStatus()
+        runOnIdle { session.bindLinkRoom(room.id, room.createdAt) }
+        runBlocking(Dispatchers.IO) { library.insert(pending) }
+        waitUntil(10000) { onAllNodes(hasTestTag("mesh.gateway.check")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Last update · Baking occlusion · 85%").assertExists()
+        onNodeWithTag("mesh.gateway.check").performScrollTo().performClick()
+
+        fun frame() {
+            waitUntil(20000) {
+                onAllNodes(hasTestTag("mesh.gateway.frame")).fetchSemanticsNodes().isNotEmpty() &&
+                    onAllNodes(hasTestTag("mesh.poster")).fetchSemanticsNodes().isEmpty()
+            }
+            onNodeWithTag("mesh.gateway.model").assertIsSelected()
+            onNodeWithTag("mesh.gateway.frame").performScrollTo().assertIsDisplayed()
+            onNodeWithTag("source.photo").assertDoesNotExist()
+        }
+        frame()
+        onNodeWithTag("mesh.shading.Material").assertIsSelected()
+        onNodeWithTag("mesh.shading.Clay").performScrollTo().performClick()
+        onNodeWithTag("mesh.gateway.photo").performScrollTo().performClick()
+        onNodeWithTag("mesh.gateway.photo").assertIsSelected()
+        onNodeWithTag("source.photo").assertIsDisplayed()
+        onNodeWithTag("mesh.gateway.viewer").assertDoesNotExist()
+        onNodeWithTag("mesh.gateway.model").performScrollTo().performClick()
+        frame()
+        onNodeWithTag("mesh.shading.Clay").assertIsSelected()
+        onNodeWithTag("mesh.shading.Material").performScrollTo().performClick()
+        onNodeWithTag("mesh.shading.Material").assertIsSelected()
+        assertEquals(listOf(id), checked)
+        assertEquals(listOf("cloud", "smoke", "generate"), operations)
+        runBlocking(Dispatchers.IO) { library.remove(id) }
     }
 
     fun run(rule: ComposeTestRule, privateChat: Boolean) = with(rule) {
@@ -337,6 +415,17 @@ internal class MeshStageScenario(
         assertEquals(reference.photos, session.draft?.photos)
         val local = submit("generate")
         val ready = hasTestTag("mesh.view.Front") or hasText("3D preview requires OpenGL ES", substring = true)
+        waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        runOnIdle { session.returnToChat(local) }
+        onNodeWithTag("mesh.gateway.chat").assertExists()
+        onNodeWithTag("mesh.gateway.viewer").assertExists()
+        waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        runOnIdle { session.previewInChat(local) }
+        onNodeWithTag("mesh.gateway.viewer").assertDoesNotExist()
+        onNodeWithTag("mesh.gateway.preview").performScrollTo().performClick()
+        onNodeWithTag("mesh.gateway.viewer").assertExists()
+        verifyPhotoRecovery(rule, local)
+        runOnIdle { session.show(id = local.id) }
         waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
         click("mesh.tool.render")
         onNodeWithTag("mesh.cloud").assertDoesNotExist()

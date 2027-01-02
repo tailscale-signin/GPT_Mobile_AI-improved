@@ -66,4 +66,17 @@ class OutputContinuationFailureTest {
         assertEquals(JsonPrimitive(false), missing.failureDetails?.get("dispatched"))
         assertEquals(JsonPrimitive("NO"), missing.failureDetails?.get("remote_acceptance"))
     }
+
+    @Test fun rejectedSavedBindingsRemainDistinctFromMissingTasks() {
+        for (cause in listOf(OutputContinuationFailure.Cause.SAVED_TASK_BINDING_REJECTED, OutputContinuationFailure.Cause.RESUME_DESCRIPTOR_REJECTED)) {
+            val failure = OutputContinuationFailure.unavailable(cause)
+            val details = requireNotNull(failure.failureDetails)
+            assertEquals(JsonPrimitive(cause.name), details["continuation_cause"])
+            assertEquals(JsonPrimitive("planning"), details["failed_stage"])
+            assertEquals(JsonPrimitive("INSPECT_CONTINUATION_FAILURE"), details["next_action"])
+            assertEquals(JsonPrimitive(false), details["dispatched"])
+            assertEquals(JsonPrimitive("NO"), details["remote_acceptance"])
+            assertEquals("BLOCKED", failure.taskOutcome)
+        }
+    }
 }

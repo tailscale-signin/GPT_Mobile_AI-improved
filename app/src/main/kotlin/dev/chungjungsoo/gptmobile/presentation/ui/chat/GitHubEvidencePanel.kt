@@ -25,12 +25,13 @@ import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet as ModalBottomSheet
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class GitHubEvidenceViewModel @Inject constructor(private val workspace: WorkspaceRepository, private val decisions: dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions) : ViewModel() {
@@ -39,12 +40,14 @@ class GitHubEvidenceViewModel @Inject constructor(private val workspace: Workspa
     private val content = MutableStateFlow<Pair<String, String>?>(null)
     val selected = content.asStateFlow()
     private var job: Job? = null
+    private var inspection: Job? = null
+    private var inspectionVersion = 0L
     private var chatId: Int? = null
     fun bind(id: Int) {
         if (chatId == id) return
         chatId = id
         job?.cancel()
-        content.value = null
+        clearInspection()
         mutable.value = emptyList()
         job = viewModelScope.launch { workspace.dao.observeGitHubEvidence(id).collectLatest { if (chatId == id) mutable.value = it } }
     }
@@ -56,23 +59,31 @@ class GitHubEvidenceViewModel @Inject constructor(private val workspace: Workspa
     fun inspect(row: WorkspaceRecord) {
         if (row.chatId != chatId) return
         val currentChat = chatId
-        viewModelScope.launch {
+        inspection?.cancel()
+        val version = ++inspectionVersion
+        content.value = row.id to "Opening saved receipt…"
+        inspection = viewModelScope.launch {
             val text = try {
-                val payload = workspace.protectedSynthesisCheckpoint(row.id)
+                val payload = withContext(Dispatchers.IO) { workspace.protectedSynthesisCheckpoint(row.id) }
                 if (payload == null) {
                     "Receipt unavailable. Refresh the source; this is not evidence of success."
                 } else {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Json { prettyPrint = true }.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), payload) }.let {
-                        if (it.length > 16_000) it.take(16_000) + "\n[Preview limited to 16,000 characters; full encrypted receipt remains retained.]" else it
-                    }
+                    withContext(Dispatchers.Default) { GitHubReceiptPreview.render(payload) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 "Protected receipt could not be opened. Its verification status is unknown."
             }
-            if (chatId == currentChat) content.value = row.id to text
+            if (chatId == currentChat && inspectionVersion == version) content.value = row.id to text
         }
+    }
+
+    fun clearInspection() {
+        inspectionVersion++
+        inspection?.cancel()
+        inspection = null
+        content.value = null
     }
 }
 
@@ -96,7 +107,10 @@ internal fun GitHubEvidenceButton(chatId: Int) {
                 "The saved task measurements could not be read."
             }
         }
-        ModalBottomSheet(onDismissRequest = { open = false }) {
+        ModalBottomSheet(onDismissRequest = {
+            open = false
+            model.clearInspection()
+        }) {
             LazyColumn(Modifier.fillMaxWidth().padding(16.dp)) {
                 work?.let { summary -> item { Text(summary) } }
                 if (rows.isEmpty()) item { Text("No saved receipts yet. Temporary chats keep evidence only for the active request.") }

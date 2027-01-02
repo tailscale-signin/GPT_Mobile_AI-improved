@@ -476,6 +476,29 @@ internal object GitHubStatusEvidence {
     internal fun arrivals(count: Int): String =
         if (count == 1) "1 more check started while the list was read. It is not included." else "$count more checks started while the list was read. They are not included."
 
+    fun incompleteInventory(receipt: JsonObject, data: JsonObject): Boolean {
+        val envelope = receipt["result"] as? JsonObject
+        // "complete": false beside another page describes the length of the history, not a damaged page.
+        // Reading the same five rows again cannot change it.
+        return listOfNotNull(data, envelope).any {
+            it["complete"] == JsonPrimitive(false) &&
+                it["has_more"] != JsonPrimitive(true) ||
+                it["pagination_inconsistent"] == JsonPrimitive(true) ||
+                it["observationTruncated"] == JsonPrimitive(true)
+        }
+    }
+
+    /** Compact pages may omit fields. Explicit contradictions invalidate the whole page. */
+    fun validFailureRows(data: JsonObject, branch: String?): Boolean {
+        val rows = data["workflow_runs"] as? JsonArray ?: return false
+        if (branch.isNullOrBlank() || "returned" in data && data.integer("returned") != rows.size) return false
+        return rows.all { row ->
+            row is JsonObject &&
+                ("head_branch" !in row || row["head_branch"] == JsonPrimitive(branch)) &&
+                ("conclusion" !in row || row["conclusion"] == JsonPrimitive("failure"))
+        }
+    }
+
     fun coverage(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, checks: CheckInventory): List<Coverage> {
         val current = receipts.filterValues { it["success"] == JsonPrimitive(true) && fresh(it, now, epoch) }
         fun matching(tool: String, action: String, predicate: (JsonObject, JsonObject) -> Boolean = { _, _ -> true }) = current.filterValues { receipt ->
@@ -545,7 +568,7 @@ internal object GitHubStatusEvidence {
         rows += Coverage(
             "Required-check policy",
             selected && policyKnown,
-            policy.keys,
+            setOfNotNull(policy.keys.lastOrNull()),
             recovery,
             summary = policySummary,
             policyEvidence = buildJsonObject {
@@ -554,18 +577,26 @@ internal object GitHubStatusEvidence {
                 sourceStatus("rules")?.let { put("branch_rules_http_status", it) }
             }
         )
-        val failures = matching("github_ci", "runs") { data, args ->
-            args.text("status") == "failure" &&
+        // The first page is a snapshot. A refresh, including an empty one,
+        // supersedes earlier failures for the selected branch.
+        val failures = receipts.entries.lastOrNull { (_, receipt) ->
+            val args = receipt["arguments"] as? JsonObject ?: return@lastOrNull false
+            operation(receipt, "github_ci", "runs") &&
+                receipt["trusted"] == JsonPrimitive(true) &&
+                receipt["epoch"] == JsonPrimitive(epoch) &&
+                args.text("status") == "failure" &&
                 args.text("branch") == branch &&
-                (args.integer("page") ?: 1) == 1 &&
-                pageIntact(data, data["workflow_runs"] as? JsonArray)
+                ("page" !in args || args.integer("page") == 1)
+        }?.takeIf { (id, receipt) ->
+            val page = data(receipt) ?: return@takeIf false
+            selected && id in current && !incompleteInventory(receipt, page) && validFailureRows(page, branch)
         }
-        val failureSummary = failures.values.lastOrNull()?.let { receipt ->
+        val failureSummary = failures?.value?.let { receipt ->
             val data = data(receipt)
             val count = (data?.get("workflow_runs") as? JsonArray)?.size ?: 0
             "Recent failed workflows on $branch: $count captured in the requested recent page" + if (data?.get("has_more") == JsonPrimitive(true)) "; older failures remain outside this page." else "."
         }.orEmpty()
-        rows += Coverage("Recent failures", selected && failures.isNotEmpty(), failures.keys, summary = failureSummary)
+        rows += Coverage("Recent failures", failures != null, setOfNotNull(failures?.key), summary = failureSummary)
         // A newer failed refresh at the same pair can invalidate an earlier
         // decision. Let reviews inspect those failures as well as successes.
         val reviews = reviews(receipts, now, epoch)

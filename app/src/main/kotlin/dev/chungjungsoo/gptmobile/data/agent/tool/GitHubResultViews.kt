@@ -62,8 +62,10 @@ internal class GitHubResultViews(
         }
     }
 
-    fun present(scope: String, operation: String, modelName: String, upstream: AgentToolResult, request: JsonObject = JsonObject(emptyMap()), maxPageBytes: Int = pageBytes, sourceCorrection: JsonObject? = null, capture: ((Pair<String, JsonObject>) -> Unit)? = null): AgentToolResult {
+    fun present(scope: String, operation: String, modelName: String, upstream: AgentToolResult, request: JsonObject = JsonObject(emptyMap()), maxPageBytes: Int = pageBytes, firstPageBytes: Int? = null, sourceCorrection: JsonObject? = null, capture: ((Pair<String, JsonObject>) -> Unit)? = null): AgentToolResult {
         val pageBytes = minOf(this.pageBytes, maxPageBytes.coerceAtLeast(2048))
+        // Only the first look may be larger. Every cursor keeps the page size that recovery and replay accept.
+        val firstBytes = maxOf(pageBytes, minOf(firstPageBytes ?: 0, MAX_FIRST_PAGE_BYTES))
         fun value(content: ToolResultContent): JsonElement? = when (content) {
             is ToolResultContent.Json -> content.value
             is ToolResultContent.Text -> runCatching { Json.parseToJsonElement(content.text) }.getOrNull() ?: JsonPrimitive(content.text)
@@ -84,7 +86,7 @@ internal class GitHubResultViews(
             val recipes = mutableListOf<JsonObject>()
             retainContinuations(value, "", operation, modelName, request, recipes)
             if (recipes.toString().encodeToByteArray().size <= pageBytes / 4) {
-                return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, sourcePages = true)
+                return compressed(scope, upstream, operation, modelName, value, request, pageBytes, firstBytes, display, capture, sourcePages = true)
             }
         }
         val continuations = mutableListOf<JsonObject>()
@@ -136,12 +138,12 @@ internal class GitHubResultViews(
             } else {
                 null
             }
-            full?.takeIf { ReplayJsonBytes.countUpTo(it, pageBytes) <= pageBytes } ?: fitIssuePage(envelope, displayBody, pageBytes)
+            full?.takeIf { ReplayJsonBytes.countUpTo(it, firstBytes) <= firstBytes } ?: fitIssuePage(envelope, displayBody, firstBytes)
         } else {
             envelope
         }
-        val compactOverflow = display != value && !upstream.isError && ReplayJsonBytes.countUpTo(small, pageBytes) > pageBytes
-        if (bytes > MAX_SOURCE_BYTES) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
+        val compactOverflow = display != value && !upstream.isError && ReplayJsonBytes.countUpTo(small, firstBytes) > firstBytes
+        if (bytes > MAX_SOURCE_BYTES) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, firstBytes, display, capture, compactProjection = compactOverflow)
         var metadataBytes = 0
         val metadata = JsonObject(
             (value as? JsonObject).orEmpty().filter { (key, item) ->
@@ -170,7 +172,7 @@ internal class GitHubResultViews(
             }
             if (lastContinuations.isNotEmpty()) buffer += buildJsonObject { put("kind", "continuation_boundary") }
         } catch (_: FragmentCapacity) {
-            return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
+            return compressed(scope, upstream, operation, modelName, value, request, pageBytes, firstBytes, display, capture, compactProjection = compactOverflow)
         }
         val fragments = buffer.records
         if (fragments.any { it.toString().toByteArray().size > pageBytes / 3 } || fragments.isEmpty()) return overflow(upstream, operation, modelName, value, request)
@@ -181,12 +183,12 @@ internal class GitHubResultViews(
         val queryText = if (operation in QUERY_OPERATIONS) value.toString() else null
         val querySource = queryText?.let(::encodeSource)
         val retained = buffer.bytes + (querySource?.size ?: 0) + metadata.toString().toByteArray().size * 2L + lastContinuations.sumOf { it.toString().toByteArray().size * 2L + 256 } + context.toString().toByteArray().size * 2L + sourceRecovery.toString().toByteArray().size * 2L + 1024
-        if (retained > capacityBytes) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
+        if (retained > capacityBytes) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, firstBytes, display, capture, compactProjection = compactOverflow)
         val entry = Entry(scope, operation, modelName, fragments, metadata, lastContinuations, now() + 10 * 60_000, retained.toInt(), upstream.isError, upstream.errorCode, pageBytes, context, sourceRecovery, sourceSha256 = GitHubRepositoryStateStore.digest(value.toString()), sourceCallId = upstream.callId, compactProjection = compactOverflow, querySource = querySource, queryCharacters = queryText?.length ?: 0)
-        if (ReplayJsonBytes.countUpTo(small, pageBytes) <= pageBytes) {
+        if (ReplayJsonBytes.countUpTo(small, firstBytes) <= firstBytes) {
             val visible = sourceCorrection?.let { JsonObject(small + mapOf("correction_call" to it, "recovery_action" to JsonPrimitive("RECOVER_SOURCE_EVIDENCE"))) }
-                ?.takeIf { it.toString().encodeToByteArray().size <= pageBytes }
-                ?: if (operation == "github_issue" && display != value) issueBodyContinuation(id, entry, small, value) else small
+                ?.takeIf { it.toString().encodeToByteArray().size <= firstBytes }
+                ?: if (operation == "github_issue" && display != value) issueBodyContinuation(id, entry, small, value, firstBytes) else small
             authorize(entry, visible)
             store(id, entry, capture)
             return upstream.copy(
@@ -202,7 +204,7 @@ internal class GitHubResultViews(
                 )
             )
         }
-        val first = page(id, entry, 0, modelName)
+        val first = page(id, entry, 0, modelName, firstBytes)
         authorize(entry, first)
         store(id, entry, capture)
         // The verifier consumes the complete durable source, not each display fragment.
@@ -227,7 +229,7 @@ internal class GitHubResultViews(
     /** A body preview can end in the middle of a stored string fragment.
      * Align it with the nearest exact boundary so the next local page begins
      * with the first unread character. Recovery still opens the whole original. */
-    private fun issueBodyContinuation(id: String, entry: Entry, page: JsonObject, original: JsonElement): JsonObject {
+    private fun issueBodyContinuation(id: String, entry: Entry, page: JsonObject, original: JsonElement, limit: Int): JsonObject {
         val data = page["data"] as? JsonObject ?: return page
         if (data["body_truncated"] != JsonPrimitive(true) || entry.originalError || entry.compactProjection) return page
         val preview = (data["body_preview"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return page
@@ -253,7 +255,7 @@ internal class GitHubResultViews(
                     put("continuation_options", savedOptions(entry.modelName, id, index, entry.pageBytes, entry.pageBytes))
                 }
             )
-            if (ReplayJsonBytes.countUpTo(candidate, entry.pageBytes) <= entry.pageBytes) return candidate
+            if (ReplayJsonBytes.countUpTo(candidate, limit) <= limit) return candidate
         }
         return page
     }
@@ -607,16 +609,21 @@ internal class GitHubResultViews(
         val effectiveCursor = selected?.first ?: cursor
         val byteLimit = selected?.second ?: minOf(requestedBytes, admitted)
         val result = GitHubSavedEvidenceQuery.execute(source, requireNotNull(entry.sourceSha256), identity, operation, modelName, effectiveCursor, query, byteLimit)
-        val capacity = result.body["query_error"] == JsonPrimitive("SAVED_QUERY_RECORD_TOO_LARGE")
-        if (!capacity && (result.errorCode != null || effectiveCursor == cursor)) return result
+        // A query over an object cannot silently select one of its arrays. Give the caller
+        // the original, already authorized page at the same offset instead of repeating the API read.
+        val originalPage = result.body["query_error"] in setOf(
+            JsonPrimitive("SAVED_QUERY_RECORD_TOO_LARGE"),
+            JsonPrimitive("SAVED_QUERY_ARRAY_REQUIRED")
+        )
+        if (!originalPage && (result.errorCode != null || effectiveCursor == cursor)) return result
         val recovery = buildJsonObject {
-            put("action", if (capacity) "READ_ORIGINAL_PAGE" else "USE_ISSUED_QUERY_PAGE")
+            put("action", if (originalPage) "READ_ORIGINAL_PAGE" else "USE_ISSUED_QUERY_PAGE")
             put("requested_bytes", requestedBytes)
             put("effective_bytes", byteLimit)
             put("remote_dispatched", false)
             put("source_coverage_advanced", false)
         }
-        val returned = if (capacity) {
+        val returned = if (originalPage) {
             JsonObject(
                 result.body + buildJsonObject {
                     put("recovery_action", "READ_ORIGINAL_PAGE")
@@ -661,7 +668,7 @@ internal class GitHubResultViews(
         ) {
             val serialized = initialPage.toString()
             val bytes = serialized.encodeToByteArray().size
-            if (bytes in 1..8192) {
+            if (bytes in 1..MAX_FIRST_PAGE_BYTES) {
                 put(
                     "initial_source_page",
                     buildJsonObject {
@@ -918,7 +925,7 @@ internal class GitHubResultViews(
             if (!complete) {
                 put(
                     "continuation_call",
-                    savedCall(modelName, "$id:$next:$pageBytes")
+                    savedCall(modelName, "$id:$next:${minOf(pageBytes, entry.pageBytes)}")
                 )
                 if ((!compact && pageBytes >= 2048) || smallContinuationOptions) {
                     put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
@@ -1143,7 +1150,7 @@ internal class GitHubResultViews(
 
     private fun sourcePage(id: String, modelName: String, root: JsonObject, offset: Int, bytes: Int, continuations: List<JsonObject>, maximumBytes: Int = bytes): JsonObject? =
         GitHubSourcePages.page(root, offset, bytes, continuations, maximumBytes) { position, allowance ->
-            savedCall(modelName, "$id:$position:$allowance")
+            savedCall(modelName, "$id:$position:${minOf(allowance, maximumBytes)}")
         }
 
     private fun encodeSource(source: String): ByteArray {
@@ -1153,7 +1160,7 @@ internal class GitHubResultViews(
     }
 
     /** Large notes/logs stay compressed once, instead of multiplying thousands of JSON objects. */
-    private fun compressed(scope: String, upstream: AgentToolResult, operation: String, modelName: String, value: JsonElement, request: JsonObject, pageBytes: Int, display: JsonElement, capture: ((Pair<String, JsonObject>) -> Unit)?, sourcePages: Boolean = false, compactProjection: Boolean = false): AgentToolResult {
+    private fun compressed(scope: String, upstream: AgentToolResult, operation: String, modelName: String, value: JsonElement, request: JsonObject, pageBytes: Int, firstBytes: Int, display: JsonElement, capture: ((Pair<String, JsonObject>) -> Unit)?, sourcePages: Boolean = false, compactProjection: Boolean = false): AgentToolResult {
         if (ReplayJsonBytes.countUpTo(value, MAX_SERIALIZED_SOURCE_BYTES) > MAX_SERIALIZED_SOURCE_BYTES) {
             return overflow(upstream, operation, modelName, value, request)
         }
@@ -1200,13 +1207,13 @@ internal class GitHubResultViews(
                 }
             }
         }
-        val rangePage = if (sourcePages && value is JsonObject) sourcePage(id, modelName, value, GitHubSourcePages.FIRST, pageBytes, continuations) else null
+        val rangePage = if (sourcePages && value is JsonObject) sourcePage(id, modelName, value, GitHubSourcePages.FIRST, firstBytes, continuations, pageBytes) else null
         val visible = if (operation == "github_issue" && summary != null && summary["data"] is JsonObject) {
-            fitIssuePage(summary, summary.getValue("data") as JsonObject, pageBytes)
+            fitIssuePage(summary, summary.getValue("data") as JsonObject, firstBytes)
         } else {
             summary
         }
-        val first = rangePage ?: visible?.takeIf { it.toString().encodeToByteArray().size <= pageBytes } ?: page(id, entry, 0, modelName)
+        val first = rangePage ?: visible?.takeIf { it.toString().encodeToByteArray().size <= firstBytes } ?: page(id, entry, 0, modelName, firstBytes)
         authorize(entry, first)
         store(id, entry, capture)
         return upstream.copy(
@@ -1480,6 +1487,9 @@ internal class GitHubResultViews(
         // The default remains safe for the 512-token replay slice. Larger pages
         // require an exact issued alternative selected against the actual budget.
         private const val MIN_RECOVERY_PAGE_BYTES = 1536
+
+        /** The first look at a result. Saved pages after it stay at 8 KB. */
+        const val MAX_FIRST_PAGE_BYTES = 48 * 1024
         private fun recoveryPageBytes(pageBytes: Int): Int = minOf(pageBytes, MIN_RECOVERY_PAGE_BYTES)
         private val METADATA = setOf("schema", "account_binding", "owner", "repo", "ref", "commit_sha", "tree_sha", "head_sha", "base_sha", "evidence_id", "complete", "status", "stage_id", "task_id", "execution_id", "id", "number", "sha", "html_url", "url", "run_id", "release_id", "pull_number")
         private val RECEIPTS = setOf("commit", "pull_request", "release", "workflow_run", "receipt", "expected_head_sha")

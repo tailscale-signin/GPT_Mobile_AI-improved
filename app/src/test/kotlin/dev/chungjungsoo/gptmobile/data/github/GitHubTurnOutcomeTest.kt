@@ -44,12 +44,12 @@ class GitHubTurnOutcomeTest {
 
     @Test fun oneRefusedReadLeavesAFinishedStatusReportWithOneNamedGap() {
         assertEquals(GitHubTurnOutcome.DONE_WITH_GAPS, GitHubTurnOutcome.of(status))
-        assertEquals("Done, with 1 gap: Required-check policy. GitHub does not give this connection access to it.", GitHubTurnOutcome.notice(status))
+        assertEquals("Report ready · 1 of 2 checked. I couldn’t read the required-check policy. Merge readiness remains unknown.", GitHubTurnOutcome.notice(status))
     }
 
     @Test fun aSelfTestWithoutFailuresEndsWithItsUnconfirmedChecks() {
         assertEquals(GitHubTurnOutcome.DONE_WITH_GAPS, GitHubTurnOutcome.of(suite()))
-        assertTrue(GitHubTurnOutcome.notice(suite()).startsWith("Done, with 5 gaps: 58 of 63 checks passed, none failed, and 5 could not be confirmed."))
+        assertTrue(GitHubTurnOutcome.notice(suite()).startsWith("Report ready · 58 of 63 checks passed. No checks failed. 5 remain unconfirmed."))
         for (other in listOf(suite(failed = 1), suite(terminal = false), suite(changes = "OBSERVED"), suite(verified = 20))) {
             assertEquals(GitHubTurnOutcome.UNFINISHED, GitHubTurnOutcome.of(other))
         }
@@ -64,6 +64,9 @@ class GitHubTurnOutcomeTest {
             status + ("status_coverage" to """[{"item":"Recent commits","observed":false},{"item":"Required-check policy","observed":false,"branch_protection_http_status":403}]"""),
             status + ("status_coverage" to """[{"item":"Required-check policy","observed":false,"branch_protection_http_status":403}]"""),
             status + ("status_coverage" to """[{"item":"Recent commits","observed":true},{"item":"Required-check policy","observed":false,"branch_protection_http_status":500}]"""),
+            status + ("status_coverage" to """[{"item":"Recent commits","observed":true},null,{"item":"Rules","observed":false,"branch_rules_http_status":403}]"""),
+            status + ("status_coverage" to """[{"item":"Rules","observed":true},{"item":"Rules","observed":false,"branch_rules_http_status":403}]"""),
+            status + ("status_coverage" to """[{"item":"Recent commits","observed":true},{"item":"Rules","observed":"false","branch_rules_http_status":403}]"""),
             status + ("response_delivered" to "false"),
             status + ("evidence_retention_complete" to "false"),
             status + ("verification_internal_error" to "true"),
@@ -90,7 +93,7 @@ class GitHubTurnOutcomeTest {
         assertEquals("VERIFIED_WITH_GAPS", terminal.taskVerification)
         assertEquals("RESPONSE_FLOW_COMPLETED", terminal.reason)
         assertEquals("PARTIAL", AgentRunTerminalDiagnostics.from(AgentRunStatus.PARTIAL, null, acceptance).taskVerification)
-        assertTrue(githubExportVerification(receipt, "run", 7, 1, 2, response, true).startsWith("Complete, with gaps · 1 of 2"))
+        assertTrue(githubExportVerification(receipt, "run", 7, 1, 2, response, true).startsWith("Report ready · 1 of 2"))
 
         // The state belongs to the text that names the gaps. Another text loses it.
         assertEquals("PARTIAL", assess("Replaced").verification)

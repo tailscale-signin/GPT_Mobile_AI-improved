@@ -271,20 +271,23 @@ class ChatViewModel @Inject constructor(
                     _attachmentNotice.value = "Return to this choice's GitHub conversation to answer it."
                     return@launch
                 }
-                val result = gitHubDecisions?.respond(id, _chatRoom.value.id, dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace), option, answer) ?: run {
+                val roomId = _chatRoom.value.id
+                val scope = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)
+                val current = gitHubDecisions?.decisions?.value?.singleOrNull { it.id == id }
+                if (current == null || !current.requiresAnswer || !current.belongsToConversation(roomId, scope, featureSettings.value.conversationIdentities[roomId])) {
+                    _attachmentNotice.value = "This question has already been handled or its conversation changed."
+                    return@launch
+                }
+                val result = gitHubDecisions?.respond(id, roomId, scope, option, answer) ?: run {
                     _attachmentNotice.value = "Choices are temporarily unavailable. Your task is retained. Reopen the conversation to retry."
                     return@launch
                 }
                 if (result.accepted) {
+                    // The durable observer is the sole automatic wake-up owner for
+                    // both card and notification answers, including restart recovery.
                     gitHubDecisionNotifications?.dismiss(id)
-                    if (!result.waiting) resumeGitHubDecision(id)
                 } else {
-                    val retained = gitHubDecisions?.decisions?.value.orEmpty().firstOrNull { it.id == id }
-                    if (retained?.awaitingDelivery == true) {
-                        resumeGitHubDecision(id)
-                    } else {
-                        _attachmentNotice.value = "This choice has already been handled or its task changed. Refresh the conversation to see its current state."
-                    }
+                    _attachmentNotice.value = "This choice has already been handled or its task changed. Refresh the conversation to see its current state."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -293,6 +296,39 @@ class ChatViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * A reply to the open question of this conversation. Without this, Continue started another run that
+     * stopped at the same question. Returns false when the text is a new message.
+     */
+    private fun answerPendingGitHubChoice(text: String): Boolean {
+        val workspace = _chatToolConfig.value.github?.let { dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(it) } ?: return false
+        val roomId = _chatRoom.value.id
+        val identity = featureSettings.value.conversationIdentities[roomId]
+        val choices = gitHubDecisions?.decisions?.value.orEmpty()
+        val open = dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.unambiguous(choices, roomId, workspace, identity)
+        if (open == null) {
+            val matches = choices.filter { it.requiresAnswer && it.belongsToConversation(roomId, workspace, identity) }
+            if (matches.size > 1 && matches.any { dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.reply(it, text) != dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.Unrelated }) {
+                _attachmentNotice.value = "Several questions are waiting. Choose the one you want to answer on its card."
+                return true
+            }
+            return false
+        }
+        return when (val reply = dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.reply(open, text)) {
+            is dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.Option -> {
+                _attachmentNotice.value = "Continuing with “${open.options[reply.index].label}”."
+                answerGitHubDecision(open.id, reply.index, null)
+                true
+            }
+            dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.NeedsChoice -> {
+                _attachmentNotice.value = "Choose an option first: ${open.question}"
+                true
+            }
+            dev.chungjungsoo.gptmobile.data.github.GitHubPendingChoice.Reply.Unrelated -> false
+        }
+    }
+
     fun resumeGitHubDecision(id: String) {
         val decision = gitHubDecisions?.decisions?.value?.firstOrNull { it.id == id && it.chatId == _chatRoom.value.id && it.awaitingDelivery } ?: return
         val workspace = _chatToolConfig.value.github ?: return
@@ -310,8 +346,13 @@ class ChatViewModel @Inject constructor(
         val turn = _groupedMessages.value.userMessages.indexOfFirst { it.id == decision.sourceMessageId }
         val profile = gitHubDecisionReplyIndex(decision.profileUid, _groupedMessages.value.assistantMessages.getOrNull(turn).orEmpty().map { it.platformType })
         if (turn >= 0 && profile >= 0) {
-            val selected = _platformsInApp.value.firstOrNull { it.uid == decision.profileUid && it.enabled }
             val tools = _chatToolConfig.value
+            val selected = _platformsInApp.value.firstOrNull { it.uid == decision.profileUid && it.enabled }
+            val reply = _groupedMessages.value.assistantMessages[turn][profile]
+            if (!gitHubDecisionOwnsReply(decision.runId, reply.currentRunId, decision.expectedHeadSha, tools.github?.commitSha)) {
+                _attachmentNotice.value = "Answer saved. The original task or revision changed. Return to that task before continuing."
+                return
+            }
             val queue = durablePromptQueue
             if (selected?.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA && queue != null && tools.github?.mainProfileUid == decision.profileUid && _chatRoom.value.conversationMode != ConversationMode.GATEWAY) {
                 viewModelScope.launch {
@@ -337,7 +378,10 @@ class ChatViewModel @Inject constructor(
                         } else {
                             val currentTurn = _groupedMessages.value.userMessages.indexOfFirst { it.id == decision.sourceMessageId }
                             val currentProfile = gitHubDecisionReplyIndex(decision.profileUid, _groupedMessages.value.assistantMessages.getOrNull(currentTurn).orEmpty().map { it.platformType })
-                            if (currentTurn >= 0 && currentProfile >= 0) {
+                            if (currentTurn >= 0 &&
+                                currentProfile >= 0 &&
+                                gitHubDecisionOwnsReply(decision.runId, _groupedMessages.value.assistantMessages[currentTurn][currentProfile].currentRunId, decision.expectedHeadSha, tools.github?.commitSha)
+                            ) {
                                 retryChat(currentTurn, currentProfile, null, answeredDecision = true)
                             } else {
                                 _attachmentNotice.value = "Choice saved. Reopen its original task and select Continue."
@@ -802,8 +846,7 @@ class ChatViewModel @Inject constructor(
             _voiceRoomReady.value &&
             _activePlatformUids.value.singleOrNull() == uid &&
             _platformsInApp.value.any { it.uid == uid && it.enabled } &&
-            featureSettings.value.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT) &&
-            featureSettings.value.profileBehavior[uid]?.toolPluginStates?.get(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT) != false
+            featureSettings.value.isToolPluginEnabledForProfile(uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT)
     }
 
     internal suspend fun voiceAssistantGreeting(): String? {
@@ -1824,6 +1867,7 @@ class ChatViewModel @Inject constructor(
             workspace = config.github != null,
             research = research
         ) ?: return false
+        if (!preference.prompt.hasVisibleChoices()) return false
         if (_draftQuestion.value?.let { it.voice == voice && it.draft == text && it.stillCurrent() } == true) return true
         val selection = captureSendSelection()
         val previous = _groupedMessages.value.userMessages.lastOrNull()
@@ -2053,6 +2097,11 @@ class ChatViewModel @Inject constructor(
         if (!fromSuggestion && savedStateHandle.get<Boolean>("photoTextOnly") != true && attachments.isEmpty() && handleGitHubDesignCommand(questionText, checks.queueRequested)) {
             if (question.text.toString() == questionText) question.clearText()
             attempt.finish("DESIGN_SELECTION")
+            return
+        }
+        if (!fromSuggestion && !checks.queueRequested && attachments.isEmpty() && answerPendingGitHubChoice(questionText)) {
+            if (question.text.toString() == questionText) question.clearText()
+            attempt.finish("PENDING_CHOICE_ANSWERED")
             return
         }
         submitOrQueueQuestion(questionText, attachments, attempt, checks)
@@ -3273,6 +3322,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun sendContinueResponse(expectedTurn: MessageV2, resumeReview: Boolean, voice: Boolean = false) {
+        if (!leavingConversation && canSendReply(expectedTurn) && answerPendingGitHubChoice("continue")) return
         val request = if (resumeReview) "continue" else dev.chungjungsoo.gptmobile.data.research.CONTINUE_PREVIOUS_ANSWER
         submitReply(request, expectedTurn, voice)
     }
@@ -5706,7 +5756,8 @@ class ChatViewModel @Inject constructor(
             }
         }
         val galleryRetry = userMessage.timeline.any { it.galleryRequest } ||
-            currentAssistantMessage.timeline.any { it.photoGroups.isNotEmpty() || it.profileFailure?.category?.startsWith("PHOTO_") == true }
+            // Photos inside a written answer belong to an ordinary chat turn and retry with it.
+            currentAssistantMessage.timeline.any { it.isPhotoReport() || it.profileFailure?.category?.startsWith("PHOTO_") == true }
         val singlePassAttempt = previousRun?.synthesisSnapshot?.let { raw ->
             dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(raw)?.context?.requested?.singlePass
                 ?: runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).combined?.requested?.singlePass }.getOrNull()
@@ -8312,9 +8363,9 @@ class ChatViewModel @Inject constructor(
     private fun observeGitHubDecisionAnswers() {
         val decisions = gitHubDecisions ?: return
         viewModelScope.launch {
-            combine(decisions.decisions, decisions.waiting, _chatRoom, _chatToolConfig) { saved, waiting, room, config ->
+            combine(decisions.decisions, decisions.waiting, _chatRoom, _chatToolConfig, featureSettings) { saved, waiting, room, config, settings ->
                 val workspace = config.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
-                saved.filter { it.chatId == room.id && it.workspace == workspace && it.awaitingDelivery && it.id !in waiting }.map { it.id }
+                saved.filter { it.belongsToConversation(room.id, workspace, settings.conversationIdentities[room.id]) && it.awaitingDelivery && it.id !in waiting }.map { it.id }
             }.distinctUntilChanged().collect { answered ->
                 pendingGitHubDecisionResumes.restore(answered)
                 advancePendingGeneration()
@@ -8332,7 +8383,9 @@ class ChatViewModel @Inject constructor(
         if (!_isLoaded.value || isGenerationBusy()) return
         val decisionScope = _chatToolConfig.value.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
         val answeredDecisions = gitHubDecisions?.decisions?.value.orEmpty().filter {
-            it.chatId == _chatRoom.value.id && it.workspace == decisionScope && it.awaitingDelivery && it.id !in gitHubDecisions?.waiting?.value.orEmpty()
+            it.belongsToConversation(_chatRoom.value.id, decisionScope, featureSettings.value.conversationIdentities[_chatRoom.value.id]) &&
+                it.awaitingDelivery &&
+                it.id !in gitHubDecisions?.waiting?.value.orEmpty()
         }.mapTo(mutableSetOf()) { it.id }
         pendingGitHubDecisionResumes.next(answeredDecisions, busy = false)?.let { id ->
             continueGitHubDecision(id)

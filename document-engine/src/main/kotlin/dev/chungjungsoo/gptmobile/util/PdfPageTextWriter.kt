@@ -8,6 +8,19 @@ internal class PdfPageTextWriter(private val firstRequestedPage: Int, private va
     class LimitReached : RuntimeException()
 
     private val text = StringBuilder()
+    private val boundaries = mutableMapOf<Int, Int>()
+
+    /** UTF-16 offsets in the trimmed result, including pages with no content stream. */
+    fun pageEnds(): List<Int> {
+        val leading = text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        val length = (text.indexOfLast { !it.isWhitespace() } + 1 - leading).coerceAtLeast(0)
+        var end = 0
+        return (firstRequestedPage..lastPage).map { page ->
+            end = boundaries[page] ?: if (partialPage && page == currentPage) text.length else end
+            (end - leading).coerceIn(0, length)
+        }
+    }
+
     private var currentPage = firstRequestedPage
     private var pageBoundary = 0
     private var completedReadableText = false
@@ -40,6 +53,7 @@ internal class PdfPageTextWriter(private val firstRequestedPage: Int, private va
     fun endPage(page: Int) {
         check(page == currentPage)
         lastPage = page
+        boundaries[page] = text.length
         completedReadableText = completedReadableText || currentReadableText
     }
 

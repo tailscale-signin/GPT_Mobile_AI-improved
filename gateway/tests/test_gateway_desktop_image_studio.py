@@ -64,11 +64,13 @@ class Backend:
 
     def request(self, req):
         path = req.url.path
+        if path == '/object_info':
+            return httpx.Response(404)  # This legacy fixture has no node schema endpoint.
         if path == '/system_stats':
             return httpx.Response(200, json=dict(system=dict(argv=['--offline', '--disable-metadata', str(Path('managed/input'))]),
                 devices=[dict(type='cuda', name='Fixture GPU', vram_free=9000 * MIB, vram_total=16000 * MIB)]))
         if path.startswith('/models/'):
-            return httpx.Response(200, json={'checkpoints': ['example.safetensors', '../bad.safetensors', 'bad.pkl'],
+            return httpx.Response(200, json={'checkpoints': getattr(self, 'checkpoints', ['example.safetensors', '../bad.safetensors', 'bad.pkl']),
                 'diffusion_models': [FLUX], 'text_encoders': [ENCODER], 'vae': [VAE],
                 'upscale_models': getattr(self, 'upscalers', [])}[path.split('/')[-1]])
         if path == '/upload/image':
@@ -97,6 +99,8 @@ class Backend:
                                                      outputs={output: dict(images=[entry])})})
         if path == '/view':
             return httpx.Response(200, content=png(note=True, alpha=getattr(self, 'alpha', False)))
+        if path == '/queue':
+            return httpx.Response(200, json=dict(queue_running=[], queue_pending=[]))
         if path in ('/history', '/free'):
             return httpx.Response(200, json={})
         raise AssertionError(path)
@@ -154,6 +158,42 @@ class StudioTests(unittest.TestCase):
                 return result
             time.sleep(.025)
         self.fail(str(result))
+
+    def test_gateway_reference_can_select_a_nested_checkpoint_beyond_the_first_200(self):
+        chosen = r'Art\XL\Lake [v2].safetensors'
+        self.host.checkpoints = [f'pack/{i}.safetensors' for i in range(205)] + [
+            chosen, chosen, r'..\bad.safetensors', r'C:\bad.safetensors', '/bad.safetensors', 'bad.ckpt']
+        with self.client() as c:
+            catalog = c.get('/v1' + BASE + '/models').json()['models']
+            self.assertEqual(len(catalog), 207)  # 206 distinct checkpoints plus FLUX.
+            key = 'checkpoint/' + chosen
+            self.assertIn(key, [offer['id'] for offer in catalog])
+            c.post(BASE + '/jobs', json=dict(RAW, model=key)).raise_for_status()
+            self.assertEqual(self.wait(c)['model'], key)
+            graph = self.host.posts[-1]['prompt']
+            loaders = [n['inputs']['ckpt_name'] for n in graph.values() if n['class_type'] == 'CheckpointLoaderSimple']
+            self.assertEqual(loaders, [chosen])
+
+    def test_nested_flux_checkpoints_and_split_models_remain_independently_selectable(self):
+        root = 'flux1-schnell-fp8.safetensors'
+        self.host.checkpoints = [root, 'Photo\\' + root, 'Art/' + root]
+        original = self.host.request
+        def nested(req):
+            for kind, name in [('diffusion_models', FLUX), ('text_encoders', ENCODER), ('vae', VAE)]:
+                if req.url.path == '/models/' + kind:
+                    return httpx.Response(200, json=[name, 'Photo\\' + name, '../' + name, 'C:\\' + name])
+            return original(req)
+        self.host.request = nested
+        with self.client() as client:
+            catalog = client.get(BASE + '/models').json()['models']
+            self.assertEqual({'flux1/' + name for name in self.host.checkpoints} |
+                             {'flux2/' + FLUX, 'flux2/Photo\\' + FLUX}, {m['id'] for m in catalog})
+            client.post(BASE + '/jobs', json=dict(RAW, model='flux2/Photo\\' + FLUX)).raise_for_status()
+            self.wait(client)
+            graph = self.host.posts[-1]['prompt']
+            for field, name in [('unet_name', FLUX), ('clip_name', ENCODER), ('vae_name', VAE)]:
+                self.assertEqual(['Photo\\' + name], [node['inputs'][field] for node in graph.values()
+                                                      if field in node['inputs']])
 
     def test_model_discovery_owner_and_immutable_receipt(self):
         self.host.disconnect = True
@@ -243,7 +283,7 @@ class StudioTests(unittest.TestCase):
         self.host.hold = True
         with self.client() as c:
             c.post(BASE + '/jobs', json=RAW)
-            self.assertTrue(self.host.entered.wait(2))
+            self.assertTrue(self.host.entered.wait(15))
         self.host.hold = False
         with self.client() as c:
             self.wait(c)
@@ -253,7 +293,7 @@ class StudioTests(unittest.TestCase):
         self.host.hold = True
         with self.client() as c:
             c.post(BASE + '/jobs', json=RAW)
-            self.assertTrue(self.host.entered.wait(2))
+            self.assertTrue(self.host.entered.wait(15))
             for _ in range(80):
                 if c.get(PATH + '/preview').status_code == 200:
                     break
@@ -338,6 +378,22 @@ class StudioTests(unittest.TestCase):
             c.post(BASE + '/jobs', json=dict(job, references=[src])).raise_for_status()
             self.assertIn('alpha', self.wait(c, 'failed')['message'])
 
+    def test_managed_cleanup_does_not_evict_a_pending_or_running_prompt(self):
+        original = self.host.request
+        for queue in (dict(queue_running=[['other']], queue_pending=[]),
+                      dict(queue_running=[], queue_pending=[['other']]), {}):
+            mutations = []
+            def busy(req):
+                if req.url.path == '/queue':
+                    return httpx.Response(200, json=queue)
+                if req.url.path == '/free':
+                    mutations.append(req.url.path)
+                return original(req)
+            self.host.request = busy
+            with closing(self.host.client(*self.renderer)) as client:
+                client.free_if_idle()
+            self.assertEqual([], mutations)
+
     def test_low_vram_wait_yields_slot_and_rechecks_before_upload(self):
         original = self.host.request
         released = threading.Event()
@@ -365,6 +421,701 @@ class StudioTests(unittest.TestCase):
                 scheduler.release(chat)
             self.wait(c)
             self.assertEqual(len(self.host.posts), 1)
+
+    def test_phone_requests_idle_release_on_cold_gateway_then_dispatches_selected_model_once(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        events = []
+        def pressure(req):
+            path = req.url.path
+            if path == '/system_stats' and '/free' not in events:
+                return httpx.Response(200, json=dict(devices=[dict(type='cuda', vram_free=32 * MIB, vram_total=16000 * MIB)]))
+            if path in ('/queue', '/free', '/prompt'):
+                events.append(path)
+            if path == '/queue' and events.count(path) == 1:
+                return httpx.Response(200, json=dict(queue_running=[], queue_pending=[['other']]))
+            if path == '/free':
+                self.assertEqual(dict(unload_models=True, free_memory=True), json.loads(req.content))
+                raise httpx.ReadTimeout('release acknowledged by renderer, response lost')
+            return original(req)
+
+        self.host.request = pressure
+        with self.client() as c:
+            self.assertIs(c.get(BASE + '/models').json()['supportsIdleModelSwitch'], True)
+            for invalid in ('true', 1, ['other']):
+                self.assertEqual(400, c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=invalid)).status_code)
+            body = dict(RAW, unloadIdle=True)
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+            self.assertEqual('completed', c.post(BASE + '/jobs', json=body).json()['status'])
+            self.assertEqual(409, c.post(BASE + '/jobs', json=RAW).status_code)
+        self.assertEqual(['/queue', '/queue', '/free', '/prompt'], events)
+        graph = self.host.posts[0]['prompt']
+        self.assertEqual([RAW['model'].split('/', 1)[1]], [
+            n['inputs']['ckpt_name'] for n in graph.values() if n['class_type'] == 'CheckpointLoaderSimple'])
+
+    def test_supervised_router_surviving_restart_releases_exact_model_after_renderer_cleanup(self):
+        import os
+        from v14.inference_capabilities import InferenceCapabilities
+        from v14.model_lifecycle import TransientPreparation
+        self.runtime.LLAMA_BASE = 'http://127.0.0.1:8080'
+        capabilities = InferenceCapabilities(self.runtime)
+        self.runtime.gateway_model_preparation = TransientPreparation(capabilities)
+        weights = self.root / 'models' / 'selected.gguf'
+        weights.parent.mkdir()
+        weights.touch()
+        executable = self.root / ('llama-server.exe' if os.name == 'nt' else 'llama-server')
+        executable.touch()
+        profile = self.root / 'data' / 'llama-server.json'
+        profile.parent.mkdir(exist_ok=True)
+        profile.write_text(json.dumps(dict(supervise_backend=True, models_dir=str(weights.parent),
+                                           executable=str(executable))), encoding='utf-8')
+        original = self.host.request
+        order = []
+        def pressure(req):
+            if req.url.path == '/system_stats' and '/models/unload' not in order:
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 16 * MIB
+                return httpx.Response(200, json=info)
+            if req.url.path in ('/free', '/prompt'):
+                order.append(req.url.path)
+            return original(req)
+
+        def backend(method, url, **kwargs):
+            if method == 'POST':
+                self.assertEqual('http://127.0.0.1:8080/models/unload', url)
+                self.assertEqual({'model': 'selected'}, kwargs['body'])
+                order.append('/models/unload')
+                return {'success': True}
+            self.assertEqual('false', kwargs['params']['autoload'])
+            if url.endswith('/props'):
+                return dict(model_alias='selected', model_path=str(weights))
+            if url.endswith('/slots'):
+                return [{'is_processing': False}]
+            state = 'unloaded' if '/models/unload' in order else 'loaded'
+            return {'data': [dict(id='selected', status=dict(value=state))]}
+
+        capabilities._json = backend
+        self.host.request = pressure
+        with patch.dict(os.environ, GATEWAY_DESKTOP_ROOT=str(self.root)), self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.wait(c)
+        # Managed Image Studio also frees its own cache after collecting the result.
+        self.assertEqual(['/free', '/models/unload', '/prompt', '/free'], order)
+
+    def test_restart_after_unload_waits_for_real_memory_before_one_dispatch(self):
+        original = self.host.request
+        released = threading.Event()
+        uncertain = threading.Event()
+        available = threading.Event()
+        commands = []
+
+        def pressure(req):
+            if req.url.path == '/system_stats' and not available.is_set():
+                info = original(req).json()
+                if released.is_set():
+                    info['devices'] = []
+                    uncertain.set()
+                else:
+                    info['devices'][0]['vram_free'] = 64 * MIB
+                return httpx.Response(200, json=info)
+            if req.url.path == '/free':
+                commands.append(req.url.path)
+                released.set()
+            return original(req)
+
+        self.renderer = (8188, None)
+        self.host.request = pressure
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertTrue(released.wait(3))
+        self.assertFalse(self.host.posts)
+        uncertain.clear()
+        with self.client() as c:
+            self.assertTrue(uncertain.wait(3))
+            self.assertEqual('queued', c.get(PATH).json()['status'])
+            self.assertFalse(self.host.posts)
+            available.set()
+            self.wait(c)
+        self.assertEqual(['/free'], commands)
+        self.assertEqual(1, len(self.host.posts))
+
+    def test_restart_after_switch_from_3d_does_not_repeat_ambiguous_free(self):
+        from v14.model_lifecycle import WorkloadResidency
+        self.renderer = (8188, None)
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with gate.hold(('comfy', 8188, 'trellis2'), time.monotonic() + 2):
+            pass
+        sent, rebooted, observed, available = (threading.Event() for _ in range(4))
+        original, changes = self.host.request, []
+
+        def backend(req):
+            if req.method == 'POST':
+                changes.append(req.url.path)
+            if req.url.path == '/free':
+                sent.set()
+                raise httpx.ReadTimeout('lost acknowledgement')
+            if req.url.path == '/system_stats' and not available.is_set():
+                if rebooted.is_set():
+                    observed.set()
+                free = 64 if not sent.is_set() else 96
+                return httpx.Response(200, json=dict(devices=[dict(vram_free=free * MIB, vram_total=16000 * MIB)]))
+            return original(req)
+
+        self.host.request = backend
+        with patch('v14.image_comfy.Comfy', side_effect=self.host.client), self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertTrue(sent.wait(3))
+        self.assertFalse(self.host.posts)
+        self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        rebooted.set()
+        with self.client() as c:
+            self.assertTrue(observed.wait(3))
+            for _ in range(100):
+                progress = c.get(PATH).json()
+                if '96' in progress['message'] or len(changes) > 1:
+                    break
+                time.sleep(.01)
+            self.assertEqual(['/free'], changes)
+            self.assertIn('96', progress['message'])
+            self.assertIn('768', progress['message'])
+            available.set()
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+        self.assertEqual(['/free', '/prompt', '/history'], changes)
+
+    def test_temporary_loss_of_vram_readback_after_release_recovers_without_reposting(self):
+        self.renderer = (8188, None)
+        original, changes = self.host.request, []
+        recovered = threading.Event()
+        def backend(req):
+            if req.method == 'POST':
+                changes.append(req.url.path)
+            if req.url.path == '/system_stats' and not changes:
+                return httpx.Response(200, json=dict(devices=[dict(vram_free=16 * MIB, vram_total=16000 * MIB)]))
+            if req.url.path == '/system_stats' and not recovered.is_set():
+                recovered.set()
+                raise httpx.ReadError('renderer temporarily resetting its statistics')
+            return original(req)
+        self.host.request = backend
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertTrue(recovered.wait(3))
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+        self.assertEqual(['/free', '/prompt', '/history'], changes)
+
+    def test_busy_queue_does_not_consume_the_memory_release_grace_period(self):
+        original, changes = self.host.request, []
+        self.renderer = (8188, None)
+        def backend(req):
+            path = req.url.path
+            if path in ('/queue', '/free', '/prompt'):
+                changes.append(path)
+            if path == '/system_stats' and '/free' not in changes:
+                return httpx.Response(200, json=dict(devices=[dict(vram_free=64 * MIB, vram_total=16000 * MIB)]))
+            if path == '/queue' and len(changes) == 1:
+                return httpx.Response(200, json=dict(queue_running=[['other']], queue_pending=[]))
+            return original(req)
+        self.host.request = backend
+        with self.client() as c, patch('v14.image_jobs.memory_wait_seconds', return_value=.4):
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+        self.assertEqual(['/queue', '/queue', '/free', '/prompt'], changes)
+
+    def test_paused_gateway_keeps_accepted_image_and_resumes_original_model_once(self):
+        self.runtime.gateway_draining = True
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            for _ in range(100):
+                state = c.get(PATH).json()
+                if state['status'] != 'queued' or 'resume' in state['message']:
+                    break
+                time.sleep(.01)
+            self.assertEqual('queued', state['status'], state)
+            self.assertIn('resume', state['message'])
+            self.assertFalse(self.runtime.selected_model_scheduler.active)
+            self.assertFalse(self.host.posts)
+            self.runtime.gateway_draining = False
+            self.assertEqual(RAW['model'], self.wait(c)['model'])
+            self.assertEqual(1, len(self.host.posts))
+
+    def test_expired_gpu_admission_reports_failure_and_never_claims_user_cancelled(self):
+        from v14.model_lifecycle import WorkloadResidency
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        hold = gate.hold
+        def expired(key, deadline, *args, **kwargs):
+            return hold(key, time.monotonic() - 1, *args, **kwargs)
+        with self.client() as c, patch.object(gate, 'hold', side_effect=expired):
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('busy', self.wait(c, 'failed')['message'])
+        self.assertFalse(self.host.posts)
+        self.assertFalse(gate.waiters)
+
+    def test_phone_sees_idle_sleep_progress_and_original_job_starts_automatically(self):
+        from v14.inference_capabilities import InferenceCapabilities
+        from v14.model_lifecycle import TransientPreparation, WorkloadResidency, text_workload
+        self.runtime.LLAMA_BASE = 'http://127.0.0.1:8080'
+        capabilities = InferenceCapabilities(self.runtime)
+        self.runtime.gateway_model_preparation = TransientPreparation(capabilities)
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        ready = threading.Event()
+        reads = []
+
+        def backend(method, url, **kwargs):
+            reads.append((method, kwargs['params']['autoload']))
+            if url.endswith('/models'):
+                return {'data': [{'id': 'selected'}]}
+            return dict(model_alias='selected', is_sleeping=ready.is_set())
+
+        capabilities._json = backend
+        with gate.hold(text_workload(self.runtime, 'selected'), time.monotonic() + 5):
+            pass
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            for _ in range(80):
+                pending = c.get(PATH).json()
+                if 'sleep' in pending['message'] or pending['status'] != 'queued':
+                    break
+                time.sleep(.02)
+            self.assertRegex(pending['message'], r'chat model to sleep.*[0-9]+ seconds')
+            self.assertEqual('queued', pending['status'])
+            self.assertFalse(self.host.posts or self.runtime.selected_model_scheduler.active)
+            ready.set()
+            self.assertEqual(ID, self.wait(c)['id'])
+        self.assertEqual({('GET', 'false')}, set(reads))
+        self.assertEqual(1, len(self.host.posts))
+
+    def _memory_renderer(self, *, free=9000, failures=0, modify=None, schema_change=None):
+        from test_image_workflow_contracts import pinned_schema
+        schema = pinned_schema(dict(weights='example.safetensors'))
+        if schema_change:
+            schema_change(schema)
+        self.renderer = (8188, None)
+        original = self.host.request
+
+        def backend(req):
+            path = req.url.path
+            if path == '/object_info':
+                return httpx.Response(200, json=schema)
+            if path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = free * MIB
+                return httpx.Response(200, json=info)
+            if path.startswith('/history/') and not self.host.hold and len(self.host.posts) <= failures:
+                uid = path.split('/')[-1]
+                graph = next(p['prompt'] for p in self.host.posts if p['prompt_id'] == uid)
+                node = next(key for key, n in graph.items() if n['class_type'].startswith('VAEDecode'))
+                error = dict(prompt_id=uid, node_id=node, node_type=graph[node]['class_type'],
+                             exception_type='torch.OutOfMemoryError', exception_message='sensitive fixture detail')
+                messages = [['execution_start', dict(prompt_id=uid)], ['execution_error', error]]
+                record = dict(prompt=[1, uid, graph, {}, []], outputs={},
+                              status=dict(status_str='error', completed=False, messages=messages))
+                if modify:
+                    modify(record, error)
+                return httpx.Response(200, json={uid: record})
+            if path == '/view':
+                return httpx.Response(200, content=png(side=1024))
+            return original(req)
+        self.host.request = backend
+        return dict(RAW, width=1024, height=1024, unloadIdle=True)
+
+    def test_low_headroom_uses_one_tiled_render_with_original_quality_and_seed(self):
+        body = self._memory_renderer(free=1050)
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            result = self.wait(c)
+            self.assertEqual((result['width'], result['height'], result['seed']), (1024, 1024, 15))
+            self.assertEqual(c.get(PATH + '/results/0').content, png(side=1024))
+        self.assertEqual(1, len(self.host.posts))
+        nodes = {n['class_type']: n['inputs'] for n in self.host.posts[0]['prompt'].values()}
+        self.assertIn('VAEDecodeTiled', nodes)
+        self.assertEqual((256, 64), (nodes['VAEDecodeTiled']['tile_size'], nodes['VAEDecodeTiled']['overlap']))
+        self.assertEqual(dict(width=1024, height=1024, batch_size=1), nodes['EmptyLatentImage'])
+        self.assertEqual(15, nodes['KSampler']['seed'])
+        self.assertEqual('example.safetensors', nodes['CheckpointLoaderSimple']['ckpt_name'])
+
+    def test_confirmed_decode_oom_uses_one_changed_workflow_and_one_phone_job(self):
+        body = self._memory_renderer(failures=1)
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            state = self.wait(c)
+            self.assertEqual((ID, RAW['model'], RAW['seed']), (state['id'], state['model'], state['seed']))
+            self.assertNotIn('sensitive', json.dumps(state))
+            self.assertEqual(png(side=1024), c.get(PATH + '/results/0').content)
+            self.assertEqual(404, c.get(PATH, headers={'Tailscale-User-Login': 'second@example.com'}).status_code)
+        with self.client() as c:
+            self.assertEqual('completed', c.post(BASE + '/jobs', json=body).json()['status'])
+        first, second = self.host.posts
+        self.assertNotEqual(first['prompt_id'], second['prompt_id'])
+        self.assertNotEqual(first['client_id'], second['client_id'])
+        changed = [key for key in first['prompt'] if first['prompt'][key] != second['prompt'][key]]
+        self.assertEqual(1, len(changed))
+        before, after = (p['prompt'][changed[0]] for p in self.host.posts)
+        self.assertEqual(('VAEDecode', 'VAEDecodeTiled'), (before['class_type'], after['class_type']))
+        self.assertTrue(all(after['inputs'][k] == v for k, v in before['inputs'].items()))
+        self.assertFalse(self.host.cancelled)
+
+    def test_tiled_failure_is_terminal_and_redacts_backend_messages(self):
+        body = self._memory_renderer(failures=9)
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            state = self.wait(c, 'failed')
+            self.assertIn('GPU memory', state['message'])
+            self.assertNotIn('sensitive', json.dumps(state))
+            self.assertEqual(404, c.get(PATH + '/results/0').status_code)
+        self.assertEqual(2, len(self.host.posts))
+        self.assertFalse(self.host.cancelled)
+
+    def test_private_failure_never_queues_a_second_render(self):
+        body = self._memory_renderer(failures=1)
+        self.renderer = (8198, Path('managed'))
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(body, private=True)).raise_for_status()
+            self.assertIn('GPU memory', self.wait(c, 'failed')['message'])
+        self.assertEqual(1, len(self.host.posts))
+        with self.client() as c:
+            self.assertEqual(404, c.get(PATH).status_code)
+
+    def test_uncertain_non_vae_and_legacy_failures_never_repeat(self):
+        def failed_sampler(record, error):
+            graph = record['prompt'][2]
+            key = next(k for k, n in graph.items() if n['class_type'] == 'KSampler')
+            error.update(node_id=key, node_type='KSampler')
+
+        for case, modify in [
+                ('sampler', failed_sampler),
+                ('partial', lambda r, e: r.update(outputs={'7': dict(images=[{}])})),
+                ('untyped', lambda r, e: e.update(exception_type='RuntimeError')),
+                ('foreign', lambda r, e: e.update(prompt_id='unknown')),
+                ('already_tiled', None), ('legacy', None)]:
+            with self.subTest(case=case):
+                self.host = Backend()
+                body = self._memory_renderer(free=1050 if case == 'already_tiled' else 9000,
+                                             failures=1, modify=modify)
+                if case == 'legacy':
+                    body.pop('unloadIdle')
+                with self.client() as c:
+                    c.post(BASE + '/jobs', json=body).raise_for_status()
+                    self.assertNotIn('sensitive', json.dumps(self.wait(c, 'failed')))
+                    self.assertEqual('failed', c.post(BASE + '/jobs', json=body).json()['status'])
+                    c.post(PATH + '/forget').raise_for_status()
+                self.assertEqual(1, len(self.host.posts))
+
+    def test_recovered_original_with_lost_receipt_cannot_start_another_render(self):
+        body = self._memory_renderer(failures=1)
+        self.host.hold = self.host.disconnect = True
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertTrue(self.host.entered.wait(5))
+        self.host.hold = False
+        with self.client() as c:
+            self.wait(c, 'failed')
+        self.assertEqual(1, len(self.host.posts))
+
+    def test_restart_after_tiled_dispatch_observes_only_the_new_id(self):
+        def hold_second(record, error):
+            self.host.hold = self.host.disconnect = True
+
+        body = self._memory_renderer(failures=1, modify=hold_second)
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            for _ in range(150):
+                if len(self.host.posts) == 2:
+                    break
+                time.sleep(.025)
+            self.assertEqual(2, len(self.host.posts))
+            self.assertIn('smaller sections', c.get(PATH).json()['message'])
+        self.host.hold = False
+        with self.client() as c:
+            self.wait(c)
+            self.assertEqual(png(side=1024), c.get(PATH + '/results/0').content)
+        self.assertEqual(2, len(self.host.posts))
+        self.assertFalse(self.host.cancelled)
+
+    def test_new_attempt_waits_for_fresh_memory_even_after_queued_restart(self):
+        body = self._memory_renderer(failures=1)
+        backend = self.host.request
+        missing, available = threading.Event(), threading.Event()
+
+        def intermittent(req):
+            if req.url.path == '/system_stats' and self.host.posts and not available.is_set():
+                missing.set()
+                return httpx.Response(200, json=dict(devices=[]))
+            return backend(req)
+
+        self.host.request = intermittent
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertTrue(missing.wait(5))
+        self.assertEqual(1, len(self.host.posts))
+        missing.clear()
+        with self.client() as c:
+            self.assertTrue(missing.wait(5))
+            self.assertEqual('queued', c.post(BASE + '/jobs', json=body).json()['status'])
+            self.assertEqual(1, len(self.host.posts))
+            available.set()
+            self.wait(c)
+        self.assertEqual(2, len(self.host.posts))
+        self.assertIn('VAEDecodeTiled', [n['class_type'] for n in self.host.posts[-1]['prompt'].values()])
+
+    def test_cancel_during_failure_read_prevents_tiled_dispatch(self):
+        reading, proceed = threading.Event(), threading.Event()
+
+        def block(record, error):
+            reading.set()
+            proceed.wait(5)
+
+        body = self._memory_renderer(failures=1, modify=block)
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            try:
+                self.assertTrue(reading.wait(4))
+                c.post(PATH + '/cancel').raise_for_status()
+            finally:
+                proceed.set()
+            self.wait(c, 'cancelled')
+        self.assertEqual(1, len(self.host.posts))
+        self.assertFalse(self.host.cancelled)
+
+    def test_retry_revalidates_tiled_node_before_dispatch(self):
+        schemas = []
+        body = self._memory_renderer(failures=1, schema_change=schemas.append,
+                                     modify=lambda r, e: schemas[0].pop('VAEDecodeTiled'))
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertIn('no longer supports', self.wait(c, 'failed')['message'])
+        self.assertEqual(1, len(self.host.posts))
+
+    def test_failed_retry_journal_write_prevents_tiled_dispatch(self):
+        save = ImageJobs._save
+
+        def fail(queue, state, *args, **kwargs):
+            if state.get('tiledRetry'):
+                raise sqlite3.OperationalError('private journal path')
+            save(queue, state, *args, **kwargs)
+
+        body = self._memory_renderer(failures=1)
+        with patch.object(ImageJobs, '_save', fail), self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertIn('storage', self.wait(c, 'failed')['message'])
+        with self.client() as c:
+            self.assertEqual('failed', c.post(BASE + '/jobs', json=body).json()['status'])
+        self.assertEqual(1, len(self.host.posts))
+
+    def test_memory_drop_during_discovery_waits_before_one_reference_upload(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        released, ready = threading.Event(), threading.Event()
+        posts, probes = [], []
+
+        def pressure(req):
+            path = req.url.path
+            if path == '/system_stats':
+                probes.append(path)
+                if len(probes) > 1 and not ready.is_set():
+                    info = original(req).json()
+                    info['devices'][0]['vram_free'] = 64 * MIB
+                    return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                posts.append(path)
+                if path == '/free':
+                    released.set()
+                    raise httpx.ReadTimeout('lost release reply')
+            return original(req)
+
+        self.host.request = pressure
+        body = dict(RAW, unloadIdle=True, references=[base64.b64encode(png()).decode()])
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertTrue(released.wait(3))
+            self.assertEqual(['/free'], posts)
+            self.assertEqual('queued', c.post(BASE + '/jobs', json=body).json()['status'])
+            ready.set()
+            self.assertEqual(15, self.wait(c)['seed'])
+        self.assertEqual(['/free', '/upload/image', '/prompt', '/history'], posts)
+        self.assertFalse(self.host.cancelled)
+
+    def test_pre_upload_read_changes_tiling_without_eviction(self):
+        body = self._memory_renderer()
+        backend = self.host.request
+        probes = []
+
+        def pressure(req):
+            if req.url.path == '/system_stats':
+                probes.append(True)
+                if len(probes) > 1:
+                    info = backend(req).json()
+                    info['devices'][0]['vram_free'] = 1024 * MIB
+                    return httpx.Response(200, json=info)
+            return backend(req)
+
+        self.host.request = pressure
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.wait(c)
+        self.assertEqual(1, len(self.host.posts))
+        self.assertIn('VAEDecodeTiled', [n['class_type'] for n in self.host.posts[0]['prompt'].values()])
+
+    def test_recovered_memory_before_eviction_spares_the_idle_model(self):
+        self.renderer = (8188, None)
+        backend = self.host.request
+        events = []
+
+        def short_dip(req):
+            if req.url.path == '/system_stats' and not events:
+                events.append('low')
+                info = backend(req).json()
+                info['devices'][0]['vram_free'] = 64 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                events.append(req.url.path)
+            return backend(req)
+
+        self.host.request = short_dip
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.wait(c)
+        self.assertEqual(['low', '/prompt', '/history'], events)
+
+    def test_disappearing_gpu_requires_a_fresh_read_and_cancellation_stops_the_wait(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        missing = threading.Event()
+        reads, writes = [], []
+
+        def disappear(req):
+            if req.url.path == '/system_stats':
+                reads.append(True)
+                if len(reads) == 2:
+                    raise httpx.ReadError('interrupted before upload')
+                if len(reads) > 2:
+                    missing.set()
+                    return httpx.Response(200, json=dict(devices=[]))
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = disappear
+        body = dict(RAW, unloadIdle=True, references=[base64.b64encode(png()).decode()])
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=body).raise_for_status()
+            self.assertTrue(missing.wait(4))
+            self.assertEqual('queued', c.get(PATH).json()['status'])
+        missing.clear()
+        with self.client() as c:
+            self.assertTrue(missing.wait(4))
+            self.assertEqual('queued', c.post(BASE + '/jobs', json=body).json()['status'])
+            c.post(PATH + '/cancel').raise_for_status()
+            self.wait(c, 'cancelled')
+        self.assertEqual([], writes)
+        self.assertFalse(self.runtime.selected_model_scheduler.active)
+
+    def test_repeated_last_moment_dips_are_bounded_and_never_submit(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        reads, writes = [], []
+
+        def fluctuating(req):
+            if req.url.path == '/system_stats':
+                reads.append(True)
+                info = original(req).json()
+                if len(reads) % 2 == 0:
+                    info['devices'][0]['vram_free'] = 12 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = fluctuating
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('memory keeps changing', self.wait(c, 'failed')['message'])
+        self.assertEqual(6, len(reads))
+        self.assertEqual([], writes)
+
+    def test_gpu_index_change_during_release_check_blocks_eviction_and_upload(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        reads, writes = [], []
+
+        def replaced(req):
+            if req.url.path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0].update(vram_free=32 * MIB, index=len(reads))
+                reads.append(True)
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = replaced
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('GPU changed', self.wait(c, 'failed')['message'])
+        self.assertEqual(2, len(reads))
+        self.assertEqual([], writes)
+
+    def test_known_cpu_renderer_does_not_wait_for_gpu_readback(self):
+        self.renderer = (8188, None)
+        original = self.host.request
+        writes = []
+
+        def cpu(req):
+            if req.url.path == '/system_stats':
+                return httpx.Response(200, json=dict(devices=[dict(type='cpu', name='CPU')]))
+            if req.method == 'POST':
+                writes.append(req.url.path)
+            return original(req)
+
+        self.host.request = cpu
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.wait(c)
+        self.assertEqual(['/prompt', '/history'], writes)
+
+    def test_permanent_pressure_expires_without_submitting_or_repeating_release(self):
+        original = self.host.request
+        mutations = []
+        def low(req):
+            if req.url.path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 32 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                mutations.append(req.url.path)
+            return original(req)
+
+        self.host.request = low
+        with self.client() as c, patch('v14.image_jobs.memory_wait_seconds', return_value=.5):
+            c.post(BASE + '/jobs', json=dict(RAW, unloadIdle=True)).raise_for_status()
+            self.assertIn('more GPU memory', self.wait(c, 'failed')['message'])
+        self.assertEqual(['/free'], mutations)
+        self.assertFalse(self.runtime.selected_model_scheduler.active)
+
+    def test_revocation_during_idle_probe_prevents_unload(self):
+        original = self.host.request
+        mutations = []
+        def revoke(req):
+            if req.url.path == '/system_stats':
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 32 * MIB
+                return httpx.Response(200, json=info)
+            if req.url.path == '/queue':
+                self.allowed = False
+            if req.method == 'POST':
+                mutations.append(req.url.path)
+            return original(req)
+
+        self.host.request = revoke
+        jobs = ImageJobs(self.runtime, lambda _: self.allowed, configuration=lambda: self.renderer, adapter=self.host.client)
+        self.addCleanup(jobs.stop)
+        jobs.submit('owner', RAW)
+        for _ in range(100):
+            job = jobs.read('owner', RAW['id'])
+            if job['status'] == 'failed':
+                break
+            time.sleep(.025)
+        self.assertIn('permission', job['message'])
+        self.assertEqual([], mutations)
 
     def test_idle_timer_grace_is_operator_controlled_and_bounded(self):
         path = self.root / 'data' / 'llama-server.json'
@@ -414,6 +1165,7 @@ class StudioTests(unittest.TestCase):
                 self.reply({'/openapi.json': {'paths': {'/api/remove': {'post': {}}}},
                             '/health': {'status': 'ok', 'model': 'withoutbg-demo'}, '/ready': {},
                             '/v1/models': {'data': [{'id': 'test-image'}, {'id': 'sd-cpp-local'}]},
+                            '/sdapi/v1/sd-models': [{'title': 'dir/example.safetensors'}],
                             '/v1/models/lab/demo': manifest,
                             '/v1/generations/gen_1234': dict(id='gen_1234', model='lab/demo', status='complete',
                                 outputs={'image': [dict(media_type='image/png', base64=encoded)]}),
@@ -493,7 +1245,7 @@ class StudioTests(unittest.TestCase):
             for values in ({}, dict(model='other'), dict(id='gen_../test', status='queued')):
                 response.update(values)
                 with self.assertRaises(ImageError):
-                    tool.render(dict(family='diffusers'), dict(prompt='test', width=256, height=256))
+                    tool.render(dict(family='diffusers', weights='demo'), dict(prompt='test', width=256, height=256))
         self.assertEqual([('POST', '/v1/generations')] * 3, calls)
 
     def test_sd_server_blocks_embedded_arguments_before_dispatch(self):

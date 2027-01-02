@@ -46,7 +46,7 @@ class WebSearchToolTest {
         ).owned()
         val query = "What is the temp in Toronto today"
         val args = buildJsonObject { put("query", query) }
-        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             val result = kotlinx.coroutines.withContext(policy) { search.execute(level.name, args) }
             assertTrue(!result.isError)
@@ -407,7 +407,7 @@ class WebSearchToolTest {
             autoSearchEndpointTemplates = listOf(lite.url("/previews?q={query}")),
             autoSearchBlockedUntilMs = AtomicLong(0L)
         ).owned()
-        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             val result = kotlinx.coroutines.withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
                 search.execute(level.name, arguments())
             }

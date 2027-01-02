@@ -63,7 +63,7 @@ class GatewayTransportResumeRoutingTest {
             githubProfileOverrides = mapOf("profile" to GitHubChatProfileOverride(engineeringGatewayProfileUid = "gateway", gatewayExecutionPolicy = GatewayExecutionPolicy.GATEWAY_PREFERRED))
         )
         coEvery { engineering.supportsDurableChat("profile") } returns true
-        coEvery { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns null
+        coEvery { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } returns null
         coEvery { engineering.bindings(4) } returns emptyList()
         coEvery { workspace.defaultBranch(context) } returns "trunk"
     }
@@ -82,16 +82,16 @@ class GatewayTransportResumeRoutingTest {
         assertEquals(false, decisions.last().dispatched)
         assertTrue(decisions.last().explanation().contains("exact saved GitHub read"))
         coVerify(exactly = 1) { engineering.supportsDurableChat("profile") }
-        coVerify(exactly = 1) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
         coVerify(exactly = 0) { workspace.defaultBranch(any()) }
     }
 
     @Test fun aFreshEligibleReadStillStartsTheSelectedGatewayTask() = runTest {
-        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns binding
+        coEvery { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) } returns binding
         assertNotNull(service.submitIfSupported(request))
         coVerify(exactly = 1) {
-            engineering.submitTurn(4, context, "trunk", "selected", "Read the latest CI report", "accepted-run", 8, 9, "accepted-run", "read", "selected-model", null, null, any())
+            engineering.submitTurn(4, context, "trunk", "selected", "Read the latest CI report", "accepted-run", 8, 9, "accepted-run", "read", "selected-model", null, null, ultraTeam = false, admissionAllowed = any())
         }
     }
 
@@ -103,15 +103,15 @@ class GatewayTransportResumeRoutingTest {
             assertEquals(ownedJob != null, requireNotNull(service.submitIfSupported(wake)).accepted)
         }
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 
     @Test fun transportDescriptorWithoutAClaimCannotStartNewEngineeringWork() = runTest {
         val unclaimed = request.copy(providerGitHubTransportCheckpoint = checkpoint)
         assertTrue(runCatching { service.submitIfSupported(unclaimed) }.exceptionOrNull()?.message.orEmpty().contains("GITHUB_TRANSPORT_CLAIM_REQUIRED"))
         coVerify(exactly = 0) { engineering.supportsDurableChat(any()) }
-        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { engineering.submitBoundTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
+        coVerify(exactly = 0) { engineering.submitTurn(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), ultraTeam = any(), admissionAllowed = any()) }
     }
 }

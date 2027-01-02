@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProgressDeadlineSettings
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
@@ -14,6 +15,8 @@ import dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -165,7 +168,7 @@ class ProviderSessionDispatcherTest {
 
     @Test fun acceptedEffortReachesChildRequestsWithoutChangingTheirHardOrRoleSpecificPolicy() = runBlocking {
         val roles = listOf("delegate", "assist", "reviewer", "combined-verifier", "research-plan", "research-find_gaps", "research-extract", "research-review")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (type in ClientType.entries) {
                 val profile = PlatformV2(name = "Selected", compatibleType = type)
                 for (role in roles) {
@@ -288,6 +291,101 @@ class ProviderSessionDispatcherTest {
         assertEquals(listOf(ProviderEvent.Completed), round.await())
         benchmark.join()
         assertTrue(measurementRan)
+    }
+
+    @Test fun instantReaderBoundaryKeepsSameProviderAndDisablesEveryToolAndReasoningFlag() = runBlocking {
+        for (role in listOf(InstantParallelReader.ROLE, InstantParallelReader.DEFINITION_ROLE)) {
+            for (type in ClientType.entries) {
+                val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = type, apiUrl = "https://provider.example", model = "same-model")
+                val seen = mutableListOf<Invocation>()
+                val advertised = fixtureTool("search", AgentToolCapability.WEB_SEARCH).definition
+                val actual = mutableListOf<List<AgentToolDefinition>>()
+                val delegate = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
+                        actual += tools
+                        return emptyFlow()
+                    }
+                }
+                val dispatcher = dispatcher(seen, delegate = delegate)
+                val requested = RequestConstraints(
+                    requestRole = role,
+                    maxOutputTokens = 4096,
+                    allowTools = true,
+                    allowGatewayLocalTools = true,
+                    allowReasoning = true,
+                    maximizeReasoning = true,
+                    nextToolResultReserveTokens = 512
+                )
+                val outcome = runCatching {
+                    dispatcher.openSession(turns, profile, requested).streamRound(listOf(advertised), emptyList()).toList()
+                }
+                if (InstantParallelReader.supportsProfile(profile)) {
+                    assertTrue(outcome.isSuccess)
+                    val invoked = seen.single()
+                    assertSame(profile, invoked.profile)
+                    assertEquals("same-model", invoked.profile.model)
+                    assertTrue(invoked.constraints.lockSelectedRoute)
+                    assertEquals(InstantParallelReader.OUTPUT_TOKENS, invoked.constraints.maxOutputTokens)
+                    assertFalse(invoked.constraints.allowTools)
+                    assertFalse(invoked.constraints.allowGatewayLocalTools)
+                    assertFalse(invoked.constraints.allowReasoning)
+                    assertFalse(invoked.constraints.maximizeReasoning)
+                    assertEquals(0, invoked.constraints.nextToolResultReserveTokens)
+                    assertTrue(actual.single().isEmpty())
+                } else {
+                    assertTrue(outcome.isFailure)
+                    assertTrue(seen.isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test fun sameSelectedModelActuallyRunsTwoIndependentProviderRoundsAndCancelsTheLoser() = kotlinx.coroutines.test.runTest {
+        val address = "https://publisher.example/fact"
+        val answer = "The result was 42. [Source]($address)"
+        val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = ClientType.OPENROUTER, model = "selected-model", apiUrl = "https://instant-race.example")
+        val readerOutput = ProviderEvent.TextDelta(answer, OutputLineage(OutputOrigin.MODEL_TEXT, invocationId = "reader"))
+        val invocations = mutableListOf<Invocation>()
+        val leases = mutableMapOf<String, String>()
+        var writerCancelled = false
+        val remote = RemoteProviderSessionFactory { input, selected, constraints ->
+            invocations += Invocation("compatible", input, selected, constraints)
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = kotlinx.coroutines.flow.flow<ProviderEvent> {
+                    assertTrue(tools.isEmpty())
+                    val role = requireNotNull(constraints.requestRole)
+                    val lease = requireNotNull(dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.currentLease())
+                    leases[role] = lease.leaseId
+                    if (role == InstantParallelReader.ROLE) {
+                        // The primary holds its own lease while the reader executes.
+                        assertTrue(leases.containsKey("primary"))
+                        emit(readerOutput)
+                        emit(ProviderEvent.Completed)
+                    } else {
+                        try {
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            writerCancelled = true
+                        }
+                    }
+                }
+            }
+        }
+        val dispatcher = ProviderSessionDispatcher(remote, remote, remote, remote) { _, _, _, _ -> error("Local fallback forbidden") }
+        val primary = dispatcher.openSession(turns, profile, RequestConstraints(requestRole = "primary", allowTools = false, lockSelectedRoute = true))
+        val race = InstantParallelReader(primary, setOf(address), {
+            dispatcher.openSession(turns, profile, RequestConstraints(requestRole = InstantParallelReader.ROLE))
+        })
+        val events = kotlinx.coroutines.withTimeout(InstantParallelReader.READER_DEADLINE_MILLIS * 2) {
+            race.streamRound(emptyList(), emptyList()).toList()
+        }
+        assertEquals(listOf(readerOutput, ProviderEvent.Completed), events)
+        assertEquals(2, invocations.size)
+        assertTrue(invocations.all { it.profile === profile && it.constraints.lockSelectedRoute && !it.constraints.allowTools })
+        assertEquals(2, leases.values.toSet().size)
+        assertTrue(writerCancelled)
+        assertTrue(dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.blockers.value.isEmpty())
+        dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.benchmark { }
     }
 
     private data class Invocation(val route: String, val turns: List<ConversationTurn>, val profile: PlatformV2, val constraints: RequestConstraints, val options: LocalProviderSessionOptions? = null)

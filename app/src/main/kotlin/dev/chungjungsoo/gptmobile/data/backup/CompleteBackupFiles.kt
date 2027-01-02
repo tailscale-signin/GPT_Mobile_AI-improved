@@ -125,7 +125,12 @@ internal class CompleteBackupFiles(
         private val originals = mutableMapOf<File, File>()
         private val installed = mutableListOf<File>()
         private val createdDirectories = mutableListOf<File>()
-        private val entries = paths.map { path -> RestoreJournalEntry(path, target(path).exists(), false) }
+
+        // Old archives can contain the recorder's live files. They belong to this
+        // installation and must never race the logger's append/rotation writes.
+        // Keep target() usable for recovering journals created by older versions.
+        private val entries = paths.onEach(CompleteBackupArchive::validatePath)
+            .filterNot(::isLocalDiagnosticPath).map { path -> RestoreJournalEntry(path, target(path).exists(), false) }
 
         fun apply() {
             require(entries.mapTo(hashSetOf()) { target(it.path) }.size == entries.size) { "Conflicting backup file locations." }
@@ -222,6 +227,12 @@ internal class CompleteBackupFiles(
     private data class RestoreJournalEntry(val path: String, val existedBefore: Boolean, val started: Boolean)
 
     companion object {
+        fun isLocalDiagnosticPath(path: String): Boolean =
+            path == "internal/diagnostics" ||
+                path.startsWith("internal/diagnostics/") ||
+                path == "external/diagnostics" ||
+                path.startsWith("external/diagnostics/")
+
         fun isGitHubDraftPath(path: String): Boolean = path.startsWith("internal/github-workspace-drafts/")
         fun isPluginPath(path: String): Boolean = path.startsWith("internal/plugin-installations/")
     }

@@ -10,12 +10,16 @@ privacy/context-construction, serializer capture and terminal receipt insertion 
 SharedTurnSearch, SharedToolCallBroker and SharedToolRetention execute with real
 query policy and cache logic. HTTP observations, model streaming, Android profile
 admission, database persistence and the rest of accounting remain boundary ports.
+Assignment leases, bounded crawl planning, durable performance statistics and the
+retention coordinator execute whole. Android encrypted storage is a fail-fast port;
+coordinator persistence races use an explicit memory fixture, not Android storage.
 """
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -30,6 +34,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--provider-transport', action='store_true', help='Also execute native provider HTTP owners against loopback servers with pinned Ktor CIO.')
+    parser.add_argument('--reuse-core', type=Path, help='Reuse a successfully compiled core only after matching every copied core source and pinned dependency against an earlier receipt.')
     args = parser.parse_args()
     root, out = args.repo.resolve(), args.out.resolve()
     source = out / 'source'
@@ -78,32 +83,51 @@ def main():
 
     owners = ['network/SearchEvidenceDispatch.kt', 'model/AdaptiveAnswerLayout.kt', 'agent/tool/ProResearchPresentation.kt', 'agent/AdaptiveIntelligenceController.kt', 'agent/tool/ResearchAcquisitionPlan.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ProDiscoveryStopPolicy.kt', 'research/academic/ResearchConnectivityGate.kt',
               'agent/tool/ReadUrlFailureReceipt.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
-              'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchRace.kt', 'agent/tool/PassageSelection.kt', 'agent/AdaptiveAnswer.kt', 'benchmark/DiscoveryBenchmark.kt',
+              'agent/ResponseDetail.kt', 'agent/SubjectContext.kt', 'github/GitHubRequestMaterial.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchRace.kt', 'agent/tool/PassageSelection.kt', 'agent/tool/PrimaryReport.kt', 'repository/ReportEvidence.kt', 'agent/AdaptiveAnswer.kt', 'benchmark/DiscoveryBenchmark.kt',
               'repository/UltraSearchEvidence.kt', 'agent/IntelligenceResearchPacket.kt', 'repository/AppAssistedSearch.kt', 'repository/SearchTaskRecovery.kt', 'research/ScopedSearchEvidenceStore.kt', 'research/UniversalEvidenceMemory.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
               'agent/tool/MultiEngineSearchTool.kt', 'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/WebSearchResults.kt',
               'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchSelection.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
               'agent/tool/SearchServiceHealth.kt', 'agent/tool/SnippetFingerprint.kt', 'agent/tool/BraveSearchParameters.kt', 'agent/tool/WebToolClassification.kt']
     owners += [
+        'agent/EditorialEvidence.kt', 'agent/tool/SearchTopicPlan.kt', 'repository/SearchProgressText.kt',
+        'repository/InstantCacheWriteScope.kt', 'photos/PhotoIntent.kt',
         'agent/tool/SharedTurnSearch.kt', 'agent/tool/SharedToolCallBroker.kt', 'agent/tool/SharedToolRetention.kt',
         'crawl/CrawlHttpCache.kt', 'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt',
         'agent/StatusAnswerPolicy.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PageClutter.kt',
         'agent/tool/SearchAttemptWindow.kt', 'agent/tool/SearchEngineShare.kt', 'agent/tool/SearchFollowUp.kt', 'agent/tool/SearchFailureNotice.kt',
         'agent/tool/PublicSearchPage.kt', 'research/ResearchTimeouts.kt', 'repository/SearchAnswerGuidance.kt',
+        'agent/tool/WebSearchEffortParameters.kt', 'agent/tool/ResearchCrawlPlan.kt', 'research/ResearchAssignmentLedger.kt',
+        'research/SearchPerformanceBook.kt', 'research/SearchPerformanceLearning.kt', 'research/SearchPerformanceRetention.kt',
+        'privacy/ConversationPrivacyContext.kt',
     ]
-    search_tests = ('SearchFollowUpTest', 'SharedTurnSearchTest', 'SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest')
+    search_tests = ('PrimaryReportTest', 'SearchTopicPlanTest', 'SearchFollowUpTest', 'SharedTurnSearchTest', 'SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest', 'WebSearchEffortParametersTest', 'ResearchCrawlPlanTest')
+    research_tests = ('ResearchAssignmentLedgerTest', 'SearchPerformanceBookTest', 'SearchPerformanceLearningTest', 'SearchPerformanceRetentionTest')
     for name in search_tests:
         whole(testbase + 'agent/tool/' + name + '.kt')
+    for name in research_tests:
+        whole(testbase + 'research/' + name + '.kt')
     if args.provider_transport:
         owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
         whole(base + path)
-    for path in ['network/SearchEvidenceDispatchTest.kt', 'agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
+    for path in ['repository/UltraSearchEvidencePacketTest.kt', 'repository/SearchAnswerGuidanceTest.kt', 'photos/PhotoIntentTest.kt', 'network/SearchEvidenceDispatchTest.kt', 'agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
         whole(testbase + path)
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
-        'SubjectContext.kt': selected('agent/SubjectContext.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun writer(') + '}\n',
+        'PrivacyModeStore.kt': header('privacy') + 'internal object PrivacyModeStore {\n' +
+            selected('privacy/PrivacyModeStore.kt', '        fun active(): Boolean', '\n') + '}\n',
+        'CrawlerAcquisitionOnly.kt': header('crawl') +
+            selected('crawl/CrawlerReaders.kt', 'internal class CrawlerAcquisitionOnly', '/** A saved job'),
+        'Keep.kt': 'package androidx.annotation\nannotation class Keep\n',
+        'PhotoGroup.kt': header('photos') + 'import kotlinx.serialization.Serializable\nimport kotlinx.serialization.Transient\n' +
+            selected('photos/PhotoGroup.kt', '@Serializable\ndata class PhotoGroup', '/** Correlate only'),
+        'ClarificationAnswer.kt': header('model') + selected('model/QuestionFrequency.kt', 'internal object ClarificationAnswer {', '    const val DESIGN') + '}\n',
+        'AutomaticEditorialPhotos.kt': header('agent.tool') + 'import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent\nimport dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n' +
+            selected('agent/tool/ShowPhotosTool.kt', 'internal object AutomaticEditorialPhotos {', '\n}') + '\n}\n',
+        'InstantReaderPolicy.kt': header('agent') + 'internal object InstantParallelReader {\n' +
+            selected('agent/InstantParallelReader.kt', '        const val ROLE =', '        /**\n         * Repeated self-contained') + '}\n',
         'RequestedFinalOutput.kt': selected('agent/RequestedFinalOutput.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun json()') +
             selected('agent/RequestedFinalOutput.kt', '    companion object {', '        fun fromJson(') + '    }\n}\n',
         'VisualPolicy.kt': header('model') + 'internal object AnswerDataset {\n' +
@@ -132,7 +156,7 @@ def main():
         (source / name).write_text(body)
     ledger_context = selected('accounting/InvocationLedger.kt', '            val invocationContext =', '            // On-device inference')
     repository_manifest = selected('repository/ChatRepositoryImpl.kt', '                preparedSearchEvidence = searchDelivery', '\n            )')
-    serialized_search = selected('context/RequestDispatchContext.kt', '        if (searchTrace != null && receipt.physicalAttemptId != null)', '        val parsed by lazy')
+    serialized_search = selected('context/RequestDispatchContext.kt', '        val parsed by lazy', '        if (inspectGitHubSource')
     delivery_receipt = selected('context/RequestDispatchContext.kt', '    fun searchDeliveryEvidence():', '\n    /** Rejection is an unsent candidate')
     terminal_search = selected('accounting/InvocationRoundAccounting.kt', '        if (includeSourceDelivery) dispatch.searchDeliveryEvidence()', '\n        val serializedSettings')
     (source / 'SearchDeliveryDispatchSlice.kt').write_text(header('context') + '''
@@ -146,8 +170,10 @@ internal data class SearchHostHttpTrace(val requestBodyCompleted:Boolean=false, 
 }
 internal class RequestDispatchContext(candidates:Set<JsonObject>, runId:String?, invocationId:String?, preparedEvidence:Set<JsonObject>,
     researchTrace:Any?, sourceTrace:Any?, objective:Any?, researchEnvelope:Any?,
-    private val searchTrace:dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch?):AbstractCoroutineContextElement(Key) {
+    private val searchTrace:dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch?,
+    private val requiredSearchTrace:dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch?):AbstractCoroutineContextElement(Key) {
     companion object Key:CoroutineContext.Key<RequestDispatchContext> { const val MAX_RETAINED_REQUEST_SETTINGS=64 }
+    var requiredSearchEvidenceSerialized = false
     private val searchDeliveries=CopyOnWriteArrayList<JsonObject>()
     private val omittedSearchDeliveries=java.util.concurrent.atomic.AtomicLong()
     val attemptTraces=java.util.concurrent.ConcurrentHashMap<String,SearchHostHttpTrace>()
@@ -160,7 +186,7 @@ import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch
 private class SearchHostResult(val assistMetadata:Set<JsonObject> = emptySet())
 private class SearchHostExchange(val results:List<SearchHostResult> = emptyList())
 private class SearchHostRecord(val id:String)
-internal suspend fun searchInvocationDispatch(preparedSearchEvidence:SearchEvidenceDispatch?):RequestDispatchContext {
+internal suspend fun searchInvocationDispatch(preparedSearchEvidence:SearchEvidenceDispatch?, kind:String="writer", requiredInstantFixtureEvidence:SearchEvidenceDispatch?=null):RequestDispatchContext {
     val exchanges=emptyList<SearchHostExchange>()
     val parentRunId="search-run"
     val record=SearchHostRecord("search-invocation")
@@ -177,6 +203,13 @@ internal fun searchTerminalEvidence(dispatch:RequestDispatchContext):JsonObject 
     val includeSourceDelivery=true
 ''' + terminal_search + '\n}\n')
     ports = {
+        'PerformanceStoragePort.kt': header('github') + '''
+class GitHubRepositoryStateStore {
+    suspend fun read(scope: String, key: String): JsonObject? = error("Android encrypted preference persistence outside acquisition fixture")
+    suspend fun write(scope: String, key: String, value: JsonObject): Unit = error("Android encrypted preference persistence outside acquisition fixture")
+    suspend fun remove(scope: String, key: String): Unit = error("Android encrypted preference persistence outside acquisition fixture")
+}
+''',
         'AgentPorts.kt': header('agent') + '''
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 sealed interface ProviderEvent {
@@ -252,7 +285,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 internal class ToolTraceSession {
     private var sequence = 0
     suspend fun start(call: ProviderEvent.ToolCall): ToolEvent = ToolEvent(sequence++, call.callId, call.name)
-    suspend fun finish(call: ProviderEvent.ToolCall, result: AgentToolResult): ApiState? = null
+    suspend fun finish(call: ProviderEvent.ToolCall, result: AgentToolResult): ApiState.ToolCall? = null
 }
 ''',
         'MessagePort.kt': header('database.entity') + '''
@@ -262,7 +295,8 @@ data class ToolEvent(val sequence: Int, val callId: String, val modelToolName: S
         'ApiStatePort.kt': header('dto') + '''
 sealed interface ApiState {
     data class Notice(val message: String, val persistent: Boolean): ApiState
-    data class ToolCall(val sequence: Int): ApiState
+    data class ProgressCheckpoint(val text: String, val modelAuthored: Boolean = false, val invocationId: String? = null, val progressId: String? = null): ApiState
+    data class ToolCall(val sequence: Int, val photos:List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList()): ApiState
     data class Error(val message: String, val errorCode: String? = null, val failureDetails: JsonObject? = null, val taskOutcome: String? = null): ApiState
     class Done: ApiState
 }
@@ -307,6 +341,24 @@ class SearchDeliveryPipelineHostTest {
     private val record="[S1] https://publisher.example/report\n"+passage+"\n"
     private fun manifest()=SearchEvidenceDispatch(listOf(SearchEvidenceSource.capture("S1","https://publisher.example/report",passage,passage,"PAGE_EXCERPT",true,record)))
     private fun wire(value:String)=buildJsonObject { put("messages",JsonArray(listOf(buildJsonObject { put("content",value) }))) }.toString()
+    @Test fun speculativeReaderRequiresTheActualSerializedSourceBeforeCompletion()=runBlocking {
+        val role=dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+        val owner=searchInvocationDispatch(manifest(),kind=role)
+        val direct=dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.DEFINITION_ROLE
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(direct))
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative(role))
+        assertFalse(dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.speculative("writer"))
+        assertNotEquals(role,direct)
+        owner.serialized(wire(record),SearchHostAdmission("first"))
+        assertTrue(owner.requiredSearchEvidenceSerialized)
+        owner.serialized(wire("Dropped source"),SearchHostAdmission("retry"))
+        assertFalse(owner.requiredSearchEvidenceSerialized)
+        val fixture=searchInvocationDispatch(null,requiredInstantFixtureEvidence=manifest())
+        fixture.serialized(wire(record),SearchHostAdmission("fixture"))
+        assertTrue(fixture.requiredSearchEvidenceSerialized)
+        fixture.serialized(wire(record),SearchHostAdmission(null))
+        assertFalse(fixture.requiredSearchEvidenceSerialized)
+    }
     @Test fun explicitWriterManifestCrossesLedgerAndSerializerIntoTerminalReceipt()=runBlocking {
         LocalDiagnosticsPolicy.enabled=true
         val owner=repositorySearchDispatch(manifest())
@@ -412,23 +464,81 @@ object LocalServiceHealth {
         (source / name).write_text(body)
         receipt['ports'][name] = digest(body.encode())
     receipt['acquisition_cases'] = methods
-    cp = ':'.join(map(str, jars))
-    command = ['java', '-Xmx512m', '-XX:ActiveProcessorCount=2', '-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21',
-               '-Xplugin=' + str(args.dependencies / 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar'), '-classpath', cp, '-d', str(out / 'tests.jar'), *map(str, sorted(source.glob('*.kt')))]
-    receipt['compile_command'] = command
-    compiled = subprocess.run(command, capture_output=True, text=True, timeout=120)
-    (out / 'compile.log').write_text(compiled.stdout + compiled.stderr)
-    receipt['compile_exit'] = compiled.returncode
-    if compiled.returncode:
-        (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
-        print(compiled.stdout + compiled.stderr)
-        return compiled.returncode
-    classes = ['dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    bootstrap_cp = ':'.join(map(str, jars))
+    cp = ':'.join(str(path) for path in jars if not path.name.startswith(('kotlin-compiler-embeddable-', 'kotlin-serialization-compiler-plugin-embeddable-')))
+    compiler = ['java', '-Xmx256m', '-XX:+UseSerialGC', '-XX:MaxMetaspaceSize=128m', '-XX:ReservedCodeCacheSize=64m', '-XX:ActiveProcessorCount=2', '-cp', bootstrap_cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21',
+                '-Xplugin=' + str(args.dependencies / 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar')]
+    # Keep the entire owner/test closure while reducing peak compiler memory. Friend
+    # paths give tests the same internal visibility as the Android unit-test module.
+    files = sorted(source.glob('*.kt'))
+    test_files = [path for path in files if path.stem.endswith(('Test', 'Cases'))]
+    runtime_files = [path for path in files if path not in test_files]
+    acquisition_files = [path for path in runtime_files if path.name in ('AppAssistedSearch.kt', 'UltraSearchEvidence.kt', 'SearchTaskRecovery.kt')]
+    core_files = [path for path in runtime_files if path not in acquisition_files]
+    core_jar = out / 'core.jar'
+    runtime_jar = out / 'owners.jar'
+    core_cp = str(core_jar) + ':' + cp
+    runtime_cp = str(runtime_jar) + ':' + core_cp
+    commands = [
+        compiler + ['-module-name', 'search_core', '-classpath', cp, '-d', str(core_jar), *map(str, core_files)],
+        compiler + ['-module-name', 'search_acquisition', '-classpath', core_cp, '-Xfriend-paths=' + str(core_jar), '-d', str(runtime_jar), *map(str, acquisition_files)],
+        compiler + ['-module-name', 'search_tests', '-classpath', runtime_cp, '-Xfriend-paths=' + str(core_jar) + ',' + str(runtime_jar), '-d', str(out / 'tests.jar'), *map(str, test_files)],
+    ]
+    receipt['compile_commands'] = commands
+    stages = list(zip(('core', 'acquisition', 'tests'), commands))
+    if args.reuse_core:
+        previous = args.reuse_core.resolve()
+        if previous == out:
+            raise SystemExit('Core reuse requires a separate immutable prior output directory.')
+        previous_receipt = (previous / 'receipt.json').read_bytes()
+        prior = json.loads(previous_receipt)
+        previous_core = previous / 'core.jar'
+        prior_commands = prior.get('compile_commands', [])
+        if prior.get('compile_exit') != 0 or not prior_commands or not previous_core.is_file() or prior.get('dependencies') != receipt['dependencies']:
+            raise SystemExit('The prior core has no matching successful compiler/dependency receipt.')
+        prior_sources = {Path(argument).name: Path(argument) for argument in prior_commands[0] if argument.endswith('.kt')}
+        if set(prior_sources) != {path.name for path in core_files}:
+            raise SystemExit('The core source inventory changed; compile the full fixture.')
+        identities = {path.name: digest(path.read_bytes()) for path in core_files}
+        if any(digest(prior_sources[name].read_bytes()) != identity for name, identity in identities.items()):
+            raise SystemExit('A core source changed; compile the full fixture.')
+        artifact_hash = digest(previous_core.read_bytes())
+        if prior.get('artifacts', {}).get('core.jar', artifact_hash) != artifact_hash:
+            raise SystemExit('The previous core artifact no longer matches its receipt.')
+        shutil.copyfile(previous_core, core_jar)
+        receipt['reused_core'] = {'from': str(previous), 'receipt_sha256': digest(previous_receipt), 'artifact_sha256': artifact_hash, 'compiled_source_sha256': identities, 'original_compile_command': prior_commands[0]}
+        stages = stages[1:]
+    receipt['executed_compile_stages'] = []
+    compile_log = ''
+    for stage, command in stages:
+        try:
+            compiled = subprocess.run(command, capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired as error:
+            compile_log += (error.stdout or b'').decode(errors='replace') if isinstance(error.stdout, bytes) else error.stdout or ''
+            compile_log += (error.stderr or b'').decode(errors='replace') if isinstance(error.stderr, bytes) else error.stderr or ''
+            compile_log += '\nCompiler stage ' + stage + ' exceeded its bounded 300-second window.\n'
+            (out / 'compile.log').write_text(compile_log)
+            receipt.update(compile_exit=124, compile_stage=stage)
+            (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+            print(compile_log)
+            return 124
+        compile_log += compiled.stdout + compiled.stderr
+        (out / 'compile.log').write_text(compile_log)
+        receipt['compile_exit'] = compiled.returncode
+        receipt['compile_stage'] = stage
+        receipt['executed_compile_stages'].append(stage)
+        if compiled.returncode:
+            (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+            print(compile_log)
+            return compiled.returncode
+    receipt['artifacts'] = {name: digest((out / name).read_bytes()) for name in ('core.jar', 'owners.jar', 'tests.jar')}
+    classes = ['dev.chungjungsoo.gptmobile.data.repository.UltraSearchEvidencePacketTest', 'dev.chungjungsoo.gptmobile.data.repository.SearchAnswerGuidanceTest', 'dev.chungjungsoo.gptmobile.data.photos.PhotoIntentTest', 'dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
     classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in search_tests]
+    classes += ['dev.chungjungsoo.gptmobile.data.research.' + name for name in research_tests]
     classes.insert(0, 'dev.chungjungsoo.gptmobile.data.accounting.SearchDeliveryPipelineHostTest')
     if args.provider_transport:
         classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest']
-    command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *classes]
+    command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + runtime_cp, 'org.junit.runner.JUnitCore', *classes]
     receipt['test_command'] = command
     tested = subprocess.run(command, capture_output=True, text=True, timeout=60)
     log = tested.stdout + tested.stderr

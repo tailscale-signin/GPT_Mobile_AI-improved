@@ -36,6 +36,8 @@ DISPATCH_STAGES = (
     'buildPrimarySystemPrompt', 'effectivePrimaryDelegationSettings',
     'acceptPrimaryResearchTask', 'prepareCombinedDeliveryWork',
     'streamPrimaryAnswer', 'openPrimarySession', 'prepareGitHubTaskEvidence',
+    'deliverIntelligent', 'deliverPrepared', 'deliverInitial', 'streamDelivery',
+    'prepareSessions', 'prepareContinuation', 'reopenContinuation',
     'restoreGitHubTaskExecutionPolicy',
     'prepareDelegatedEvidence', 'prepareDelegatedTools', 'prepareDelegatedInput', 'acquirePrimaryResearch', 'delegateToProfile',
 )

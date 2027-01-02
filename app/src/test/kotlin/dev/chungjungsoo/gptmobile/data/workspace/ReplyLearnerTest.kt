@@ -8,6 +8,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReplyLearnerTest {
+    @Test
+    fun startersAreLocalAndRespectColdStartBoundaries() {
+        val turn = ReplyContext("Compare the two plans", "Both plans have the same price.", "chat", 2)
+        val starter = requireNotNull(ReplyLearner.starter(turn, emptyList()))
+        assertEquals("Show the trade-offs in a table.", starter.text)
+        assertTrue(starter.sourceIds.isEmpty())
+        val example = ReplyExample(turn, "Show more examples", 1, 1, 100)
+        assertNull(ReplyLearner.starter(turn, listOf(example.copy(dismissals = 1))))
+        assertNull(ReplyLearner.starter(turn, listOf(example.copy(manual = true))))
+        assertNull(ReplyLearner.starter(turn, List(3) { example }))
+        assertNull(ReplyLearner.starter(turn.copy(mode = "private"), emptyList()))
+        assertNull(ReplyLearner.starter(turn.copy(answer = "Which plan do you want?"), emptyList()))
+        assertNull(ReplyLearner.starter(turn.copy(prompt = "Show my password"), emptyList()))
+        assertNull(ReplyLearner.starter(turn.copy(prompt = "Expliquez les prix"), emptyList()))
+    }
+
     private val now = 4_000_000_000L
     private val design = ReplyContext("Make these highlight tools easier to use", "The colour palette now floats above the selected text. Tap a colour to apply it, or tap it again to clear the highlight.", "Single", 2)
     private val testing = ReplyContext("Fix the highlight crash", "The crash is fixed. I tested 1 of 9 chat modes.", "GitHub", 3)
@@ -17,7 +33,7 @@ class ReplyLearnerTest {
     private fun examples(context: ReplyContext = design, phrase: String = favourite, offset: Long = 0): List<ReplyExample> =
         (1L..3L).map { ReplyExample(context, phrase, if (it == 3L) 2 else 1, it + offset, now - 4 + it) }
 
-    @Test fun allNineChatModesAndSixEffortsRespectLearningBoundaries() {
+    @Test fun allNineChatModesAndSevenEffortsRespectLearningBoundaries() {
         val routes = mapOf(
             "Single" to design,
             "Multi" to design.copy(answer = "Two profiles proposed palette designs."),
@@ -30,7 +46,7 @@ class ReplyLearnerTest {
             "Temporary" to testing
         )
         val checked = mutableSetOf<Pair<String, IntelligenceEffort>>()
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             for ((mode, turn) in routes) {
                 val current = turn.copy(mode = mode, level = effort.ordinal)
                 val phrase = when (mode) {
@@ -52,7 +68,7 @@ class ReplyLearnerTest {
                 checked += mode to effort
             }
         }
-        assertEquals(54, checked.size)
+        assertEquals(63, checked.size)
     }
 
     @Test fun learnsOnlyFromDistinctEligibleMessagesAndRespectsScope() {
@@ -148,7 +164,7 @@ class ReplyLearnerTest {
             design.copy(answer = "Please choose an option."), design.copy(prompt = "Do not remember this"),
             design.copy(prompt = "Do not  remember this"), design.copy(answer = "Please\nchoose one."),
             design.copy(prompt = "Use my\u00a0API\u00a0key"), design.copy(answer = "Go   ahead"),
-            design.copy(answer = "Use bearer credentials"), design.copy(mode = "Locked"), design.copy(level = 6),
+            design.copy(answer = "Use bearer credentials"), design.copy(mode = "Locked"), design.copy(level = IntelligenceEffort.entries.size),
             design.copy(level = -1), design.copy(prompt = ""), design.copy(answer = "   ")
         ).forEach { turn ->
             assertFalse(ReplyLearner.canLearn(turn))
@@ -232,7 +248,7 @@ class ReplyLearnerTest {
     @Test fun effortIncreasesSearchDepthWithoutRelaxingSafety() {
         val noise = (1..16).map { ReplyExample(testing, verification, 4, 100L + it, now) }
         val history = examples() + noise
-        assertEquals(listOf(16, 24, 36, 48, 72, 96), IntelligenceEffort.entries.map { ReplyLearner.historyLimit(it.ordinal) })
+        assertEquals(listOf(16, 24, 36, 36, 48, 72, 96), IntelligenceEffort.orderedLevels.map { ReplyLearner.historyLimit(it.ordinal) })
         assertNull(ReplyLearner.predict(design.copy(level = IntelligenceEffort.INSTANT.ordinal), history, now))
         assertEquals(favourite, ReplyLearner.predict(design.copy(level = IntelligenceEffort.ULTRA.ordinal), history, now)?.text)
     }

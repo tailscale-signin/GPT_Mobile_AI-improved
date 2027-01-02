@@ -96,4 +96,38 @@ class IntelligenceHealthTest {
         assertNull(summary(updated, completion.copy(measured = false)).observations.single().inputTokens)
         assertNull(summary(updated, completion, completion.copy(eventId = "ambiguous")).observations.single().inputTokens)
     }
+
+    @Test
+    fun deliveredButDegradedRunsAreNotSilentlyCountedAsVerified() {
+        val gaps = event(1, RunDiagnosticKind.RUN_TERMINAL, "gaps").copy(
+            successful = true,
+            terminalIntelligenceOutcome = RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS
+        )
+        val unresolved = event(1, RunDiagnosticKind.RUN_TERMINAL, "unresolved").copy(
+            successful = true,
+            terminalIntelligenceOutcome = RunTerminalIntelligenceOutcome.RECONCILIATION_REQUIRED
+        )
+        val legacy = event(1, RunDiagnosticKind.RUN_TERMINAL, "legacy").copy(successful = true)
+        val failure = event(1, RunDiagnosticKind.RUN_TERMINAL, "failed").copy(successful = false)
+        val observed = summary(gaps, gaps, unresolved, legacy, failure)
+        assertEquals(4, observed.settled)
+        assertEquals(3, observed.completed)
+        assertEquals(1, observed.degradedDeliveries)
+        assertEquals(1, observed.reconciliationDeliveries)
+        assertEquals(mapOf(ExecutionFailureCause.UNKNOWN to 1), observed.failureRuns)
+        val rejected = event(2, RunDiagnosticKind.VERIFICATION_REJECTED, "gaps")
+        val toolFailure = event(2, RunDiagnosticKind.TOOL_RESULT, "unresolved").copy(successful = false)
+        val withObservedCauses = summary(gaps, unresolved, rejected, toolFailure)
+        assertEquals(mapOf(ExecutionFailureCause.VERIFICATION to 1, ExecutionFailureCause.TOOL to 1), withObservedCauses.failureRuns)
+    }
+
+    @Test
+    fun ambiguousOrLegacyTerminalRecordsDoNotInventIntelligenceClassifications() {
+        val legacy = event(1, RunDiagnosticKind.RUN_TERMINAL).copy(successful = true)
+        val conflict = legacy.copy(eventId = "conflict", terminalIntelligenceOutcome = RunTerminalIntelligenceOutcome.ANSWER_WITH_GAPS)
+        assertEquals(0, summary(legacy).degradedDeliveries)
+        assertEquals(0, summary(legacy, conflict).degradedDeliveries)
+        assertTrue(summary(legacy, conflict).failureRuns.isEmpty())
+        assertEquals(0, summary(conflict, legacy.copy(eventId = "failed", successful = false)).degradedDeliveries)
+    }
 }

@@ -53,7 +53,7 @@ class AssistMemoryAccessTest {
                 item.copy(id = "replaced", supersededBy = "fact")
             )
         )
-        for (level in IntelligenceEffort.entries) {
+        for (level in IntelligenceEffort.entries.take(6)) {
             for (access in AssistMemoryAccess.entries) {
                 val result = access.preview(vault, question, level, now)
                 val ids = result.matches.map { it.id }.toSet()

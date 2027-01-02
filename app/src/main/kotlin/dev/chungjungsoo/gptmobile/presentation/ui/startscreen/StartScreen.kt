@@ -101,7 +101,7 @@ fun StartScreen(
     val progress = state.progress
     val savingModel by viewModel.providerSaving.collectAsStateWithLifecycle()
     val profiles by viewModel.platformState.collectAsStateWithLifecycle()
-    val hasData = state.hasLocalData || profiles.isNotEmpty()
+    val hasData = replay && (state.hasLocalData || profiles.isNotEmpty())
     val busy = state.saving || backup.isBusy || backup.isWorking || savingModel || activation != null
     if (!replay) androidx.activity.compose.ReportDrawnWhen { progress != null && !busy }
     val page = if (replay) replayPage else progress?.page ?: 0
@@ -139,7 +139,7 @@ fun StartScreen(
         )
     }
     if (appearanceOpen) {
-        ThemeSettingsScreen(onBackupRequest = {
+        ThemeSettingsScreen(restoreOnly = !hasData, onBackupRequest = {
             introduction.openBackupRestore(viewModel::openBackupRestoreDialog)
         }, onDismiss = {
             appearanceOpen = false
@@ -390,7 +390,7 @@ private fun IntelligencePractice(enabled: Boolean) {
     val description = when (effort) {
         IntelligenceEffort.INSTANT -> R.string.onboarding_effort_instant
         IntelligenceEffort.FAST -> R.string.onboarding_effort_fast
-        IntelligenceEffort.BALANCED -> R.string.onboarding_effort_high
+        IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> R.string.onboarding_effort_high
         IntelligenceEffort.DEEP -> R.string.onboarding_effort_extra_high
         IntelligenceEffort.PRO -> R.string.onboarding_effort_pro
         IntelligenceEffort.ULTRA -> R.string.ultra_slider_summary
@@ -402,7 +402,7 @@ private fun IntelligencePractice(enabled: Boolean) {
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IntelligenceSlider(
                 effort = effort,
-                onSelect = { selected = it.ordinal },
+                onSelect = { selected = it.rank },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().testTag("introduction_effort_slider").semantics { contentDescription = sliderDescription }
             )

@@ -14,6 +14,7 @@ REQUIRED.add('v14/agent_execution_qualification.py')
 REQUIRED.update({'v14/exclusive_contract.py', 'v14/exclusive_vision.py'})
 REQUIRED.add('v14/llama_launch.py')
 REQUIRED.add('v14/exclusive_tools.py')
+REQUIRED.add('v14/reasoning_policy.py')
 REQUIRED.update({'v14/paired_plugins.py', 'v14/paired_catalog.py', 'v14/paired_mcp.py'})
 REQUIRED.add('v14/tool_gate.py')
 REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_filters.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
@@ -46,7 +47,7 @@ REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'be
                  'benchmarks/campaign_assets/scenarios/github-intelligence-catalog.json', 'benchmarks/NATIVE_CAMPAIGNS.md',
                  'desktop/benchmark_campaigns.py', 'desktop/native/MainWindow.NativeProducts.cs',
                  'desktop/native/Core/NativeProductCampaignPresentation.cs'})
-REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/model_preparation_states.py', 'v14/inference_capabilities.py'})
+REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/model_preparation_states.py', 'v14/inference_capabilities.py', 'v14/model_lifecycle.py'})
 REQUIRED.update({'v14/voice.py', 'v14/voice_process.py', 'voice_worker.py', 'prepare_voice_pack.py', 'setup_voice_cuda.py', 'requirements-voice.txt'})
 
 REQUIRED.update({'desktop/repository_validation.py', 'desktop/repository_validation_panel.py', 'desktop/engineering_setup.py', 'desktop/engineering_setup_panel.py', 'v14/validation_host.py'})
@@ -145,6 +146,7 @@ REQUIRED.update({
     'v14/engineering_scope.py',
     'v14/engineering_validation.py',
     'v14/engineering_workspace.py',
+    'v14/engineering_team.py',
     'v14/errors.py',
     'v14/events.py',
     'v14/execution_binding.py',
@@ -190,19 +192,32 @@ REQUIRED.add('v14/workspace_test_updates.py')
 REQUIRED.update({'v14/dependency_update_policy.py', 'v14/workspace_dependency_updates.py'})
 REQUIRED.add('v14/workspace_git.py')
 REQUIRED.add('v14/workspace_git_retention.py')
-REQUIRED.add('desktop/windows_job.py')
+REQUIRED.update({'desktop/windows_job.py', 'desktop/managed_backend.py'})
+REQUIRED.update({'v14/web_performance.py', 'v14/web_assignments.py'})
 REQUIRED.update({'v14/web_intelligence.py', 'v14/web_intelligence_routes.py', 'v14/web_render_worker.py', 'install_web_intelligence.ps1'})
 REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawler_inference.py', 'v14/crawler_routes.py'})
 REQUIRED.add('v14/retrieval_local.py')
 REQUIRED.add('v14/execution_telemetry.py')
 REQUIRED.add('v14/academic.py')
 REQUIRED.update({'v14/photo_search.py', 'photo_search/compose.yaml', 'photo_search/settings.yml'})
+REQUIRED.update({'v14/image_catalog.py', 'v14/image_download.py', 'v14/image_market.py',
+                 'v14/image_market_state.py', 'v14/image_model_profiles.py', 'v14/image_model_capabilities.py',
+                 'tests/test_image_marketplace.py', 'tests/test_image_install_recovery.py',
+                 'tests/test_image_market_routes.py',
+                 'tests/test_image_model_discovery.py', 'tests/test_image_tool_catalog.py',
+                 'tests/test_image_dispatch_binding.py', 'tests/test_image_desktop_selection.py',
+                 'tests/test_image_backend_metadata.py', 'tests/test_image_discovery_concurrency.py',
+                 'tests/test_image_ming_install.py', 'tests/test_image_workflow_contracts.py',
+                 'desktop/image_access.py', 'tests/test_image_flux3.py'})
 REQUIRED.update({'v14/image_comfy.py', 'v14/image_jobs.py', 'v14/image_routes.py', 'v14/image_tools.py', 'v14/image_cloud.py',
-                 'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs'})
+                 'desktop/image_setup.py', 'desktop/native/MainWindow.ImageStudio.cs',
+                 'desktop/native/Core/ImageModelSelection.cs'})
 REQUIRED.add('v14/engineering_intelligence.py')
 REQUIRED.update({'v14/unreal_routes.py', 'v14/unreal_jobs.py', 'v14/unreal_mcp.py'})
+REQUIRED.update({'desktop/mesh_setup.py', 'desktop/mesh_kandinsky.py', 'v14/kandinsky-windows.json',
+                 'tests/test_mesh_managed.py'})
 REQUIRED.update({'desktop/mesh_studio.py', 'v14/mesh_comfy.py', 'v14/mesh_jobs.py', 'v14/mesh_routes.py',
-                 'v14/mesh_blender.py', 'v14/mesh_blender_worker.py'})
+                 'v14/mesh_blender.py', 'v14/mesh_blender_worker.py', 'v14/mesh_catalog.py', 'tests/test_mesh_downloads.py'})
 
 
 def validate_package(root):

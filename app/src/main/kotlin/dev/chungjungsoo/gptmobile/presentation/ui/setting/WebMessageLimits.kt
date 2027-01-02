@@ -36,7 +36,7 @@ internal fun WebSearchOptions.messageLimits(
         searches = if (turn.search) effort.dispatches else 0,
         results = if (turn.search) minOf(effort.sources, mergedResults.coerceIn(1, 100)) else 0,
         pages = pages,
-        parallelReads = minOf(pages, effort.parallelism),
+        parallelReads = minOf(pages, effort.pageParallelism),
         gatewayPages = gatewayPages,
         gatewayDepth = if (gatewayPages == 0 || links != null) 0 else gateway.depth,
         providedLinks = links

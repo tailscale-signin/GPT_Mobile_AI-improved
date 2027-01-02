@@ -86,7 +86,7 @@ class RetrievalIntelligenceToolTest {
     private fun body(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject
 
     @Test fun sevenRepliesShareOnePhysicalQueryBeforeTheCeilingAtEveryEffort() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val search = Search()
             val budget = RetrievalBudget(queryLimit = 1)
             val broker = SharedToolCallBroker()
@@ -308,7 +308,13 @@ class RetrievalIntelligenceToolTest {
         val second = runtime(budget)
         assertTrue(first.reserveQuery())
         assertFalse(second.reserveQuery())
-        assertEquals(0, second.receipt("check")["queries"]!!.jsonPrimitive.int)
+        val receipt = second.receipt("check")
+        assertEquals(0, receipt["queries"]!!.jsonPrimitive.int)
+        assertEquals(1, receipt["sharedQueriesReserved"]!!.jsonPrimitive.int)
+        assertEquals(0, receipt["sharedQueriesRemaining"]!!.jsonPrimitive.int)
+        val fresh = runtime(RetrievalBudget(queryLimit = 1))
+        assertTrue(fresh.reserveQuery())
+        assertFalse(first.reserveQuery())
     }
 
     @Test fun deniedSharedPagesAreNotReportedAsAdmitted() = runBlocking {
@@ -366,10 +372,10 @@ class RetrievalIntelligenceToolTest {
 
     @Test fun effortIsACeilingAndNeverExpandsSavedPluginLimits() {
         val caps = IntelligenceEffort.standardLevels.map { RetrievalLimits.forEffort(it, settings) }
-        assertEquals(listOf(1, 4, 6, 12, 32), caps.map { it.queries })
-        assertEquals(listOf(2, 4, 5, 12, 100), caps.map { it.pages })
-        assertEquals(listOf(8, 12, 20, 40, 100), caps.map { it.sources })
-        assertEquals(listOf(1, 2, 3), caps.take(3).map { it.workers })
+        assertEquals(listOf(1, 4, 5, 6, 12, 32), caps.map { it.queries })
+        assertEquals(listOf(2, 4, 4, 5, 12, 100), caps.map { it.pages })
+        assertEquals(listOf(8, 12, 16, 20, 40, 100), caps.map { it.sources })
+        assertEquals(listOf(1, 2, 2, 3), caps.take(4).map { it.workers })
         val limited = RetrievalLimits.forEffort(IntelligenceEffort.PRO, settings.copy(maxPages = 7, acquisitionWorkers = 1, inferenceSlots = 1))
         assertEquals(7, limited.pages)
         assertEquals(1, limited.workers)

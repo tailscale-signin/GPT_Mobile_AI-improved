@@ -63,7 +63,8 @@ internal object DocumentExtraction {
                     lastPage = data.getInt("lastPage").takeIf { it > 0 },
                     totalPages = data.getInt("totalPages").takeIf { it > 0 },
                     nextPage = data.getInt("nextPage").takeIf { it > 0 },
-                    warnings = data.getStringArrayList("warnings").orEmpty()
+                    warnings = data.getStringArrayList("warnings").orEmpty(),
+                    pageEnds = data.getIntArray("pageEnds")?.toList().orEmpty()
                 )
             }
         }

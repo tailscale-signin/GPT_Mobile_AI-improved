@@ -75,7 +75,8 @@ class GitHubAcceptancePublicationEvidenceTest {
 
     private suspend fun fact(fixture: Fixture, value: Int = 1): String {
         val id = fixture.book.snapshot().first.entries.first { it.value["call_id"] == JsonPrimitive("private-check-call") }.key
-        return """{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":$value}]}"""
+        val criterion = GitHubRequestCompletion.id(GitHubRequestCompletion.requirements(task).single())
+        return """{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":$value}],"requirement_claims":[{"requirement_id":"$criterion","claim_indexes":[0]}]}"""
     }
 
     private fun session(

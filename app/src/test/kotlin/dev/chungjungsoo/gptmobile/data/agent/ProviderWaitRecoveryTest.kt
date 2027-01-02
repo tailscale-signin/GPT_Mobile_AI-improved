@@ -59,6 +59,92 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ProviderWaitRecoveryTest {
+    @Test fun expirySettlementNeedsNoProfileOrEvidencePreparationAndPreservesPartialOutput() = runBlocking {
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            for (partial in listOf("", "Previously verified information.")) {
+                val fixture = Fixture()
+                try {
+                    fixture.initialize()
+                    val github = dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "p")
+                    val request = fixture.request.copy(chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(github = github))
+                    val scope = LocalMemoryWaitScope("run").also {
+                        it.toolCheckpoint = ToolBatchCheckpoint.forTurn(fixture.context.filesDir, 1, "1:1:p:memory-expiry-${java.util.UUID.randomUUID()}", persistent = true)
+                    }
+                    val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = Long.MAX_VALUE, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+                    assertTrue(fixture.store.deferMemory(request, failure, scope).waiting)
+                    val original = requireNotNull(fixture.dao.rawProviderWait("run"))
+                    val saved = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(original.checkpoint)
+                    val memory = requireNotNull(saved.localMemory)
+                    val deadline = memory.createdAtMillis + 1
+                    val expired = original.copy(checkpoint = fixture.codec.encodeToString(saved.copy(localMemory = memory.copy(taskDeadlineMillis = deadline))))
+                    fixture.dao.saveProviderWait(expired)
+                    val history = listOf(AssistantTimelineItem(AssistantTimelineItemType.TOOL, toolSequence = 1))
+                    fixture.dao.updateMessage(fixture.answer.copy(content = partial, timeline = history))
+                    coEvery { fixture.settings.fetchPlatformV2s() } throws IllegalStateException("expiry must not prepare profiles")
+                    coEvery { fixture.settings.getFeatureSettings() } throws IllegalStateException("expiry must not prepare policy")
+                    coEvery { fixture.workspace.protectedSynthesisCheckpoint(any()) } throws IllegalStateException("expiry must not hydrate evidence")
+
+                    assertTrue(fixture.store.expireLocalMemoryWait(expired.scope, deadline))
+                    assertEquals("BLOCKED", fixture.dao.rawRecoveryRun("run")?.status)
+                    val result = requireNotNull(fixture.dao.recoveryMessage(2))
+                    assertEquals(history, result.timeline.take(history.size))
+                    if (partial.isEmpty()) assertTrue(result.content.contains("time limit while waiting for memory")) else assertEquals(partial, result.content)
+                    val retained = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(requireNotNull(fixture.dao.rawProviderWait("run")).checkpoint)
+                    assertEquals(memory.toolCheckpoint, retained.localMemory?.toolCheckpoint)
+                    assertEquals(0, retained.resumeCount)
+                    assertEquals(JsonPrimitive("DEADLINE_EXPIRED"), retained.recoveryFailure?.get("memory_resume_reason"))
+                    assertEquals(failure.details(), retained.recoveryFailure?.get("original_interruption"))
+                    assertFalse(fixture.store.expireLocalMemoryWait(expired.scope, deadline + 1))
+                    assertEquals(result, fixture.dao.recoveryMessage(2))
+                } finally {
+                    fixture.database.close()
+                }
+            }
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+        }
+    }
+
+    @Test fun expirySettlementDoesNotChangeUnexpiredForeignOrAlreadyClaimedWaits() = runBlocking {
+        mockkObject(ProviderLimitResumeWorker.Companion)
+        try {
+            every { ProviderLimitResumeWorker.enqueue(any(), any(), any(), any()) } just Runs
+            coEvery { ProviderLimitResumeWorker.enqueueConfirmed(any(), any(), any(), any()) } just Runs
+            for (case in listOf("unexpired", "scope", "fence", "claimed", "mode", "version")) {
+                val fixture = Fixture()
+                try {
+                    fixture.initialize()
+                    val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay", requiredHeadroomBytes = 1024 * 1024, estimatedAllocationBytes = 1024 * 1024, authority = requireNotNull(fixture.decision().authority))
+                    assertTrue(fixture.store.deferMemory(fixture.request, failure, LocalMemoryWaitScope("run")).waiting)
+                    val original = requireNotNull(fixture.dao.rawProviderWait("run"))
+                    val saved = fixture.codec.decodeFromString<ProviderWaitCheckpoint>(original.checkpoint)
+                    val deadline = requireNotNull(saved.localMemory).taskDeadlineMillis
+                    val changed = when (case) {
+                        "fence" -> original.copy(fence = original.fence + 1)
+                        "mode" -> original.copy(checkpoint = fixture.codec.encodeToString(saved.copy(mode = ProviderWaitMode.INITIAL)))
+                        "version" -> original.copy(checkpoint = fixture.codec.encodeToString(saved.copy(version = 3)))
+                        else -> original
+                    }
+                    fixture.dao.saveProviderWait(changed)
+                    if (case == "claimed") fixture.dao.updateRunStatus("run", "QUEUED", null, null, null)
+                    val before = fixture.dao.rawRecoveryRun("run")
+                    val observedScope = if (case == "scope") "local-memory:another-run" else changed.scope
+                    assertFalse(fixture.store.expireLocalMemoryWait(observedScope, if (case == "unexpired") deadline - 1 else deadline))
+                    assertEquals(before, fixture.dao.rawRecoveryRun("run"))
+                    assertEquals(changed, fixture.dao.rawProviderWait("run"))
+                    assertEquals("", fixture.dao.recoveryMessage(2)?.content)
+                } finally {
+                    fixture.database.close()
+                }
+            }
+        } finally {
+            unmockkObject(ProviderLimitResumeWorker.Companion)
+        }
+    }
+
     @Test fun realProviderPreflightWaitCarriesTheMemoryWakeJournalAndDeadline() = runBlocking {
         val fixture = Fixture(token = "memory-bridge-${java.util.UUID.randomUUID()}")
         mockkObject(ProviderLimitResumeWorker.Companion)

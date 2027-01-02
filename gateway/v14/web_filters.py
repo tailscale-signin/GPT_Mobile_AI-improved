@@ -3,13 +3,14 @@ from datetime import date, datetime, timezone
 import json
 import os
 import re
+from contextlib import nullcontext
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from v14.web_crawl_policy import WebError, crawl_identity
 
 _KEYS = {'forceSearch', 'safeSearch', 'allowSearch', 'allowRead', 'includeDomains', 'excludeDomains', 'dateFrom', 'dateTo',
-         'includeUndated', 'timeZone', 'allowedLinks', 'language', 'region', 'maxPages', 'maxWorkers', 'maxCostMicrousd', 'queryOverride'}
+         'includeUndated', 'timeZone', 'allowedLinks', 'language', 'region', 'maxPages', 'maxWorkers', 'maxCostMicrousd', 'queryOverride', 'retainPerformance'}
 _SAFE = ('OFF', 'MODERATE', 'STRICT')
 _CONTEXT = [('language', ('language', 'search_lang', 'lang')), ('region', ('region', 'country'))]
 
@@ -44,7 +45,7 @@ def normalize(filters):
         result = dict(filters)
         if result.get('safeSearch', 'MODERATE') not in _SAFE:
             raise ValueError
-        for k in ('allowSearch', 'allowRead', 'includeUndated', 'forceSearch'):
+        for k in ('allowSearch', 'allowRead', 'includeUndated', 'forceSearch', 'retainPerformance'):
             if k in result and type(result[k]) is not bool:
                 raise ValueError
         for k in ('includeDomains', 'excludeDomains'):
@@ -193,6 +194,12 @@ def metering():
 
 def reserve_provider(stop, name, filters):
     """Record the reservation before I/O and retain uncertain charges after a failure."""
+    mutex = getattr(stop, 'mutex', None)
+    with mutex if hasattr(type(mutex), '__enter__') else nullcontext():
+        return _reserve_provider(stop, name, filters)
+
+
+def _reserve_provider(stop, name, filters):
     job = getattr(stop, 'job', None)
     if not isinstance(job, dict):
         job = {}

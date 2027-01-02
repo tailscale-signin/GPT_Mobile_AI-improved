@@ -2,6 +2,7 @@
 import base64
 import copy
 import json
+import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,10 @@ class PhotoBackend(Backend):
 
 
 class GatewayPhotoTests(unittest.TestCase):
+    # Windows runners can spend more than 20s completing the first durable turn.
+    # Keep a short loopback connect bound and the suite watchdog. Never resend a
+    # timed-out submission. Replays and result lookups keep their tighter limits.
+    turn_timeout = (3, 40 if os.name == 'nt' else 20)
     runtime = SimpleNamespace(LLAMA_BASE='http://127.0.0.1:8080', GATEWAY_INFERENCE_PROVIDER='LLAMA')
 
     def admit(self, data, runtime=None):
@@ -138,7 +143,7 @@ class GatewayPhotoTests(unittest.TestCase):
                 else:
                     parts.pop(0)
                 request['messages'][:0] = history
-                sent = requests.post(chat, json=request, timeout=20)
+                sent = requests.post(chat, json=request, timeout=self.turn_timeout)
                 self.assertEqual(200, sent.status_code, sent.text[:400])
                 self.assertEqual(parts, backend.last_payload['messages'][-1]['content'])
                 if conversation:
@@ -151,7 +156,7 @@ class GatewayPhotoTests(unittest.TestCase):
             followup['model'] = 'fixture'
             followup['gateway'].update(conversation_id=conversation, command_id='text')
             followup['gateway']['exclusive_execution']['version'] = 3
-            sent = requests.post(chat, json=followup, timeout=20)
+            sent = requests.post(chat, json=followup, timeout=self.turn_timeout)
             self.assertEqual(200, sent.status_code, sent.text[:400])
             self.assertNotIn('image_url', json.dumps(backend.last_payload))
             self.assertEqual(5, backend.model_requests)
@@ -169,19 +174,22 @@ class GatewayPhotoTests(unittest.TestCase):
             # Include a JPEG alongside the PNG and compare both payloads at the model socket.
             request['messages'][0]['content'][1]['image_url']['url'] = (
                 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==')
-            response = requests.post(base + '/v1/chat/completions', json=request, timeout=20)
+            response = requests.post(base + '/v1/chat/completions', json=request, timeout=self.turn_timeout)
             self.assertEqual(200, response.status_code, response.text[:600])
             self.assertEqual(request['messages'][-1]['content'], backend.last_payload['messages'][-1]['content'])
             self.assertFalse(backend.last_payload.get('tools'))
             self.assertNotIn('gateway', backend.last_payload)
             saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5)
+            self.assertEqual(200, saved.status_code)
             self.assertNotIn('base64,', saved.text)
-            self.assertEqual('RESPONSE_OBSERVED', saved.json()['job']['model_invocations'][0]['state'])
+            self.assertEqual(['RESPONSE_OBSERVED'], [call['state'] for call in saved.json()['job']['model_invocations']])
             replay = requests.post(base + '/v1/chat/completions', json=request, timeout=15)
+            self.assertEqual(200, replay.status_code)
             self.assertEqual(response.headers['X-Gateway-Job-ID'], replay.headers['X-Gateway-Job-ID'])
+            self.assertEqual(1, backend.model_requests)
             with patch.object(backend, 'vision', False):
                 request['gateway'].update(command_id='second', client_conversation_id='another')
-                blocked = requests.post(base + '/v1/chat/completions', json=request, timeout=20)
+                blocked = requests.post(base + '/v1/chat/completions', json=request, timeout=self.turn_timeout)
                 self.assertNotEqual(200, blocked.status_code)
                 self.assertIn('GATEWAY_VISION_UNAVAILABLE', blocked.text)
             self.assertEqual(1, backend.model_requests)

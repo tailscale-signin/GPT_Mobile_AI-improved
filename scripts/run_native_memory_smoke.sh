@@ -28,3 +28,6 @@ timeout 240s adb shell am instrument -w -r \
   | tee "$smoke_evidence/gguf-instrumentation.txt"
 python3 scripts/check_gguf_android_smoke.py "$smoke_evidence/gguf-instrumentation.txt"
 adb shell rm /data/local/tmp/stories15M-chatml.gguf /data/local/tmp/stories15M-jinja.gguf
+
+# Exact app and test APKs installed above. Reject skipped, missing and stale live-model receipts.
+python3 scripts/validation/ultra_android.py

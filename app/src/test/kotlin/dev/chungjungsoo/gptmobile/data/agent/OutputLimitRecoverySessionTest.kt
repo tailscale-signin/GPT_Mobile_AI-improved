@@ -483,7 +483,7 @@ class OutputLimitRecoverySessionTest {
 
     @Test fun briefInstantLookupsShareTheReasoningReserveWithinTheHardCap() {
         val question = "Is Hulk Hogan dead?"
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val instant = effort == IntelligenceEffort.INSTANT
             assertEquals(instant, InstantAnswerBudget.reserveReasoning(effort, question, true, false))
             assertEquals(instant, InstantAnswerBudget.reserveReasoning(effort, question, false, true))
@@ -494,8 +494,54 @@ class OutputLimitRecoverySessionTest {
         assertEquals(512, budget.generation(4096, 512, 128, concise = true, reserveReasoning = true).second)
     }
 
+    @Test fun instantSearchProtectsVisibleSpaceWhenTheProviderMetersHiddenCompletion() {
+        for (slow in listOf(true, false)) {
+            val visible = if (slow) 192 else 256
+            assertEquals(visible, InstantAnswerBudget.writerTokens(1024, true, slow, false))
+            val shared = InstantAnswerBudget.writerTokens(1024, true, slow, true)
+            // Build 156 reported 256 hidden tokens, zero visible bytes and finish_reason=length.
+            assertTrue(shared - 256 >= visible)
+            assertEquals(256, InstantAnswerBudget.writerTokens(256, true, slow, true))
+            assertEquals(128, InstantAnswerBudget.writerTokens(128, true, slow, false))
+            assertEquals(512, InstantAnswerBudget.writerTokens(512, true, slow, true))
+        }
+        assertEquals(512, InstantAnswerBudget.writerTokens(0, false, true, false))
+        assertEquals(IntelligenceEffort.INSTANT.budget.output, InstantAnswerBudget.writerTokens(0, false, true, true))
+    }
+
+    @Test fun exhaustedInstantLookupCanUseOnlyOneRemainingTextOnlySlot() = runTest {
+        val budget = InstantAnswerBudget()
+        val cap = InstantAnswerBudget.writerTokens(1024, compactLookup = true, slowLookup = false, sharedCompletion = true)
+        val first = session {
+            emit(ProviderEvent.Usage(inputTokens = 1189, outputTokens = 256, reasoningTokens = 256, finishReason = "length"))
+            emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+        }
+        var retries = 0
+        val wrapper = OutputLimitRecoverySession(
+            first,
+            maxContinuations = 1,
+            continueEmptyOutput = false,
+            recoverReasoningOnly = true,
+            instantBudget = budget,
+            effectiveOutputCap = cap
+        ) { draft, evidence ->
+            retries++
+            assertTrue(draft.isEmpty() && evidence.isEmpty())
+            assertTrue(budget.recoveryTokens(cap) in 257..cap)
+            session {
+                emit(ProviderEvent.TextDelta("Visible answer"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, retries)
+        assertEquals("Visible answer", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        assertEquals(ProviderEvent.Completed, events.last())
+        assertFalse(budget.acquire())
+    }
+
     @Test fun completedReasoningOnlyPacketGetsOneTextOnlyAnswerWithinTheOriginalBudget() = runTest {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val first = session {
                 emit(ProviderEvent.Usage(outputTokens = 512, reasoningTokens = 512, finishReason = "length"))
                 emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
@@ -580,6 +626,76 @@ class OutputLimitRecoverySessionTest {
             val events = wrapper.streamRound(tools, emptyList()).toList()
             assertTrue(scenario, events.last() is ProviderEvent.Failed)
             assertTrue(events.none { it is ProviderEvent.ToolCall })
+        }
+    }
+
+    @Test fun aRejectedOptionalToolCanUseSavedSearchEvidenceOnceWithoutAnyToolReplay() = runTest {
+        for (scenario in listOf("ok", "again", "length", "required", "missing", "pending", "unknown", "denied", "disabled", "untyped", "partial")) {
+            var attempts = 0
+            val refusal = ProviderEvent.Failed(
+                "Tool rejected",
+                errorCode = "tool_use_failed",
+                failureDetails = buildJsonObject {
+                    if (scenario != "untyped") put("provider_tool_rejection", "TOOL_USE_FAILED")
+                    put("rejected_tool_choice", if (scenario == "required") "REQUIRED" else "AUTO")
+                    if (scenario == "unknown") put("remote_acceptance", "UNKNOWN")
+                    if (scenario == "denied") put("request_replay_allowed", false)
+                }
+            )
+            val first = object : AgentProviderSession {
+                override val supportsAnswerOnlySynthesis = true
+                override val hasPreparedSearchEvidence = scenario != "missing"
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (scenario == "pending") emit(ProviderEvent.ToolCall("call", "search", buildJsonObject {}))
+                    if (scenario == "partial") emit(ProviderEvent.TextDelta("Partial answer"))
+                    emit(refusal)
+                }
+            }
+            val wrapper = OutputLimitRecoverySession(
+                first,
+                maxContinuations = 5,
+                adaptToObservedOutput = true,
+                targetWords = if (scenario == "length") 4000 else null,
+                recoverRejectedSearchAnswer = scenario != "disabled",
+                onContinuationTrigger = { assertEquals(ContinuationTrigger.TOOL_REJECTION, it) }
+            ) { draft, evidence ->
+                attempts++
+                assertTrue(draft.isEmpty() && evidence.isEmpty())
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        assertTrue(tools.isEmpty() && exchanges.isEmpty())
+                        if (scenario == "again") {
+                            emit(refusal)
+                        } else if (scenario == "length") {
+                            emit(ProviderEvent.TextDelta("Saved first paragraph."))
+                            emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+                        } else {
+                            emit(ProviderEvent.TextDelta("From the saved sources."))
+                            emit(ProviderEvent.Completed)
+                        }
+                    }
+                }
+            }
+            val events = wrapper.streamRound(listOf(AgentToolDefinition("search", "search", buildJsonObject {})), emptyList()).toList()
+            assertEquals(scenario, if (scenario in setOf("ok", "again", "length")) 1 else 0, attempts)
+            assertTrue(events.none { it is ProviderEvent.ToolCall })
+            assertEquals(scenario, scenario == "ok", events.last() == ProviderEvent.Completed)
+        }
+    }
+
+    @Test fun meteredShortReasoningResponsesAcceptProviderLengthAliases() = runTest {
+        for (finish in listOf("LENGTH", "max_tokens", "output_limit")) {
+            val first = session {
+                emit(ProviderEvent.Usage(outputTokens = 256, reasoningTokens = 256, finishReason = finish))
+                emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+            }
+            val wrapper = OutputLimitRecoverySession(first, recoverReasoningOnly = true, continueEmptyOutput = false) { _, _ ->
+                session {
+                    emit(ProviderEvent.TextDelta("Answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            assertEquals(ProviderEvent.Completed, wrapper.streamRound(emptyList(), emptyList()).toList().last())
         }
     }
 

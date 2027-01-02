@@ -12,6 +12,26 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_dispatched_builtin_failures_keep_the_public_operation_without_private_suffixes(self):
+        native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt').read_text()
+        declared = re.search(r'val operations = setOf\(([^)]+)\)', native)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', declared.group(1))), CONTEXT_ENUMS_V7["operation"])
+        for operation in ("delegate_to_model", "discover_available_tools", "read_recovery_context",
+                          "repository_workspace", "local_assist_plan", "show_photos"):
+            with self.subTest(operation=operation):
+                report = self.report(self.capture(values={"incident_phase": "tool_execution", "causal_failure_code": "APP_ERROR"}))
+                report["errorCode"] = "APP_ERROR"
+                context = report["context"]
+                context.update(operation=operation, dispatched=True, stage="tool_execution")
+                context["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - context.keys())
+                original = copy.deepcopy(report)
+                _, issue = issue_from_report(report)
+                self.assertIn(operation, issue["body"])
+                self.assertEqual(original, report)
+                context["operation"] += "__private"
+                with self.assertRaises(ReportError):
+                    issue_from_report(report)
+
     def test_permission_revision_and_silenced_capture_causes_roundtrip_as_closed_observations(self):
         native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt').read_text()
         self.assertIn('const val CAUSAL_IDENTITY_FEATURE = "' + capsule.CAUSAL_IDENTITY_FEATURE + '"', native)
@@ -1467,7 +1487,7 @@ class IncidentReportContractTest(unittest.TestCase):
 
     def test_every_claim_validation_stage_matches_the_producer_and_preserves_approved_bytes(self):
         stages = {"CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS",
-                  "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"}
+                  "CLAIM_INDEXES", "CRITERION_MAPPING", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"}
         root = Path(__file__).resolve().parents[1]
         producer = (root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt").read_text(encoding="utf-8")
         match = re.search(r"val validationStages = setOf\(([^)]+)\)", producer)
@@ -3055,6 +3075,22 @@ class IncidentReportContractTest(unittest.TestCase):
         self.assertIn("issue_number", issue["body"])
         self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
         self.assertLessEqual(len(json.dumps(capture, separators=(",", ":")).encode()), MAX_DIAGNOSTIC_BYTES)
+
+    def test_ci_source_digest_validation_keeps_only_the_closed_field_name_and_type(self):
+        fields = {
+            "native_tool_action": "logs", "validation_field_names": ["expected_source_sha256"],
+            "argument_field_names": ["action", "expected_source_sha256"],
+            "argument_field_types": ["STRING", "STRING"],
+        }
+        capture = self.capture(values=fields)
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        _, issue = issue_from_report(self.report(capture))
+        self.assertIn("expected_source_sha256", issue["body"])
+        with self.assertRaises(ValueError):
+            validate_diagnostics(self.capture(values={**fields, "expected_source_sha256": "private-invalid-value"}))
+        native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt').read_text()
+        names = re.search(r'val fieldNames = setOf\((.*?)\n    \)', native, re.S)
+        self.assertIn('expected_source_sha256', set(re.findall(r'"([^"\n]+)"', names.group(1))))
 
     def test_arbitrary_private_extensions_bad_types_and_misaligned_shapes_are_rejected(self):
         invalid = [

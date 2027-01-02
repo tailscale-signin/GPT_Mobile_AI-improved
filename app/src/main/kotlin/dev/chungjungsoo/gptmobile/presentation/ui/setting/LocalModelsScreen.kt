@@ -76,10 +76,14 @@ internal fun LocalMarketplaceScreen(
     onLinkFolder: () -> Unit = {},
     onNavigationClick: () -> Unit
 ) {
+    val runtimeSettings by runtimeViewModel.settings.collectAsStateWithLifecycle()
+    if (!runtimeSettings.localModelsEnabled) {
+        TextButton(onClick = onNavigationClick) { Text("Enable Local Models in Plugins & Tools") }
+        return
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val catalogStatus by viewModel.catalogStatus.collectAsStateWithLifecycle()
     val profiles by runtimeViewModel.profiles.collectAsStateWithLifecycle()
-    val runtimeSettings by runtimeViewModel.settings.collectAsStateWithLifecycle()
     val runtimeBusy by runtimeViewModel.busy.collectAsStateWithLifecycle()
     val runtimeStatus by runtimeViewModel.status.collectAsStateWithLifecycle()
     val requestDownload = rememberLocalModelDownloader(viewModel::onDownloadClick)

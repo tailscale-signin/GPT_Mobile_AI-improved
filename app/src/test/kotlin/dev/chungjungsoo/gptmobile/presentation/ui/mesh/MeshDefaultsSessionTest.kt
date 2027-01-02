@@ -3,12 +3,20 @@ package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 import android.app.Application
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioReceipt
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -36,6 +44,7 @@ class MeshDefaultsSessionTest {
     private val tripo = MutableStateFlow(false)
     private val probes = mutableListOf<Boolean>()
     private val jobs = mutableListOf<MeshRecord>()
+    private val checks = mutableListOf<String>()
     private var offers = listOf(alternate, preferred)
     private val session = MeshSession(
         RuntimeEnvironment.getApplication(),
@@ -50,9 +59,165 @@ class MeshDefaultsSessionTest {
             {},
             {},
             tripoOffer = { tripoEngine("fixture") },
-            tripoAccess = tripo
+            tripoAccess = tripo,
+            checkPhoto = { checks += it }
         )
     )
+
+    private val room = ChatRoomV2(id = 7, title = "Studio", createdAt = 101)
+    private val photoModel = StudioModel(StudioRoute.GATEWAY, "illustrator", "Studio", "selected", authority = "account")
+    private val photo = StudioImage("b", 7, "final.png", StudioRequest(photoModel, "local only"), StudioReceipt("image", "pc"), 512, 512, 2000L, 1L, jobId = "job")
+    private val source = TripoSource("job", "b", 7, 101L)
+
+    @Test
+    fun reconnectFromChatOnlyChecksTheOriginalPhotoAndKeepsItsViewer() {
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(room.id, room.createdAt)
+        val row = MeshRecord(
+            title = "Image Studio model", roomId = room.id, roomCreated = room.createdAt,
+            operation = "generate", refs = 1, imageShortcut = true, tripoSources = listOf(source),
+            engine = preferred.copy(cloud = false), phase = "running", percent = 85, status = "Waiting to reconnect"
+        ).let { it.copy(remote = it.id) }
+        session.records.value = listOf(row)
+        session.checkPhoto(row)
+        idle()
+        assertEquals(listOf(row.id), checks)
+        assertTrue(jobs.isEmpty())
+        assertTrue(probes.isEmpty())
+        assertFalse(session.visible)
+        assertEquals(row.id, session.inlineModel)
+        val done = row.copy(phase = "done", file = "model.glb")
+        session.records.value = listOf(done)
+        repeat(2) { session.selectInChat(done, false) }
+        assertNull(session.inlineModel)
+        repeat(2) { session.selectInChat(done, true) }
+        assertEquals(done.id, session.inlineModel)
+        session.bindLinkRoom(room.id, room.createdAt + 1)
+        session.selectInChat(done, true)
+        assertNull(session.inlineModel)
+        assertEquals(listOf(row.id), checks)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun oneTapUsesTheImagePcOnceAndExpandsTheResultWithoutOpeningPaidReview() {
+        offers = listOf(preferred.copy(idleSwitch = true, modelId = "trellis_2.safetensors"))
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(room.id, room.createdAt)
+        session.afterTurn = 12
+        val accepted = mutableListOf<String>()
+        fun start() = session.convertImage(photo, defaults.mesh, { source }, { room }, { accepted.add(it.id) }, { error(it) })
+        start()
+        idle()
+        val row = jobs.single()
+        assertEquals(listOf(false), probes)
+        assertEquals(listOf(row.id), accepted)
+        assertEquals(12, row.afterTurn)
+        assertEquals(defaults.mesh, row.options)
+        assertEquals(listOf(source), row.tripoSources)
+        assertTrue(row.imageShortcut)
+        assertFalse(session.visible)
+        assertEquals(row.id, session.inlineModel)
+        session.records.value = listOf(row)
+        start()
+        idle()
+        assertEquals(1, jobs.size)
+        assertEquals(row.id, session.detail)
+        session.dismiss()
+        val done = row.copy(file = "model.glb", phase = "done")
+        session.records.value = listOf(done)
+        session.previewInChat(done)
+        assertNull(session.inlineModel)
+        session.previewInChat(done)
+        assertEquals(done.id, session.inlineModel)
+        assertTrue(session.canExport(done))
+        session.bindLinkRoom(room.id, room.createdAt + 1)
+        assertFalse(session.canExport(done))
+        assertNull(session.inlineModel)
+    }
+
+    @Test
+    fun cancellingConnectionOrLeavingRoomNeverStartsAnUpload() {
+        val pending = CompletableDeferred<List<MeshEngine>>()
+        val contacted = mutableListOf<String?>()
+        val localSession = MeshSession(
+            RuntimeEnvironment.getApplication(),
+            MeshJobs(
+                { error("Unexpected disk access") },
+                {},
+                { error("Must not contact unrelated Gateways") },
+                { row, _ -> jobs += row },
+                {},
+                {},
+                discoverForImage = { uid ->
+                    contacted += uid
+                    pending.await()
+                }
+            )
+        )
+        try {
+            localSession.applyDefaults(defaults)
+            localSession.bindLinkRoom(7, 101)
+            fun start() = localSession.convertImage(photo, defaults.mesh, { source }, { room }, { error("Unexpected job") }, { error(it) })
+            start()
+            idle()
+            assertTrue(localSession.connectingImage)
+            localSession.cancelImageConnection()
+            assertFalse(localSession.busy)
+            assertNull(localSession.preparingImage)
+            start()
+            idle()
+            localSession.bindLinkRoom(7, 999)
+            pending.complete(listOf(preferred.copy(cloud = false, idleSwitch = true)))
+            idle()
+            assertEquals(listOf("selected", "selected"), contacted)
+            assertFalse(localSession.busy)
+            assertNull(localSession.preparingImage)
+            assertTrue(jobs.isEmpty())
+        } finally {
+            localSession.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun reviewedLocalSelectionStillReplacesTheTappedPhoto() {
+        val first = preferred.copy(cloud = false, idleSwitch = true, modelId = "one.safetensors")
+        val second = first.copy(modelId = "two.safetensors")
+        offers = listOf(first, second)
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(7, 101)
+        session.convertImage(photo, defaults.mesh, { source }, { room }, { error("Ambiguous auto selection") }, { error(it) })
+        idle()
+        assertTrue(session.visible)
+        assertNull(session.engine)
+        assertTrue(jobs.isEmpty())
+        session.chooseEngine(second)
+        session.submit({ room }) { row, _ -> session.returnToChat(row) }
+        idle()
+        val row = jobs.single()
+        assertTrue(row.imageShortcut)
+        assertEquals(listOf(source), row.tripoSources)
+        assertEquals(second, row.engine)
+        assertEquals(row.id, session.inlineModel)
+        assertFalse(session.visible)
+    }
+
+    @Test
+    fun changedRoomAndDisabledStudioCannotSubmitImageShortcut() {
+        offers = listOf(preferred.copy(idleSwitch = true, modelId = "trellis_2.safetensors"))
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(7, 101)
+        val failures = mutableListOf<String>()
+        fun start() = session.convertImage(photo, defaults.mesh, { source }, { room.copy(createdAt = 999) }, { error("Wrong room") }, { failures.add(it) })
+        start()
+        idle()
+        assertEquals(1, failures.size)
+        session.applyDefaults(defaults.copy(meshEnabled = false))
+        start()
+        idle()
+        assertEquals(listOf(false), probes)
+        assertTrue(jobs.isEmpty())
+    }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -100,6 +265,18 @@ class MeshDefaultsSessionTest {
         idle()
         assertNull(session.engine)
         assertTrue(session.error.orEmpty().contains("unavailable"))
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun disablingImagesDoesNotBlockAnAlreadyAcceptedModelDownload() {
+        val held = MeshRecord(title = "Saved reference", phase = "unsent", imageShortcut = true, engine = preferred.copy(cloud = false))
+        session.applyDefaults(defaults.copy(imageEnabled = false))
+        assertFalse(session.canResume(held))
+        assertTrue(session.canResume(held.copy(phase = "paused", remote = held.id)))
+        session.applyDefaults(defaults)
+        assertTrue(session.canResume(held))
+        assertTrue(probes.isEmpty())
         assertTrue(jobs.isEmpty())
     }
 

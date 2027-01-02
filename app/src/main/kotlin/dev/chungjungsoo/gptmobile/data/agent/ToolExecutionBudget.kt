@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery
+import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
+import dev.chungjungsoo.gptmobile.data.github.githubReadFacade
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -42,6 +45,43 @@ class ToolExecutionBudget(
     private val attempts = AtomicInteger()
     private val invocationIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val failures = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+    private val staleInventories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    // Only remember the rejected read identity. Neither the remote response nor
+    // a replacement head is authority for another request or a mutation.
+    private fun inventoryKey(definition: AgentToolDefinition, arguments: JsonObject): String? {
+        val name = definition.name
+        if (name.githubOperationFamily() != "github_pr" ||
+            arguments["action"] != JsonPrimitive("context") ||
+            arguments["review_inventory"] != JsonPrimitive(true) ||
+            "view_cursor" in arguments
+        ) {
+            return null
+        }
+        val head = GitHubInventoryQuery.commitSha(arguments["expected_head_sha"]) ?: return null
+        val base = GitHubInventoryQuery.commitSha(arguments["expected_base_sha"]) ?: return null
+        // Native calls may inherit both selectors from their selected workspace.
+        // Never complete a partial selector or let an explicit foreign read inherit it.
+        val repository = if ("owner" !in arguments && "repo" !in arguments) {
+            definition.githubSelectedRepository ?: return null
+        } else {
+            fun part(key: String) = (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val owner = part("owner") ?: return null
+            val repo = part("repo") ?: return null
+            "$owner/$repo"
+        }
+        if (repository.count { it == '/' } != 1 || repository.split('/').any { it.isBlank() }) return null
+        val pull = (arguments["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val identity = buildJsonObject {
+            put("tool", name.githubReadFacade())
+            put("repository", repository.lowercase(java.util.Locale.ROOT))
+            put("pull_number", pull)
+            put("head", head)
+            put("base", base)
+        }
+        return dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(identity)
+    }
+
     private val argumentRepairs = ToolArgumentRepairBudget()
     private val semanticArgumentRejections = java.util.concurrent.ConcurrentHashMap<String, AgentToolResult>()
     private val completed = AtomicInteger()
@@ -91,7 +131,14 @@ class ToolExecutionBudget(
 
     fun usedCalls(): Int = calls.get()
 
-    fun remainingCalls(): Int? = if (limits.researchAcquisition && !combinedMode || executionLimit == Int.MAX_VALUE) null else (executionLimit - calls.get()).coerceAtLeast(0)
+    fun remainingCalls(): Int? = when {
+        // GitHub continuation treats null as an unavailable admission observation.
+        // Its accepted unlimited policy is known, and must retain the same sentinel
+        // used by the runner instead of silently becoming an exhausted task.
+        limits.githubTask && executionLimit == Int.MAX_VALUE -> ToolBudgetPolicy.remainingAllowance(executionLimit, calls.get())
+        limits.researchAcquisition && !combinedMode || executionLimit == Int.MAX_VALUE -> null
+        else -> (executionLimit - calls.get()).coerceAtLeast(0)
+    }
 
     fun canExecute(): Boolean = (independentResultCapacity || remainingBytes.get() > 0) && !callBudgetIsExhausted()
     fun remainingOutputBytes(): Int = if (independentResultCapacity) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.get().coerceAtLeast(0)
@@ -355,6 +402,24 @@ class ToolExecutionBudget(
                     return { withBudgetState(contractIdentity.attach(rejected, executed = false)) }
                 }
             }
+            if (staleInventories.isNotEmpty() && inventoryKey(tool.definition, arguments)?.let(staleInventories::contains) == true) {
+                val stale = ToolResultEnvelope.error(
+                    callId,
+                    "EVIDENCE_REVISION_MISMATCH",
+                    "This PR revision pair was already rejected. Refresh PR metadata without review_inventory, then check the accepted branch and revision before resuming."
+                ).copy(
+                    executionReceipt = buildJsonObject {
+                        put("failed_stage", "tool_precheck")
+                        put("reason_code", "EVIDENCE_REVISION_MISMATCH")
+                        put("phase", "PRECHECK_REJECTED")
+                        put("dispatched", false)
+                        put("retry_same_inventory", false)
+                        put("next_action", "REFRESH_PR_METADATA")
+                        put("requires_reconciliation", false)
+                    }
+                )
+                return { withBudgetState(contractIdentity.attach(stale, executed = false)) }
+            }
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
@@ -612,7 +677,19 @@ class ToolExecutionBudget(
                 val sharedContext = physicalContext?.let { CombinedToolDispatchScope(it, physicalIdentity) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val intentScope = taskIntent?.let { dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope(it, currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope]) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val metadataScope = currentCoroutineContext()[ToolMetadataBudgetScope] ?: ToolMetadataBudgetScope(metadataBudget)
-                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + metadataScope + phoneInterruption + intentScope) {
+                // Let the native page reader settle its health lease before the
+                // outer tool watchdog cancels it. Keep any earlier parent deadline.
+                val parentReadDeadline = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline]
+                val readDeadline = if (tool.definition.name == "read_url" && limits.toolTimeoutMillis < Long.MAX_VALUE) {
+                    if (parentReadDeadline != null && parentReadDeadline.remainingMillis() <= limits.toolTimeoutMillis) {
+                        parentReadDeadline
+                    } else {
+                        dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline(limits.toolTimeoutMillis)
+                    }
+                } else {
+                    kotlin.coroutines.EmptyCoroutineContext
+                }
+                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + metadataScope + phoneInterruption + intentScope + readDeadline) {
                     currentCoroutineContext().ensureActive()
                     dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
                     physicalToolStarted = true
@@ -661,7 +738,7 @@ class ToolExecutionBudget(
                         return@withPermit failure(message).copy(outputBudgetExhausted = true, outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS, traceContent = ToolResultContent.Text(message))
                     }
                     val remainingToolBytes = toolOutputBytes()
-                    withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
+                    withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes, githubFirstPage(limits, remainingToolBytes))) {
                         withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
                     }
                         ?: phoneInterruption.close() ?: if (replayableRead
@@ -730,6 +807,9 @@ class ToolExecutionBudget(
                     synchronized(semanticArgumentRejections) {
                         if (semanticArgumentRejections.size < 128) semanticArgumentRejections.putIfAbsent(signature, normalizedResult)
                     }
+                }
+                if (normalizedResult.isError && normalizedResult.errorCode == "EVIDENCE_REVISION_MISMATCH" && staleInventories.size < 128) {
+                    inventoryKey(tool.definition, arguments)?.let(staleInventories::add)
                 }
                 recordReconciliation(normalizedResult)
                 if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
@@ -1058,7 +1138,10 @@ class ToolExecutionBudget(
         } else if (preserveSuccessfulHandoff) {
             Int.MAX_VALUE
         } else {
-            minOf(16 * 1024, outputByteLimit.get())
+            // The view has already chosen how much of this result the model sees. Cutting it again would
+            // leave a page that claims to be complete.
+            val githubPage = ((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("schema") == JsonPrimitive(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews.SCHEMA)
+            minOf(if (githubPage) maxOf(16 * 1024, limits.githubFirstPageBytes + 4 * 1024) else 16 * 1024, outputByteLimit.get())
         }
         val chargedBytes = minOf(size, resultAllowance)
         val sharedAvailable = if (independentResults) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.getAndUpdate { (it.toLong() - chargedBytes).coerceAtLeast(0).toInt() }.coerceAtLeast(0)
@@ -1207,6 +1290,9 @@ class ToolExecutionBudget(
         const val MINIMUM_SOURCE_RESULT_BYTES = 256
 
         // Share an excerpt allowance without sending a source request for unusable scraps.
+        /** One result may use at most a quarter of what is left for all of them. */
+        private fun githubFirstPage(limits: AgentRunLimits, remainingBytes: Int) = minOf(limits.githubFirstPageBytes, remainingBytes / 4).coerceAtLeast(8 * 1024)
+
         fun sourceExcerptAllowance(totalBytes: Int) = minOf(totalBytes, 16 * 1024, (totalBytes / 4).coerceAtLeast(256))
 
         const val DELEGATION_TOOL_NAME = "delegate_to_model"
@@ -1237,6 +1323,6 @@ internal fun truncateUtf8(text: String, maxBytes: Int): String {
 }
 
 /** Reaches page readers through measured/authorized wrappers without altering tool arguments. */
-internal class ToolOutputAllowance(val bytes: Int, val remainingToolBytes: Int = bytes) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class ToolOutputAllowance(val bytes: Int, val remainingToolBytes: Int = bytes, val githubFirstPageBytes: Int = 8 * 1024) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolOutputAllowance>
 }

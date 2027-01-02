@@ -56,9 +56,9 @@ internal fun ReplyPredictionPanel(
             style = MaterialTheme.typography.bodyMedium
         )
         val rule = when {
-            snapshot.settings.sameChatOnly -> "Only this chat is used. Phrases from other chats stay hidden."
+            snapshot.settings.sameChatOnly && !snapshot.settings.reviewBeforeRecall -> "Only this chat is used. Automatic wording needs three similar replies here."
             snapshot.settings.reviewBeforeRecall -> "Review before recall is on. Only wording you explicitly remember can appear."
-            else -> "Automatic suggestions need three independently written replies across at least two chats."
+            else -> "Eligible English chats can show a starter suggestion while Nexus learns. Personalized wording needs three similar replies across at least two chats."
         }
         Text(
             "$rule Private and temporary chats are always excluded.",

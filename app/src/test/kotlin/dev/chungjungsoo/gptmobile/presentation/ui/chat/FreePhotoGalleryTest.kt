@@ -61,6 +61,30 @@ class FreePhotoGalleryTest {
     }
 
     @Test
+    fun decodedPreviewNeedsBothDrawAndClippedViewportBounds() {
+        val events = mutableListOf<String>()
+        val delivery = PhotoDeliveryObservation { events += it }
+        delivery.positioned(100, 100, 0f, 0f)
+        delivery.drawn()
+        delivery.positioned(100, 100, 20f, 100f)
+        assertEquals(listOf("PREVIEW_PLACED", "PREVIEW_DRAWN"), events)
+        delivery.positioned(100, 100, 100f, 60f)
+        delivery.positioned(100, 100, 100f, 100f)
+        delivery.drawn()
+        assertEquals(listOf("PREVIEW_PLACED", "PREVIEW_DRAWN", "PREVIEW_DRAWN_IN_VIEWPORT"), events)
+    }
+
+    @Test
+    fun placementAloneDoesNotCountAsVisualDelivery() {
+        val events = mutableListOf<String>()
+        val delivery = PhotoDeliveryObservation { events += it }
+        delivery.positioned(120, 100, 120f, 100f)
+        assertEquals(listOf("PREVIEW_PLACED"), events)
+        delivery.drawn()
+        assertEquals(listOf("PREVIEW_PLACED", "PREVIEW_DRAWN", "PREVIEW_DRAWN_IN_VIEWPORT"), events)
+    }
+
+    @Test
     fun galleryOpensInPlaceAndOnlyExplicitLinkTapsLeaveChat() {
         render()
         compose.onNodeWithText("France").assertIsDisplayed()
@@ -91,14 +115,47 @@ class FreePhotoGalleryTest {
     }
 
     @Test
-    fun expiredPreviewRetainsAttributionAndPageWithoutAutomaticNavigation() {
+    fun singlePhotoShowsRealFileDimensionsAndNoRedundantPagingControls() {
+        val preview = paris.copy(previewWidth = 1280, previewHeight = 960)
+        groups = listOf(PhotoGroup("France", listOf(preview)))
+        render()
+        compose.onNodeWithText(preview.title).performClick()
+        compose.onNodeWithText("1280 × 960 px", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous photo").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Next photo").assertDoesNotExist()
+        compose.onNodeWithText("1 / 1").assertDoesNotExist()
+        compose.onNodeWithText("Open source").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun unavailablePhotoRetainsAttributionAndPageWithoutAutomaticNavigation() {
         groups = listOf(PhotoGroup("France", listOf(paris)))
         render(available = false)
-        compose.onNodeWithText("Preview expired").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Photo unavailable").assertIsDisplayed().performClick()
         compose.onNodeWithText("Lou · WordPress via Openverse").assertIsDisplayed()
         assertEquals(emptyList<String>(), opened)
         compose.onNodeWithText("Open source").performClick()
         assertEquals(listOf(paris.page), opened)
+    }
+
+    @Test
+    fun failedPreviewCanBeRetriedWithoutLeavingTheAnswer() {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        var calls = 0
+        compose.setContent {
+            MaterialTheme {
+                AnswerPhotoRow(PhotoGroup("Paris", listOf(paris)), showTitle = false, loadPreview = {
+                    if (++calls == 1) null else bitmap
+                })
+            }
+        }
+        compose.onNodeWithText("Photo unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithContentDescription(paris.title).assertIsDisplayed()
+        compose.onNodeWithText("Photo unavailable").assertDoesNotExist()
+        assertEquals(2, calls)
+        assertEquals(emptyList<String>(), opened)
     }
 
     @Test
@@ -109,5 +166,19 @@ class FreePhotoGalleryTest {
         compose.onNodeWithText("Open source").assertIsNotEnabled()
         compose.onNodeWithText("CC BY").assertIsDisplayed()
         assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun answerRowNamesItsSourceAndOpensTheSameViewer() {
+        val bitmap = Bitmap.createBitmap(32, 20, Bitmap.Config.ARGB_8888)
+        compose.setContent {
+            MaterialTheme { AnswerPhotoRow(PhotoGroup("Paris", listOf(paris, coast)), showTitle = false, loadPreview = { bitmap }) }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Paris").assertDoesNotExist()
+        compose.onNodeWithText("Lou").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Seine at dusk").performClick()
+        compose.onNodeWithContentDescription("Close photo viewer").assertIsDisplayed()
+        compose.onNodeWithText("Open source").assertIsDisplayed()
     }
 }

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.mcp
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -39,6 +40,14 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [34], qualifiers = "w360dp-h800dp")
 class MarketplaceBrowserTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun gatewayIsASeparateMarketplaceDestination() {
+        val selected = mutableStateOf(MarketplaceTab.PLUGINS)
+        compose.setContent { MaterialTheme { MarketplaceTabs(selected.value) { selected.value = it } } }
+        compose.onNodeWithText("Gateway").assertIsDisplayed().performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(MarketplaceTab.GATEWAY, selected.value) }
+        compose.onNodeWithText("Plugins").performClick().assertIsSelected()
+    }
     private val features = MutableStateFlow(AppFeatureSettings())
     private val marketplace = mockk<MarketplaceViewModel>(relaxed = true)
     private val connections = mockk<ToolConnectionsViewModel>(relaxed = true)

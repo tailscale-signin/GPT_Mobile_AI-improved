@@ -79,6 +79,10 @@ data class AssistTask(
     val homeOnly: Boolean = false,
     val profileRevision: String = ""
 ) {
+    /** Recurring briefings can reuse a chat while an older Home card is still on screen. */
+    internal fun dismissDelivery(shown: AssistTask): AssistTask =
+        if (chat == shown.chat && deliveredAt == shown.deliveredAt) copy(unread = false) else this
+
     fun eligible(now: Long, manual: Boolean) = !paused && !completed && (now >= due || manual && search)
 }
 
@@ -304,16 +308,32 @@ class AssistStore @Inject constructor(
             val chat = if (body == null) {
                 null
             } else {
-                val room = ChatRoomV2(title = "Virtual Assist · " + AssistBriefing.plain(subject).take(64), enabledPlatform = listOf(updated.profile))
-                val id = db.chatRoomDao().addChatRoom(room).toInt()
-                db.chatPlatformModelDao().upsertChatPlatformModel(ChatPlatformModelV2(id, updated.profile, model))
+                // Continue only our own recurring briefing, on the same saved route.
+                val receipt = buildJsonObject { put("task", entry.id) }.toString()
+                val previous = updated.chat?.takeIf { updated.search && updated.hours > 0L }?.let { chatId ->
+                    val marker = workspace.dao.get("assist-chat:task:$chatId")
+                    if (marker?.kind != "assist_chat" || marker.chatId != chatId || marker.payload != receipt) return@let null
+                    val room = db.chatRoomDao().getChatRoom(chatId) ?: return@let null
+                    if (room.isTemporary || room.isArchived || room.privacyModeEnabled || room.privacyModeLocked || room.activePlatform != listOf(updated.profile)) return@let null
+                    val binding = db.chatPlatformModelDao().getByChatId(chatId).singleOrNull()
+                    room.takeIf { binding?.platformUid == updated.profile && binding.model == model }
+                }
+                val id = if (previous == null) {
+                    val room = ChatRoomV2(title = "Virtual Assist · " + AssistBriefing.plain(subject).take(64), enabledPlatform = listOf(updated.profile))
+                    val created = db.chatRoomDao().addChatRoom(room).toInt()
+                    db.chatPlatformModelDao().upsertChatPlatformModel(ChatPlatformModelV2(created, updated.profile, model))
+                    created
+                } else {
+                    db.chatRoomDao().editChatRoom(previous.copy(updatedAt = System.currentTimeMillis() / 1000))
+                    previous.id
+                }
                 val dao = db.messageDao()
                 val prompt = if (updated.search) "Follow this topic" else "Remind me"
                 dao.addMessages(MessageV2(chatId = id, content = "$prompt · $subject", platformType = null))
-                val parent = dao.rawLoadMessages(id).single().id
+                val parent = dao.latestUserId(id).also { check(it > 0) }
                 dao.addMessages(MessageV2(chatId = id, content = body, platformType = updated.profile, linkedMessageId = parent))
                 // Synthetic prompts are not user questions. Keep every delivery out of interest and routine learning.
-                workspace.dao.save(WorkspaceRecord("assist-chat:task:$id", "assist_chat", "Virtual Assist", "{}", chatId = id))
+                workspace.dao.save(WorkspaceRecord("assist-chat:task:$id", "assist_chat", "Virtual Assist", receipt, chatId = id))
                 id
             }
             val task = if (chat == null) updated else updated.copy(chat = chat, unread = true, deliveredAt = System.currentTimeMillis())
@@ -406,7 +426,8 @@ class AssistWorker @AssistedInject constructor(
     private val privacy: PrivacyModeStore,
     private val notifications: NotificationManager,
     private val vault: javax.inject.Provider<FactVaultRepository>,
-    private val feed: javax.inject.Provider<AssistFeedStore>
+    private val feed: javax.inject.Provider<AssistFeedStore>,
+    private val resolver: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver>? = null
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
@@ -474,9 +495,6 @@ class AssistWorker @AssistedInject constructor(
             } catch (_: SecretVaultException) {
                 null
             } ?: return deferred("Recreate this task on this device")
-            if (settings.getFeatureSettings().voiceChatTurnedOff) {
-                return deferred("Enable Voice mode to resume Virtual Assistant")
-            }
             val profiles = settings.fetchPlatformV2s()
             val profile = AssistProfileResolver.taskProfile(profiles, task.profile, task.profileRevision)
                 ?: return deferred("Review the task’s AI profile and model")
@@ -492,10 +510,23 @@ class AssistWorker @AssistedInject constructor(
                 if (!AssistProfileResolver.canSearch(profile, features)) return deferred("Check Web Search, background work and profile access")
                 val safe = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
                 val effort = access.second.preferences.intelligence.availableWhen(features.ultraIntelligenceEnabled)
+                val pin = access.second.preferences.searchConnection
+                val route = if (pin.isEmpty()) {
+                    null
+                } else {
+                    if (features.spendBudget.enforced || profile.uid != access.second.preferences.profile) return deferred("Review the search connection and profile")
+                    resolver?.get()?.assistSearch(profile.uid, pin) ?: return deferred("Review the search connection")
+                }
+                when (route?.searchPreflight?.invoke()) {
+                    null -> Unit
+                    "cooldown" -> return deferred("Search is cooling down · Retrying later")
+                    else -> return deferred("Review the search connection")
+                }
                 suspend fun searchAllowed(): Boolean {
                     if (!access.second.preferences.publicChecks || !feed.get().current(access.first, policy.revision)) return false
                     val latest = settings.getFeatureSettings()
-                    return store.options.value == options &&
+                    return (route == null || !latest.spendBudget.enforced && route.canReuseResult?.invoke() == true) &&
+                        store.options.value == options &&
                         workspace.dao.get(id) == entry &&
                         AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) == profile &&
                         AssistProfileResolver.canSearch(profile, latest) &&
@@ -503,7 +534,7 @@ class AssistWorker @AssistedInject constructor(
                         access.second.preferences.intelligence.availableWhen(latest.ultraIntelligenceEnabled) == effort &&
                         liveGrant()
                 }
-                val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
+                val search = route?.tool ?: WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
                 if (store.options.value != options || workspace.dao.get(id) != entry) return Result.success()
                 if (!searchAllowed()) return deferred("Review search permission")
                 val limit = AssistRefreshLimit.forEffort(effort)

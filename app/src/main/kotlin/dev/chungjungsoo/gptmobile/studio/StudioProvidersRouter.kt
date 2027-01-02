@@ -57,14 +57,13 @@ internal class StudioRouterPolicy(val routing: OpenRouterProviderRouting, settin
             routing.allowFallbacks?.let { put("allow_fallbacks", it) }
             val automatic = when (quality) {
                 StudioQuality.INSTANT -> "latency"
-                StudioQuality.PRO, StudioQuality.ULTRA -> "price"
                 else -> null
             }
             (routing.sort ?: automatic?.takeIf { routing.order.isNullOrEmpty() })?.let { put("sort", it) }
         }
         if (noStorage) put("zdr", true)
         if (routing.dataCollection == "deny") put("data_collection", "deny")
-        if (mask != null && model.supportsMask && model.id.startsWith("black-forest-labs/")) {
+        if (mask != null && model.supportsMask && model.maskTransport == "provider") {
             putJsonObject("options") {
                 putJsonObject(model.family) { put("mask", "data:image/png;base64,$mask") }
             }
@@ -78,8 +77,31 @@ private fun routerDetails(pathId: String): String {
 }
 
 /** Pricing belongs to the individual serving endpoint. No token-price assumption is made for images. */
-internal suspend fun StudioTransport.routerModels(uid: String, preferred: String, policy: StudioRouterPolicy): List<StudioModel> {
-    val entries = json("/images/models", limit = 5_000_000).listAt("data")
+internal suspend fun StudioTransport.routerModels(
+    uid: String,
+    preferred: String,
+    policy: StudioRouterPolicy,
+    onPartial: (dedicatedFailed: Boolean, generalFailed: Boolean) -> Unit = { _, _ -> }
+): List<StudioModel> {
+    val (dedicatedResult, generalResult) = coroutineScope {
+        suspend fun catalog(path: String): Result<List<JsonObject>> = try {
+            Result.success(json(path, limit = 5_000_000).listAt("data"))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+        val dedicated = async { catalog("/images/models") }
+        val general = async { catalog("/models?output_modalities=image") }
+        dedicated.await() to general.await()
+    }
+    if (dedicatedResult.isFailure && generalResult.isFailure) {
+        throw checkNotNull(dedicatedResult.exceptionOrNull())
+    }
+    if (dedicatedResult.isFailure || generalResult.isFailure) {
+        onPartial(dedicatedResult.isFailure, generalResult.isFailure)
+    }
+    val entries = dedicatedResult.getOrDefault(emptyList())
         .mapNotNull { entry -> routerImageModel(entry, uid)?.let { it to entry } }
         .distinctBy { it.first.id }
         .sortedBy {
@@ -91,7 +113,7 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
                 2
             }
         }
-    // Avoid dozens of endpoint requests on opening the picker. Resolve other selections before dispatch.
+    // Avoid dozens of endpoint requests on opening the picker. Verify other models on demand.
     val detailed = coroutineScope {
         entries.take(4).map { (model, summary) ->
             async {
@@ -108,28 +130,83 @@ internal suspend fun StudioTransport.routerModels(uid: String, preferred: String
             }
         }.awaitAll().filterNotNull().toMap()
     }
-    return entries.flatMap { (model, _) -> detailed[model.id] ?: listOf(model) }
+    val dedicated = entries.flatMap { (model, _) ->
+        val endpoints = detailed[model.id]
+        when {
+            endpoints == null -> listOf(model.copy(unavailableReason = STUDIO_ENDPOINT_VERIFICATION_REQUIRED))
+            endpoints.isEmpty() -> listOf(model.copy(unavailableReason = "No endpoint matches this profile"))
+            else -> endpoints
+        }
+    }
+    val merged = mergeRouterImageCatalog(dedicated, generalResult.getOrDefault(emptyList()), uid, preferred)
+    if (merged.isEmpty() && (dedicatedResult.isFailure || generalResult.isFailure)) {
+        throw checkNotNull(dedicatedResult.exceptionOrNull() ?: generalResult.exceptionOrNull())
+    }
+    return merged
+}
+
+/** User-entered IDs are discovered through a read-only request; no speculative paid probe. */
+internal suspend fun StudioTransport.lookupRouterImageModel(
+    id: String,
+    uid: String,
+    policy: StudioRouterPolicy
+): List<StudioModel> {
+    require(routerModelId.matches(id)) { "Enter an OpenRouter model ID in author/model format." }
+    val summary = buildJsonObject {
+        put("id", id)
+        put("name", id)
+    }
+    val endpoints = try {
+        json(routerDetails(id)).listAt("endpoints")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: StudioHttpFailure) {
+        if (failure.code != 404) throw failure
+        null
+    }
+    // A successful dedicated lookup with no eligible endpoint is not a chat-model discovery.
+    // Only an absent dedicated model may be considered through the secondary catalog.
+    if (endpoints != null) {
+        return endpoints.filter(policy::eligible).mapNotNull { routerImageModel(summary, uid, it) }
+            .distinctBy { it.key }
+    }
+    val general = json("/models?output_modalities=image", limit = 5_000_000).listAt("data")
+        .filter { it.textAt("id") == id }
+    return mergeRouterImageCatalog(emptyList(), general, uid, id)
 }
 
 /** Recheck capabilities and profile restrictions for this exact endpoint before a paid POST. */
 internal suspend fun StudioTransport.routerEndpoint(request: StudioRequest, policy: StudioRouterPolicy): StudioModel {
     val model = request.model
+    require(!model.chatImage && model.unavailableReason.isBlank()) { "Refresh models and choose an available image endpoint." }
     val summary = buildJsonObject {
         put("id", model.id)
         put("name", model.label)
     }
-    val endpoints = json(routerDetails(model.id)).listAt("endpoints").filter(policy::eligible).mapNotNull {
+    require(model.price != "Free" || model.verifiedFreeRouterImage) { "Refresh the free endpoint before generating." }
+    val eligible = json(routerDetails(model.id)).listAt("endpoints").filter(policy::eligible).mapNotNull {
         routerImageModel(summary, model.profileUid, it)
-    }.filter {
+    }
+    val endpoints = eligible.filter {
         (model.provider.isBlank() || it.provider == model.provider) &&
             (request.seed == null || it.supportsSeed) &&
+            (request.mask == null || it.supportsMask) &&
+            (!model.verifiedFreeRouterImage || it.verifiedFreeRouterImage) &&
             runCatching { request.copy(model = it).validateStudioOptions() }.isSuccess
     }
     require(endpoints.isNotEmpty()) { "No image endpoint supports these settings. Refresh models or change the size and references." }
     val selection = policy.routing.order.orEmpty().firstNotNullOfOrNull { name ->
         endpoints.firstOrNull { it.provider == name || it.family == name }
     } ?: endpoints.first()
-    if (model.price.startsWith("From US") && model.price != selection.price) {
+    if (model.imagePricingFingerprint.isNotBlank() &&
+        eligible.any { (selection.provider.isBlank() || it.provider == selection.provider) && it.imagePricingFingerprint != model.imagePricingFingerprint }
+    ) {
+        error("Available image endpoints have different pricing. Choose a specific provider before generating.")
+    }
+    if (model.imagePricingFingerprint.isNotBlank() && model.imagePricingFingerprint != selection.imagePricingFingerprint) {
+        error("The image provider pricing schedule changed. Refresh the model and review the cost.")
+    }
+    if ((model.price.startsWith("From US") || model.verifiedFreeRouterImage) && model.price != selection.price) {
         error("The image provider price changed. Refresh the model and review the cost.")
     }
     return selection
@@ -139,6 +216,7 @@ internal fun routerPayload(request: StudioRequest, policy: StudioRouterPolicy, i
     val model = request.model
     put("model", model.id)
     put("prompt", request.prompt)
+    listOf("png", "webp", "jpeg").firstOrNull { it in model.outputFormats }?.let { put("output_format", it) }
     if (request.count > 1) put("n", request.count)
     if ('x' in request.resolution) {
         val (w, h) = request.dimensions()
@@ -158,21 +236,28 @@ internal fun routerPayload(request: StudioRequest, policy: StudioRouterPolicy, i
         putJsonObject("image_url") { put("url", "data:image/png;base64,$b64") }
     }
     if (inputs.images.isNotEmpty()) put("input_references", buildJsonArray { inputs.images.forEach { add(image(it)) } })
-    if (inputs.mask != null && model.supportsMask && !model.id.startsWith("black-forest-labs/")) put("markup", image(inputs.mask))
+    if (inputs.mask != null) {
+        require(model.supportsMask && model.maskTransport in setOf("markup", "provider")) {
+            "Refresh the model to verify its mask support."
+        }
+        if (model.maskTransport == "markup") put("markup", image(inputs.mask))
+    }
     val options = policy.parameters(model, request.quality, inputs.mask)
     if (options.isNotEmpty()) put("provider", options)
 }
 
 private fun routerOutput(request: StudioRequest, bytes: ByteArray, result: JsonObject, provider: String?): StudioOutput {
+    val total = result.imageCost()
     val backend = provider?.takeIf { it.isNotBlank() && it.length <= 120 && it.none(Char::isISOControl) }
     return StudioOutput(
         bytes,
         StudioReceipt(
             result.textAt("model")?.take(160) ?: "${request.model.id} (requested)",
             backend?.let { "OpenRouter · $it" } ?: "OpenRouter",
-            costUsd = result.imageCost(),
-            seed = result.longAt("seed")
-        )
+            costUsd = total.takeIf { request.count == 1 },
+            seed = result.longAt("seed").takeIf { request.count == 1 }
+        ),
+        requestCostUsd = total
     )
 }
 
@@ -224,6 +309,23 @@ internal suspend fun StudioTransport.renderRouter(
     inputs: StudioInputs,
     progress: suspend (StudioProgress) -> Unit
 ): List<StudioOutput> {
+    if (request.model.chatImage) {
+        require(resume == null) { "Chat image requests cannot resume a remote job." }
+        require(request.model.unavailableReason.isBlank())
+        request.validateStudioOptions()
+        require(request.count == 1 && inputs.mask == null && request.seed == null)
+        // A previously discovered multimodal model may have been retired or changed its input modalities.
+        val general = json("/models?output_modalities=image", limit = 5_000_000).listAt("data")
+            .filter { it.textAt("id") == request.model.id }
+        val current = mergeRouterImageCatalog(emptyList(), general, request.model.profileUid, request.model.id)
+            .singleOrNull { it.key == request.model.key && it.chatImage }
+            ?: error("This model no longer advertises chat image generation. Refresh models.")
+        request.copy(model = current).validateStudioOptions()
+        require(inputs.images.size <= current.maxReferences) { "The model no longer supports these reference images." }
+        progress(StudioProgress("Rendering with OpenRouter"))
+        val response = json("/chat/completions", routerChatImagePayload(request.copy(model = current), policy, inputs.images), limit = STUDIO_JSON_LIMIT)
+        return listOf(routerChatImageOutput(response, request))
+    }
     val id = if (resume == null) {
         val selected = request.copy(model = routerEndpoint(request, policy))
         val payload = routerPayload(selected, policy, inputs)
@@ -233,7 +335,7 @@ internal suspend fun StudioTransport.renderRouter(
         val async = !policy.noStorage && inputs.images.isEmpty() && !(stream && request.quality == StudioQuality.INSTANT)
         progress(StudioProgress("Rendering with OpenRouter"))
         if (!async) {
-            val body = JsonObject(payload + ("stream" to JsonPrimitive(stream)))
+            val body = JsonObject(payload + mapOf("stream" to JsonPrimitive(stream), "response_format" to JsonPrimitive("b64_json")))
             return exchange("/images", body) { readRouterImages(it, selected, progress) }
         }
         val accepted = try {
@@ -241,7 +343,7 @@ internal suspend fun StudioTransport.renderRouter(
         } catch (failure: StudioHttpFailure) {
             // A rejected request (e.g. account disallows signed URLs) never created a job.
             if (failure.code != 400) throw failure
-            val body = JsonObject(payload + ("stream" to JsonPrimitive(stream)))
+            val body = JsonObject(payload + mapOf("stream" to JsonPrimitive(stream), "response_format" to JsonPrimitive("b64_json")))
             return exchange("/images", body) { readRouterImages(it, selected, progress) }
         }
         requireNotNull(accepted.textAt("id"))

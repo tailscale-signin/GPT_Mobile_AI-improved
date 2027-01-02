@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,12 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,12 +65,14 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.annotator.annotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
+import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
 import com.mikepenz.markdown.compose.LocalMarkdownTypography
 import com.mikepenz.markdown.compose.LocalReferenceLinkHandler
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -148,10 +155,11 @@ private data class MarkdownRenderRequest(
     val githubReferences: GitHubAssistantReferenceContext?,
     val sharedCacheAllowed: Boolean,
     val combinedResponse: Boolean,
-    val syntheticSuffix: String
+    val syntheticSuffix: String,
+    val handoffs: Int
 )
 
-private data class PreparedChatMarkdown(
+internal data class PreparedChatMarkdown(
     val parsed: ParsedChatMarkdown = ParsedChatMarkdown(emptyList(), emptyList()),
     val markdown: String = "",
     val memoryRanges: List<IntRange> = emptyList(),
@@ -167,6 +175,96 @@ private data class PreparedChatMarkdown(
     val demo: PreparedUiDemo? = null,
     val legacyImages: Map<String, LegacyImageProjection.Image> = emptyMap()
 )
+
+private suspend fun prepareChatMarkdown(request: MarkdownRenderRequest, displayMathNonce: String, contentIdentity: Any): PreparedChatMarkdown = withContext(Dispatchers.Default) {
+    CombinedOperationTrace.measure("markdown_prepare", CombinedOperationOwner(runId = request.outputTrace?.runId, blockId = request.outputTrace?.partId, messageId = request.outputTrace?.messageId, profileUid = request.outputTrace?.profileUid)) {
+        val originalSource = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(request.content)
+        val legacyImages = LegacyImageProjection.prepare(originalSource, request.streaming, displayMathNonce)
+        val sourceWithoutMetadata = legacyImages.text
+        val nativePayload = sourceWithoutMetadata.trim()
+        val standalone = !request.streaming &&
+            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.standalone(nativePayload) != null
+        val visibleSource = if (standalone) {
+            "```json\n$nativePayload\n```"
+        } else {
+            request.githubReferences
+                ?.takeIf { request.provenance == null && request.wording == null }
+                ?.let { linkifyGitHubAssistantReferences(sourceWithoutMetadata, it) }
+                ?: sourceWithoutMetadata
+        }
+        val renderContext = currentCoroutineContext()
+        val parsed = parseChatMarkdown(visibleSource, cacheResult = !request.streaming && request.sharedCacheAllowed, checkActive = { renderContext.ensureActive() })
+        // Rendering is sampled above; completed passage mappings can colour live output.
+        // Shared, invalid and unknown source declarations remain neutral.
+        val wordingCandidate = request.wording != null && !request.streaming && request.content.isNotBlank()
+        val wantsWording = wordingCandidate &&
+            (request.wording?.sources?.isNotEmpty() == true || request.wording?.passages?.isNotEmpty() == true)
+        val mapped = if (request.provenance != null || wantsWording) {
+            buildMappedMarkdown(request.content, visibleSource, parsed, displayMathNonce)
+        } else {
+            null
+        }
+        val combined = mapped?.first ?: buildCombinedMarkdown(parsed.blocks, displayMathNonce)
+        val profileSpans = if (request.provenance != null && mapped != null) {
+            mapped.second.exclusiveSpans(request.content, combined, request.provenance.validated, request.provenance.corpusDigest, request.provenance.policyRevision)
+        } else if (wantsWording && mapped != null) {
+            mapped.second.wordingSpans(request.content, combined, requireNotNull(request.wording).sources, request.wording.passages, request.wording.fullAnswer, includeShared = true)
+        } else {
+            emptyList()
+        }
+        if (wordingCandidate && CombinedAttributionDiagnostics.changed("mapping:${request.outputTrace?.runId}:$contentIdentity", dev.chungjungsoo.gptmobile.data.research.researchHash(request.content + profileSpans))) {
+            val zeroReason = when {
+                profileSpans.isNotEmpty() -> "NONE"
+                request.content.isBlank() -> "EMPTY_RENDER_INPUT"
+                request.wording?.sources.isNullOrEmpty() -> "STRUCTURED_CONTRIBUTORS_UNAVAILABLE"
+                mapped?.second?.runs.isNullOrEmpty() -> "NO_VERBATIM_MARKDOWN_RUNS"
+                request.wording?.sources.orEmpty().all { it.content.isBlank() } && request.wording?.passages.isNullOrEmpty() -> "SOURCE_MAP_UNAVAILABLE"
+                else -> "NO_CONSERVATIVE_LINK_MATCH"
+            }
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedPalette", "DISPLAY_SPAN_MAPPING · run=${request.outputTrace?.runId ?: "unavailable"} · part=${request.outputTrace?.partId ?: "unavailable"} · contentIdentityDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(contentIdentity.toString())} · bodyDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(request.content)} · parser=$ATTRIBUTION_MARKDOWN_PARSER_VERSION · zeroLinkReason=$zeroReason · uniqueSpans=${profileSpans.count { it.profileUids.size == 1 }} · sharedSpans=${profileSpans.count { it.profileUids.size > 1 }} · linkedCharacters=${profileSpans.sumOf { it.end - it.start }} · represented=${profileSpans.flatMap { it.profileUids }.distinct().take(32)} · palette=PERSISTED_PROFILE_HUE · factualVerification=false")
+        }
+        // Live and settled pages enter composition with matching renderer syntax.
+        // Both parsers share this bounded background queue; live deltas never
+        // populate the shared cache. Font, theme and layout remain current.
+        val renderer = prepareChatMarkdownRenderer(combined, request.streaming, request.sharedCacheAllowed) { renderContext.ensureActive() }
+        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(
+            renderer = renderer,
+            live = request.streaming,
+            syntheticSuffix = request.syntheticSuffix,
+            featured = if (request.combinedResponse && !request.streaming) featuredReferences(combined, request.content, mapped?.second, request.wording) else emptyList(),
+            rendererMayBeShared = !request.streaming && request.sharedCacheAllowed,
+            demo = if (request.streaming) null else PreparedUiDemo.prepare(combined),
+            legacyImages = legacyImages.slots
+        )
+    }
+}
+
+private fun newDisplayMathNonce() = UUID.randomUUID().toString().replace("-", "")
+
+/**
+ * Formatted text that another renderer of the same live reply can show in its first frame. Otherwise the reader sees
+ * the raw source, or nothing, each time a growing reply moves to its paged form or starts another page.
+ */
+internal class ChatMarkdownHandoff(val nonce: String, val rendered: PreparedChatMarkdown, val shownCharacters: Int) {
+    companion object {
+        /** [shownCharacters] of [content] are already on screen and must not fade in again. */
+        suspend fun format(content: String, syntheticSuffix: String, shownCharacters: Int): ChatMarkdownHandoff {
+            val nonce = newDisplayMathNonce()
+            val request = MarkdownRenderRequest(content, true, emptyList(), null, null, null, null, sharedCacheAllowed = false, combinedResponse = false, syntheticSuffix = syntheticSuffix, handoffs = 0)
+            return ChatMarkdownHandoff(nonce, prepareChatMarkdown(request, nonce, content), shownCharacters)
+        }
+    }
+}
+
+/** Remembers what the inline renderer showed last, for the paged one that replaces it. */
+internal class ChatMarkdownCarry {
+    var last: ChatMarkdownHandoff? = null
+}
+
+private class AcceptedHandoffs(var last: ChatMarkdownHandoff?) {
+    var count = 0
+    var waited = false
+}
 
 internal val LocalResearchReportRevisions = androidx.compose.runtime.compositionLocalOf { emptyMap<Int, String?>() }
 
@@ -211,16 +309,41 @@ fun ChatMarkdown(
     syntheticSuffix: String = "",
     previewWhileFormatting: Boolean = false
 ) {
+    LiveChatMarkdown(content, contentIdentity, memoryValues, highlightSentence, highlightProgress, streaming, animateStreaming, proseColor, provenance, wording, outputTrace, modifier, minimumPendingHeight, onContentDrawn, adaptiveAnswerLength, syntheticSuffix, previewWhileFormatting)
+}
+
+/** [handoff] is shown at once. [carry] receives what is on screen, for the renderer that may follow this one. */
+@Composable
+internal fun LiveChatMarkdown(
+    content: String,
+    contentIdentity: Any = content,
+    memoryValues: List<String> = emptyList(),
+    highlightSentence: String? = null,
+    highlightProgress: Float = 0f,
+    streaming: Boolean = false,
+    animateStreaming: Boolean = true,
+    proseColor: Color? = null,
+    provenance: MarkdownProvenancePresentation? = null,
+    wording: CombinedWordingPresentation? = null,
+    outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
+    modifier: Modifier = Modifier,
+    minimumPendingHeight: Dp = 0.dp,
+    onContentDrawn: (() -> Unit)? = null,
+    adaptiveAnswerLength: Int? = null,
+    syntheticSuffix: String = "",
+    previewWhileFormatting: Boolean = false,
+    handoff: ChatMarkdownHandoff? = null,
+    carry: ChatMarkdownCarry? = null
+) {
+    if (streaming && MarkdownPresentationPolicy.headingOnly(content)) return
     val visible = content
     ResponseDocument(contentIdentity) {
-        GitHubLineDocument(contentIdentity, visible) {
-            val reading = LocalReadingComfort.current
-            val readingWidth = if (reading.limitLineWidth) Modifier.widthIn(max = 720.dp) else Modifier
-            val wasComplete = remember(contentIdentity) { !streaming }
-            Box(Modifier.fillMaxWidth().chatAnswerFeedback(), contentAlignment = Alignment.TopCenter) {
-                AdaptiveAnswerTypography(visible, adaptiveAnswerLength.takeIf { wasComplete && !streaming }) {
-                    ChatMarkdownContent(previewWhileFormatting = previewWhileFormatting, syntheticSuffix = syntheticSuffix, content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && LocalReadingMotionEnabled.current, proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.fillMaxWidth().then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
-                }
+        val reading = LocalReadingComfort.current
+        val readingWidth = if (reading.limitLineWidth) Modifier.widthIn(max = 720.dp) else Modifier
+        val wasComplete = remember(contentIdentity) { !streaming }
+        Box(Modifier.fillMaxWidth().chatAnswerFeedback(), contentAlignment = Alignment.TopCenter) {
+            AdaptiveAnswerTypography(visible, adaptiveAnswerLength.takeIf { wasComplete && !streaming }) {
+                ChatMarkdownContent(previewWhileFormatting = previewWhileFormatting, syntheticSuffix = syntheticSuffix, content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && LocalReadingMotionEnabled.current, proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.fillMaxWidth().then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn, handoff = handoff, carry = carry)
             }
         }
     }
@@ -244,7 +367,9 @@ private fun ChatMarkdownContent(
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
     modifier: Modifier = Modifier,
     minimumPendingHeight: Dp = 0.dp,
-    onContentDrawn: (() -> Unit)? = null
+    onContentDrawn: (() -> Unit)? = null,
+    handoff: ChatMarkdownHandoff?,
+    carry: ChatMarkdownCarry?
 ) {
     val completeContent = LocalCompleteMarkdownContent.current
     val delivery = LocalGhostDelivery.current
@@ -258,7 +383,17 @@ private fun ChatMarkdownContent(
         resources.acquire("markdown_interactions") { interactionOwner.dispose() }
         onDispose { resources.close() }
     }
-    val displayMathNonce = remember(contentIdentity) { UUID.randomUUID().toString().replace("-", "") }
+    var displayMathNonce by remember(contentIdentity) { mutableStateOf(handoff?.nonce ?: newDisplayMathNonce()) }
+    var rendered by remember(contentIdentity) { mutableStateOf(handoff?.rendered ?: PreparedChatMarkdown()) }
+    val handoffs = remember(contentIdentity) { AcceptedHandoffs(handoff) }
+    if (handoff != null && handoffs.last !== handoff) {
+        // This page just ended earlier and the next one shows the rest. Change both in the same frame.
+        handoffs.last = handoff
+        handoffs.count++
+        displayMathNonce = handoff.nonce
+        rendered = handoff.rendered
+    }
+    if (carry != null) SideEffect { if (rendered.contentDigest != null) carry.last = ChatMarkdownHandoff(displayMathNonce, rendered, rendered.markdown.length) }
     val summaryInk = LocalPreviewSummaryInk.current
     val structure = LocalStructureProgress.current.takeIf { summaryInk == null }
     val showAttribution by remember(structure) { androidx.compose.runtime.derivedStateOf { structure == null || structure.value >= 0.5f } }
@@ -266,7 +401,6 @@ private fun ChatMarkdownContent(
     attributionSelection?.let { (passage, owners) ->
         wording?.let { CombinedOriginalSourceDialog(passage, owners, it) { attributionSelection = null } }
     }
-    var rendered by remember(contentIdentity) { mutableStateOf(PreparedChatMarkdown()) }
     var formattingProgress by remember(contentIdentity) { mutableStateOf("") }
     var formattingFailed by remember(contentIdentity) { mutableStateOf(false) }
     var formattingAttempt by remember(contentIdentity) { mutableIntStateOf(0) }
@@ -275,7 +409,7 @@ private fun ChatMarkdownContent(
     val privateSession by dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
     val sharedCacheAllowed = LocalUiDemoHost.current?.privateMode != true && !privatePresentation && !privateSession && !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.privateSessionActive
     val latestRequest = rememberUpdatedState(
-        MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed, structure != null, syntheticSuffix)
+        MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed, structure != null, syntheticSuffix, handoffs.count)
     )
     LaunchedEffect(contentIdentity, formattingAttempt) {
         // Finish each in-flight render and retain only the latest pending delta.
@@ -295,71 +429,12 @@ private fun ChatMarkdownContent(
                 stillCurrent = { request.streaming || latestRequest.value == request },
                 progress = { formattingProgress = it }
             ) {
-                withContext(Dispatchers.Default) {
-                    CombinedOperationTrace.measure("markdown_prepare", CombinedOperationOwner(runId = request.outputTrace?.runId, blockId = request.outputTrace?.partId, messageId = request.outputTrace?.messageId, profileUid = request.outputTrace?.profileUid)) {
-                        val originalSource = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(request.content)
-                        val legacyImages = LegacyImageProjection.prepare(originalSource, request.streaming, displayMathNonce)
-                        val sourceWithoutMetadata = legacyImages.text
-                        val nativePayload = sourceWithoutMetadata.trim()
-                        val standalone = !request.streaming &&
-                            dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.standalone(nativePayload) != null
-                        val visibleSource = if (standalone) {
-                            "```json\n$nativePayload\n```"
-                        } else {
-                            request.githubReferences
-                                ?.takeIf { request.provenance == null && request.wording == null }
-                                ?.let { linkifyGitHubAssistantReferences(sourceWithoutMetadata, it) }
-                                ?: sourceWithoutMetadata
-                        }
-                        val renderContext = currentCoroutineContext()
-                        val parsed = parseChatMarkdown(visibleSource, cacheResult = !request.streaming && request.sharedCacheAllowed, checkActive = { renderContext.ensureActive() })
-                        // Rendering is sampled above; completed passage mappings can colour live output.
-                        // Shared, invalid and unknown source declarations remain neutral.
-                        val wordingCandidate = request.wording != null && !request.streaming && request.content.isNotBlank()
-                        val wantsWording = wordingCandidate &&
-                            (request.wording?.sources?.isNotEmpty() == true || request.wording?.passages?.isNotEmpty() == true)
-                        val mapped = if (request.provenance != null || wantsWording) {
-                            buildMappedMarkdown(request.content, visibleSource, parsed, displayMathNonce)
-                        } else {
-                            null
-                        }
-                        val combined = mapped?.first ?: buildCombinedMarkdown(parsed.blocks, displayMathNonce)
-                        val profileSpans = if (request.provenance != null && mapped != null) {
-                            mapped.second.exclusiveSpans(request.content, combined, request.provenance.validated, request.provenance.corpusDigest, request.provenance.policyRevision)
-                        } else if (wantsWording && mapped != null) {
-                            mapped.second.wordingSpans(request.content, combined, requireNotNull(request.wording).sources, request.wording.passages, request.wording.fullAnswer, includeShared = true)
-                        } else {
-                            emptyList()
-                        }
-                        if (wordingCandidate && CombinedAttributionDiagnostics.changed("mapping:${request.outputTrace?.runId}:$contentIdentity", dev.chungjungsoo.gptmobile.data.research.researchHash(request.content + profileSpans))) {
-                            val zeroReason = when {
-                                profileSpans.isNotEmpty() -> "NONE"
-                                request.content.isBlank() -> "EMPTY_RENDER_INPUT"
-                                request.wording?.sources.isNullOrEmpty() -> "STRUCTURED_CONTRIBUTORS_UNAVAILABLE"
-                                mapped?.second?.runs.isNullOrEmpty() -> "NO_VERBATIM_MARKDOWN_RUNS"
-                                request.wording?.sources.orEmpty().all { it.content.isBlank() } && request.wording?.passages.isNullOrEmpty() -> "SOURCE_MAP_UNAVAILABLE"
-                                else -> "NO_CONSERVATIVE_LINK_MATCH"
-                            }
-                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedPalette", "DISPLAY_SPAN_MAPPING · run=${request.outputTrace?.runId ?: "unavailable"} · part=${request.outputTrace?.partId ?: "unavailable"} · contentIdentityDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(contentIdentity.toString())} · bodyDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(request.content)} · parser=$ATTRIBUTION_MARKDOWN_PARSER_VERSION · zeroLinkReason=$zeroReason · uniqueSpans=${profileSpans.count { it.profileUids.size == 1 }} · sharedSpans=${profileSpans.count { it.profileUids.size > 1 }} · linkedCharacters=${profileSpans.sumOf { it.end - it.start }} · represented=${profileSpans.flatMap { it.profileUids }.distinct().take(32)} · palette=PERSISTED_PROFILE_HUE · factualVerification=false")
-                        }
-                        // Live and settled pages enter composition with matching renderer syntax.
-                        // Both parsers share this bounded background queue; live deltas never
-                        // populate the shared cache. Font, theme and layout remain current.
-                        val renderer = prepareChatMarkdownRenderer(combined, request.streaming, request.sharedCacheAllowed) { renderContext.ensureActive() }
-                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(
-                            renderer = renderer,
-                            live = request.streaming,
-                            syntheticSuffix = request.syntheticSuffix,
-                            featured = if (request.combinedResponse && !request.streaming) featuredReferences(combined, request.content, mapped?.second, request.wording) else emptyList(),
-                            rendererMayBeShared = !request.streaming && request.sharedCacheAllowed,
-                            demo = if (request.streaming) null else PreparedUiDemo.prepare(combined),
-                            legacyImages = legacyImages.slots
-                        )
-                    }
-                }
+                prepareChatMarkdown(request, displayMathNonce, contentIdentity)
             }
             request to prepared
         }.collect { (request, prepared) ->
+            // Work that began before the page changed hands would bring the old text back.
+            if (request.handoffs != latestRequest.value.handoffs) return@collect
             if (latestRequest.value != request && (prepared == null || !latestRequest.value.streaming)) return@collect
             formattingProgress = ""
             formattingFailed = prepared == null
@@ -379,11 +454,16 @@ private fun ChatMarkdownContent(
             } else {
                 trace
             }
-            // The initial plain preview is already showing the newest text.
-            // Never replace it with an older prefix after a slow first parse.
-            // Once a tree is visible, keep accepting successive live snapshots.
+            // The initial plain preview is already showing the newest text, so an older
+            // prefix can wait once. Once a tree is visible, accept every live snapshot.
             val latest = latestRequest.value
-            if (latest != request && (!latest.streaming || rendered.contentDigest == null && latest.content != request.content)) return@collect
+            if (request.handoffs != latest.handoffs) return@collect
+            if (latest != request && !latest.streaming) return@collect
+            // A fast reply can outrun every parse. Do not leave its raw source on screen until it pauses.
+            if (rendered.contentDigest == null && latest.content != request.content && !handoffs.waited) {
+                handoffs.waited = true
+                return@collect
+            }
             rendered = prepared.copy(outputTrace = preparedOwner)
         }
     }
@@ -424,7 +504,8 @@ private fun ChatMarkdownContent(
         writerText,
         if (preview) streaming else rendered.live,
         animateStreaming,
-        links = if (preview) emptyList() else rendered.sourceLinkRanges
+        links = if (preview) emptyList() else rendered.sourceLinkRanges,
+        shownCharacters = handoff?.shownCharacters ?: 0
     ) {
         dev.chungjungsoo.gptmobile.data.diagnostics.RenderingEffectDiagnostics.enter(
             dev.chungjungsoo.gptmobile.data.diagnostics.RenderingEffectDiagnostics.Effect.STREAMING_FADE
@@ -434,8 +515,10 @@ private fun ChatMarkdownContent(
     val targetBg = SuggestionHighlightManager.HIGHLIGHT_TRANSLUCENT_BG
 
     val sourceLinkRanges = rendered.sourceLinkRanges
-    val annotator = remember(privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, summaryInk, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
+    val pictureLinkStyle = markdownTypography().textLink
+    val annotator = remember(pictureLinkStyle, privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, summaryInk, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
         markdownAnnotator { source, child ->
+            if (appendPictureLink(source, child, pictureLinkStyle)) return@markdownAnnotator true
             val text = source.substring(child.startOffset, child.endOffset)
             val hasMath = containsInlineMathPlaceholder(text)
             val hasSentenceHighlight = !highlightSentence.isNullOrBlank() &&
@@ -609,20 +692,17 @@ private fun ChatMarkdownContent(
                     TextButton(onClick = { open = !open }) { Text(if (open) "Hide duplicate table" else "Show the same values as a table") }
                     if (!open) return@table
                 }
-                val tableLines = remember(tableSource) { tableSource.lines() }
-                var visibleRows by remember(tableSource, model.node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) tableLines.size else 12) }
-                val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
-                val firstPageEnd = remember(tableLines, model.node.startOffset) { model.node.startOffset + tableLines.take(14).sumOf { it.length + 1 } }
-                val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
-                    val offsets = mutableSetOf<Int>()
-                    var offset = model.node.startOffset
-                    for (index in 0 until minOf(tableLines.size, visibleRows + 2)) {
-                        if (index >= 3 && index % 2 == 1) offsets.add(offset)
-                        offset += tableLines[index].length + 1
-                    }
-                    offsets
+                val accent = LocalResearchAccent.current
+                val rows = remember(model.node) {
+                    model.node.children.map { row ->
+                        row.children.filter { it.type == org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL }
+                    }.filter { it.isNotEmpty() }
                 }
-                val remainingRows = (tableLines.count { it.isNotBlank() } - 2 - visibleRows).coerceAtLeast(0)
+                val tableLines = remember(tableSource) { tableSource.trimEnd().lines() }
+                val rowWidths = remember(rows) { rows.map { it.size } }
+                val cells = remember(model.content, rows) {
+                    rows.take(13).map { row -> row.map { model.content.substring(it.startOffset, it.endOffset) } }
+                }
                 val settings = annotatorSettings(
                     LocalMarkdownTypography.current.textLink,
                     LocalMarkdownTypography.current.inlineCode.toSpanStyle(),
@@ -631,24 +711,52 @@ private fun ChatMarkdownContent(
                     LocalUriHandler.current,
                     null
                 )
-                Column(modifier = Modifier.structureFade()) {
-                    MarkdownTable(
-                        content = model.content,
-                        node = model.node,
-                        style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
-                        annotatorSettings = settings,
-                        headerBlock = { tableContent, header, tableWidth, style ->
-                            MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)
-                        },
-                        rowBlock = { tableContent, row, tableWidth, style ->
-                            if (row.startOffset < visibleEnd) {
-                                MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, firstAppearanceAddsLines = row.startOffset < firstPageEnd, banded = row.startOffset in bandedRows)
-                            }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    // Complete replies must show every row, including rows appended while streaming.
+                    // That requirement is independent of the choice between stacked and tabular cells.
+                    val stacked = rows.size == tableLines.size - 1 &&
+                        MarkdownPresentationPolicy.stackFacts(cells, maxWidth.value, scale, editorial = accent != null, allRowWidths = rowWidths)
+                    // The reader's expanded page survives font, width and live content updates.
+                    var pageSize by remember(model.node.startOffset, completeContent) { mutableIntStateOf(if (stacked) 5 else 12) }
+                    val visibleRows = if (completeContent) rows.size else pageSize
+                    val availableWidth = if (constraints.hasBoundedWidth) maxWidth else 0.dp
+                    val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
+                    val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
+                        val offsets = mutableSetOf<Int>()
+                        var offset = model.node.startOffset
+                        for (index in 0 until minOf(tableLines.size, visibleRows + 2)) {
+                            if (index >= 3 && index % 2 == 1) offsets.add(offset)
+                            offset += tableLines[index].length + 1
                         }
-                    )
-                    if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
-                    FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
-                    CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
+                        offsets
+                    }
+                    val remainingRows = (rows.size - 1 - visibleRows).coerceAtLeast(0)
+                    Column(modifier = Modifier.structureFade()) {
+                        if (stacked) {
+                            EditorialRows(model.content, rows, visibleRows, annotator, accent ?: MaterialTheme.colorScheme.primary)
+                        } else {
+                            val columns = remember(cells, rowWidths) { MarkdownPresentationPolicy.comparisonColumns(cells, rowWidths) }
+                            MarkdownTable(
+                                content = model.content,
+                                node = model.node,
+                                style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
+                                annotatorSettings = settings,
+                                headerBlock = { tableContent, header, tableWidth, style ->
+                                    MeasuredMarkdownTableRow(tableContent, header, maxOf(tableWidth, availableWidth), style, settings, columns, header = true)
+                                },
+                                rowBlock = { tableContent, row, tableWidth, style ->
+                                    if (completeContent || row.startOffset < visibleEnd) {
+                                        MeasuredMarkdownTableRow(tableContent, row, maxOf(tableWidth, availableWidth), style, settings, columns, banded = row.startOffset in bandedRows)
+                                    }
+                                }
+                            )
+                        }
+                        if (remainingRows > 0) TextButton(onClick = { pageSize += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
+                        if (!completeContent && stacked && pageSize > 5 && rows.size > 6) TextButton(onClick = { pageSize = 5 }) { Text("Show fewer rows") }
+                        FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
+                        CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
+                    }
                 }
             },
             codeBlock = {
@@ -914,10 +1022,11 @@ private fun ChatMarkdownContent(
             }
 
             Box(Modifier.heightIn(min = if (awaitingContent) minimumPendingHeight else 0.dp), propagateMinConstraints = true) {
+                val hidePendingCitations = LocalInlineCitationsEnabled.current
                 if (formattingFailed || parserTimedOut || parserFailed) {
-                    val fallbackContent = remember(content, streaming) {
+                    val fallbackContent = remember(content, streaming, hidePendingCitations) {
                         val source = LegacyImageProjection.readable(dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content), streaming)
-                        if (streaming) AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING) else AnswerDatasetProjection.markdown(UiDemoProjection.readable(source))
+                        if (streaming) AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING) else AnswerDatasetProjection.markdown(UiDemoProjection.readable(if (hidePendingCitations) answerWithoutSourceLists(source) else source))
                     }
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
                     val fallbackPages = remember(fallbackContent) { paragraphPageRanges(fallbackContent) }
@@ -929,7 +1038,6 @@ private fun ChatMarkdownContent(
                             // cannot acknowledge the whole report or an older prepared tree.
                             val pageDigest = remember(page.text) { dev.chungjungsoo.gptmobile.data.research.researchHash(page.text) }
                             val fallbackContentDrawn = contentDrawCallback(outputTrace, pageDigest, onContentDrawn)
-                            val lineLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0)
                             val ghost = rememberGhostText(range.first, range.last + 1)
                             MarkdownResponsePage({ base -> if (base == 0) "fallback:$index" else "fallback:$index:$base" }, page, answerBodyStyle()) { marked, ink, reportInk ->
                                 Text(
@@ -937,7 +1045,6 @@ private fun ChatMarkdownContent(
                                     onTextLayout = {
                                         ghost.layout(it)
                                         reportInk(it)
-                                        lineLayout(it)
                                     },
                                     style = answerBodyStyle(),
                                     color = normalTextColor,
@@ -961,9 +1068,10 @@ private fun ChatMarkdownContent(
                         if (awaitingContent && (streaming || livePreview || previewWhileFormatting) && content.isNotBlank()) {
                             // Show the current display text while the Markdown parser prepares
                             // the same snapshot. Never display provider reasoning here.
-                            val visible = remember(content) {
+                            val visible = remember(content, hidePendingCitations) {
                                 val source = LegacyImageProjection.readable(dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content), pending = true)
-                                AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING)
+                                val previewBody = if (hidePendingCitations) answerWithoutSourceLists(source) else source
+                                AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(previewBody, pending = true), VISUAL_PENDING)
                             }
                             val plain = rememberPrivacyProtectedText(
                                 remember(visible) { AnnotatedString(visible) },
@@ -975,13 +1083,9 @@ private fun ChatMarkdownContent(
                                 null
                             )
                             val ghost = rememberGhostText(0, visible.length)
-                            val lineLayout = rememberGitHubTextLayout("source:0:0")
                             Text(
                                 plain,
-                                onTextLayout = {
-                                    ghost.layout(it)
-                                    lineLayout(it)
-                                },
+                                onTextLayout = ghost.layout,
                                 style = answerBodyStyle(),
                                 color = normalTextColor,
                                 // Match the prepared renderer's leading block spacer and paragraph gap.
@@ -1132,7 +1236,6 @@ private fun HighlightedCodeContent(
     }
 
     val protectedCode = rememberPrivacyProtectedText(highlightedCode, MaterialTheme.colorScheme.surfaceContainerLow, sourceText = code)
-    val lineLayout = rememberGitHubTextLayout("source:$sourceOffset:0", sourceOffset)
     val ghost = rememberGhostText(sourceOffset, sourceEnd)
     MarkdownResponsePage({ base -> "code:${base + sourceOffset}" }, protectedCode, style) { marked, ink, reportInk ->
         Text(
@@ -1140,7 +1243,6 @@ private fun HighlightedCodeContent(
             onTextLayout = {
                 ghost.layout(it)
                 reportInk(it)
-                lineLayout(it)
             },
             style = style,
             softWrap = false,
@@ -1359,6 +1461,108 @@ private fun chatMarkdownTypography(proseColor: Color? = null, linkColor: Color? 
     remember(typography, body, colors, localStyle, proseColor, linkColor) { resolved }
 }
 
+/** One receipt per visible composition. No article text or URL enters the trace. */
+@Composable
+private fun editorialDrawModifier(kind: String, offset: Int): Modifier {
+    val run = LocalEditorialRun.current ?: return Modifier
+    val log = dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+    if (log.privateSessionActive) return Modifier
+    val observer = remember(run, kind, offset) {
+        val render = UUID.randomUUID()
+        PhotoDeliveryObservation { event ->
+            if (!log.privateSessionActive && event == "PREVIEW_DRAWN_IN_VIEWPORT") {
+                log.record("EDITORIAL_UI", "BLOCK_DRAWN_IN_VIEWPORT · run=$run · kind=$kind · offset=$offset · render=$render")
+            }
+        }
+    }
+    return Modifier.onGloballyPositioned { coordinates ->
+        if (coordinates.isAttached) {
+            val bounds = coordinates.boundsInWindow()
+            observer.positioned(coordinates.size.width, coordinates.size.height, bounds.width, bounds.height)
+        } else {
+            observer.positioned(0, 0, 0f, 0f)
+        }
+    }.drawWithContent {
+        drawContent()
+        if (size.width > 0f && size.height > 0f) observer.drawn()
+    }
+}
+
+/** Reuse the original AST cells so inline links, privacy and selection keep their offsets. */
+@Composable
+private fun EditorialRows(
+    content: String,
+    rows: List<List<org.intellij.markdown.ast.ASTNode>>,
+    visible: Int,
+    annotator: MarkdownAnnotator,
+    accent: Color
+) {
+    val headers = rows.first()
+    val first = headers.first()
+    val timeline = MarkdownPresentationPolicy.timelineHeader(content.substring(first.startOffset, first.endOffset))
+    var reversed by remember(first.startOffset) { mutableStateOf(false) }
+    val displayed = remember(rows, timeline, reversed, visible) {
+        val body = rows.subList(1, rows.size)
+        (if (timeline && reversed) body.asReversed() else body).take(visible)
+    }
+    val value = answerBodyStyle().let { style -> LocalPreviewSummaryInk.current?.let { style.copy(color = it) } ?: style }
+    val label = value.copy(fontWeight = FontWeight.SemiBold, color = LocalPreviewSummaryInk.current ?: accent)
+    val headerStyle = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.055f),
+        contentColor = androidx.compose.material3.LocalContentColor.current
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics { heading() },
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                headers.forEach { header ->
+                    Box(Modifier.weight(1f)) { DefaultParagraph(content, header, headerStyle, annotator, compact = true) }
+                }
+            }
+            displayed.forEachIndexed { index, cells ->
+                val row = cells.first().startOffset
+                val kind = if (timeline) "TIMELINE" else "FACT"
+                key(row) {
+                    if (!timeline || index == 0) HorizontalDivider(color = accent.copy(alpha = 0.16f))
+                    val marker = if (timeline) {
+                        Modifier.timelineMarker(accent, first = index == 0, last = index == displayed.lastIndex)
+                    } else {
+                        Modifier
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().then(editorialDrawModifier(kind, row)).then(marker).padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DefaultParagraph(content, cells.first(), label, annotator, compact = true)
+                        DefaultParagraph(content, cells[1], value, annotator, compact = true)
+                        if (cells.size == 3) DefaultParagraph(content, cells[2], headerStyle, annotator, compact = true)
+                    }
+                }
+            }
+            if (timeline && displayed.size > 1) {
+                TextButton(onClick = { reversed = !reversed }) {
+                    Text(if (reversed) "Restore timeline order" else "Reverse timeline order", color = accent)
+                }
+            }
+        }
+    }
+}
+
+/** Draw the timeline outside the text so selection and screen readers receive only the actual date. */
+private fun Modifier.timelineMarker(accent: Color, first: Boolean, last: Boolean): Modifier = drawBehind {
+    val inset = 5.dp.toPx()
+    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - inset else inset
+    val y = minOf(size.height / 2f, 12.dp.toPx() + 11.sp.toPx())
+    val line = accent.copy(alpha = 0.28f)
+    if (!first) drawLine(line, Offset(x, 0f), Offset(x, y), 1.5.dp.toPx())
+    if (!last) drawLine(line, Offset(x, y), Offset(x, size.height), 1.5.dp.toPx())
+    drawCircle(accent, 3.5.dp.toPx(), Offset(x, y))
+}.padding(start = 18.dp)
+
 @Composable
 private fun MeasuredMarkdownHeading(
     model: com.mikepenz.markdown.compose.components.MarkdownComponentModel,
@@ -1367,8 +1571,15 @@ private fun MeasuredMarkdownHeading(
     contentType: IElementType = MarkdownTokenTypes.ATX_CONTENT
 ) {
     val node = model.node.children.firstOrNull { it.type == contentType } ?: model.node
-    Column(Modifier.semantics { heading() }) {
-        DefaultParagraph(model.content, node, style, annotator, lineOffset = model.node.startOffset)
+    val accent = LocalResearchAccent.current
+    val headingStyle = when {
+        accent == null -> style
+        style == model.typography.h1 -> style.copy(fontSize = 25.sp, lineHeight = 32.sp)
+        style == model.typography.h3 -> style.copy(fontSize = 19.sp, lineHeight = 27.sp, color = accent)
+        else -> style.copy(color = accent)
+    }
+    Column(Modifier.semantics { heading() }.padding(top = if (model.node.startOffset > 0) 10.dp else 0.dp, bottom = 2.dp)) {
+        DefaultParagraph(model.content, node, headingStyle, annotator, lineOffset = model.node.startOffset)
     }
 }
 
@@ -1382,7 +1593,8 @@ private fun DefaultParagraph(
     style: TextStyle,
     annotator: MarkdownAnnotator,
     lineOffset: Int = node.startOffset,
-    plainTextAllowed: Boolean = false
+    plainTextAllowed: Boolean = false,
+    compact: Boolean = false
 ) {
     val completeContent = LocalCompleteMarkdownContent.current
     val linkStyle = LocalMarkdownTypography.current.textLink
@@ -1416,6 +1628,9 @@ private fun DefaultParagraph(
         }
     }
     val protectedAnnotated = rememberPrivacyProtectedText(annotated, sourceText = content)
+    val inlineCitationsEnabled = LocalInlineCitationsEnabled.current &&
+        !LocalPrivateChat.current &&
+        LocalResponseHighlights.current?.editing != true
     val containsImage = remember(node) {
         fun hasImage(current: org.intellij.markdown.ast.ASTNode): Boolean =
             current.type == org.intellij.markdown.MarkdownElementTypes.IMAGE || current.children.any(::hasImage)
@@ -1427,19 +1642,42 @@ private fun DefaultParagraph(
         if (containsImage) listOf(0 until protectedAnnotated.length) else paragraphPageRanges(protectedAnnotated)
     }
     var visiblePages by remember(node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) pages.size else 1) }
-    val paragraphGap = readingParagraphGap()
+    val paragraphGap = if (compact) 0.dp else readingParagraphGap()
     Column(Modifier.padding(bottom = paragraphGap)) {
         pages.take(if (completeContent) pages.size else visiblePages).forEachIndexed { index, range ->
             key(index) {
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
-                val reportLayout = rememberGitHubTextLayout("source:$lineOffset:$index", lineOffset + range.first, firstAppearanceAddsLines = index == 0)
                 val ghost = rememberGhostText(node.startOffset + range.first, node.endOffset - (protectedAnnotated.length - range.last - 1))
                 MarkdownResponsePage({ base -> "prose:${base + lineOffset}:$index" }, page, style) { marked, ink, reportInk ->
-                    MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
-                        ghost.layout(result)
-                        reportInk(result)
-                        reportLayout(result)
-                    }, sourceContent = content)
+                    val numbers = remember(marked, inlineCitationsEnabled) {
+                        if (inlineCitationsEnabled) numberedCitations(marked) else emptyList()
+                    }
+                    val citations = remember(marked, inlineCitationsEnabled, containsImage) {
+                        if (inlineCitationsEnabled && !containsImage && numbers.isEmpty()) trailingInlineCitations(marked) else null
+                    }
+                    if (numbers.isNotEmpty()) {
+                        // Keep math placeholders and the renderer's image promotion path
+                        // while replacing numeric links with the same tap-gated slots as tables.
+                        val slots = remember(marked, numbers) { numberedCitationSlots(marked, numbers) }
+                        val existing = LocalMarkdownInlineContent.current.inlineContent
+                        val merged = remember(existing, slots) { existing + slots.content }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalMarkdownInlineContent provides markdownInlineContent(merged)) {
+                            MarkdownText(slots.display, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
+                                ghost.layout(result)
+                                reportInk(result)
+                            }, sourceContent = content)
+                        }
+                    } else if (citations == null) {
+                        MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
+                            ghost.layout(result)
+                            reportInk(result)
+                        }, sourceContent = content)
+                    } else {
+                        InlineCitationText(marked, citations, ink.then(ghost.modifier), style) { result ->
+                            ghost.layout(result)
+                            reportInk(result)
+                        }
+                    }
                 }
             }
         }

@@ -35,6 +35,15 @@ internal object GatewayQueueModelAdmission {
         }
     }
 
+    /** Only fresh, exact-route evidence can distinguish missing from sleeping. */
+    fun selectedModelMissing(observation: GatewayAvailability?, profileUid: String, now: Long): Boolean = observation != null &&
+        profileUid.isNotBlank() &&
+        observation.gatewayProfileUid == profileUid &&
+        observation.conversationSyncSupported &&
+        observation.freshnessRemainingMillis(now) > 0 &&
+        observation.status in setOf(GatewayAvailabilityStatus.MODEL_UNAVAILABLE, GatewayAvailabilityStatus.NOT_READY) &&
+        observation.failureCode == "SELECTED_MODEL_NOT_AVAILABLE"
+
     fun maySubmit(observation: GatewayAvailability?, now: Long): Boolean = observation != null &&
         observation.conversationSyncSupported &&
         observation.freshnessRemainingMillis(now) > 0 &&

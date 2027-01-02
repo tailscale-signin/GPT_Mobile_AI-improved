@@ -25,6 +25,8 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistProject
+import dev.chungjungsoo.gptmobile.data.workspace.AssistProjectsView
 import dev.chungjungsoo.gptmobile.data.workspace.feedPriority
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistPanel
@@ -32,8 +34,14 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setting.VirtualAssistViewModel
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 
-internal data class AssistHomeCard(val item: AssistHighlight, val follow: AssistFollow? = null, val reminder: AssistItem? = null) {
+internal data class AssistHomeCard(val item: AssistHighlight, val follow: AssistFollow? = null, val reminder: AssistItem? = null, val project: AssistProject? = null) {
     val key: String get() = follow?.let { "follow:${it.id}" } ?: item.id
+
+    val isDelivery: Boolean get() = reminder == null &&
+        project == null &&
+        item.deliveryId.isNotBlank() &&
+        !item.savedOnly &&
+        item.kind in setOf("topic", "news", "score", "deal", "opening")
 
     /** Never compose a score, related news, link title or spoiler-bearing accessibility text while hidden. */
     fun display(hideScores: Boolean): AssistHighlight {
@@ -46,6 +54,10 @@ internal data class AssistHomeCard(val item: AssistHighlight, val follow: Assist
             briefing = "",
             news = "",
             newsUrl = "",
+            previousTitle = "",
+            previousDetail = "",
+            previousUrl = "",
+            previousDate = "",
             why = "You follow this team and have chosen to hide scores."
         )
     }
@@ -73,11 +85,11 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
             reminder = item
         )
     }
-    val updates = state.highlights.filter { it.expires > epoch && it.id !in state.dismissed }
+    val updates = state.highlights.filter { !it.savedOnly && it.expires > epoch && it.id !in state.dismissed }
         .sortedWith(
             compareByDescending<AssistHighlight> {
                 follows[it.followId]?.feedPriority(epoch, preferences.learning, state.preferredInterest) ?: 0
-            }.thenByDescending { it.at }
+            }.thenByDescending { it.at }.thenByDescending { it.checkedAt }
         )
         .mapNotNull { item ->
             val follow = follows[item.followId]
@@ -92,6 +104,15 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
     return reminders + updates.filter { it.item.kind == "score" } +
         listOfNotNull(occasion?.let { AssistHomeCard(it) }) +
         updates.filter { it.item.kind != "score" }
+}
+
+/** Freeze only opaque delivery IDs. A fresh result cannot replace a card mid-read or inherit its read receipt. */
+internal fun assistCatchUp(cards: List<AssistHomeCard>, opened: List<String>): List<String> =
+    cards.filter { it.isDelivery && it.item.deliveryId !in opened }.map { it.item.deliveryId }.distinct().take(24)
+
+internal fun assistReadingList(keys: List<String>, cards: List<AssistHomeCard>): List<AssistHomeCard> {
+    val live = cards.filter { it.isDelivery }.associateBy { it.item.deliveryId }
+    return keys.mapNotNull(live::get)
 }
 
 internal fun assistShelfCards(cards: List<AssistHomeCard>): List<AssistHomeCard> {
@@ -120,6 +141,8 @@ internal class AssistHomeState(
     val cards: List<AssistHomeCard>,
     val bubble: AssistHomeCard?,
     val voice: VoiceHighlightInbox? = null,
+    val projects: AssistProjectsView = AssistProjectsView(),
+    val snapshot: AssistFeedState = AssistFeedState(),
     val settings: () -> Unit
 )
 
@@ -138,7 +161,31 @@ internal fun rememberAssistHome(): AssistHomeState? {
     var now by rememberAssistClock()
     val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
     var settings by rememberSaveable { mutableStateOf(false) }
-    val cards = remember(feed, tasks, now) { assistHomeCards(feed, tasks, now) }
+    val blocker by vm.blocker.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(owner, vm, blocker) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (blocker == null) vm.reconcile()
+        }
+    }
+    val p = feed.preferences
+    val studio = if (p.showHighlights && p.studioUpdates) dev.chungjungsoo.gptmobile.studio.StudioPreferences.observe() else null
+    val projects = if (p.showHighlights && (p.githubUpdates || p.studioUpdates || p.videoUpdates)) {
+        val source = remember(vm, p.githubUpdates, p.videoUpdates, studio?.imageEnabled, studio?.meshEnabled) {
+            vm.projects?.observe(p.githubUpdates, studio?.imageEnabled == true, studio?.meshEnabled == true, p.videoUpdates)
+        }
+        androidx.compose.runtime.key(source) {
+            source?.collectAsStateWithLifecycle(initialValue = AssistProjectsView())?.value ?: AssistProjectsView()
+        }
+    } else {
+        AssistProjectsView()
+    }
+    val cards = remember(feed, tasks, now, projects) {
+        val regular = assistHomeCards(feed, tasks, now)
+        val projectCards = projects.results.filter { it.item.expires > now.toInstant().toEpochMilli() && it.item.id !in feed.dismissed }
+            .map { AssistHomeCard(it.item, project = it) }
+        regular.filter { it.reminder != null } + projectCards.filter { it.project?.urgent == true } +
+            regular.filter { it.reminder == null } + projectCards.filter { it.project?.urgent != true }
+    }
     val expiry = cards.minOfOrNull { it.item.expires }
     if (expiry != null && expiry != Long.MAX_VALUE) {
         LaunchedEffect(owner, expiry, now) {
@@ -154,19 +201,22 @@ internal fun rememberAssistHome(): AssistHomeState? {
         }
     }
     val voice = if (feed.preferences.voiceHighlights && feed.preferences.showHighlights) {
-        remember(vm) { VoiceHighlightInbox() }
+        val features by vm.features.collectAsStateWithLifecycle(initialValue = null)
+        if (features?.voiceChatTurnedOff == false) remember(vm) { VoiceHighlightInbox() } else null
     } else {
         null
     }
     val bubble = assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli(), feed.preferredInterest)
     // Retain reminders, calendar events and spoiler-safe cards in the existing surface.
-    val regular = bubble?.takeUnless {
-        voice != null &&
-            it.reminder == null &&
-            it.item.kind in setOf("topic", "news", "score", "deal", "opening") &&
-            it.display(feed.preferences.hideScores) === it.item
+    val regular = bubble?.takeUnless { card ->
+        val urgentProject = card.reminder == null && cards.firstOrNull()?.project?.urgent == true
+        urgentProject ||
+            voice != null &&
+            card.reminder == null &&
+            card.item.kind in setOf("topic", "news", "score", "deal", "opening") &&
+            card.display(feed.preferences.hideScores) === card.item
     }
-    return AssistHomeState(vm, feed.preferences, now, cards, regular, voice) {
+    return AssistHomeState(vm, feed.preferences, now, cards, regular, voice, projects, feed) {
         if (navigation.available) navigation.assistant() else settings = true
     }
 }

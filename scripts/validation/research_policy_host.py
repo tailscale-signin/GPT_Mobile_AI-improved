@@ -84,7 +84,9 @@ def main():
              'Actual unknown-tool window used by ProviderRouteCapacity. Context replay planning is separate.')
 
     selected(base + 'data/agent/IntelligenceEffort.kt', 'IntelligenceEffort.kt',
-             lambda value: value[:value.index('    internal val budget:')].replace('import kotlin.coroutines.AbstractCoroutineContextElement\n', '').replace('import kotlin.coroutines.CoroutineContext\n', '') + value[value.index('    internal val combinedStop:'):value.index('    // Preserve persisted nominal limits')] + '}\n',
+             lambda value: value[:value.index('    internal val budget:')].replace('import kotlin.coroutines.AbstractCoroutineContextElement\n', '').replace('import kotlin.coroutines.CoroutineContext\n', '') +
+             value[value.index('    internal val combinedStop:'):value.index('    // Preserve persisted nominal limits')] +
+             value[value.index('    companion object {'):value.index('/** Requested ceilings.')],
              'Exact persisted intelligence enum names and constructor values plus stable slider stops; budget and coroutine helpers are outside this policy fixture.')
 
     def app(value):

@@ -26,6 +26,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StagedDiagnosticCaptureTest {
+    @Test fun journalPressureRecoversInPlaceWithoutLosingRecordsOrParkingLaterStages() = temporary { directory ->
+        runBlocking {
+            val mib = 1024L * 1024
+            var free = 34 * mib
+            var releases = 0
+            var entered = 0
+            val options = DiagnosticCaptureOptions(
+                reducedMemory = true,
+                cooperativeHeapRecovery = true,
+                minimumHeadroomBytes = 4 * mib,
+                memorySampler = { DiagnosticExportMemory(1, 256 * mib, 256 * mib, 256 * mib - free, free) },
+                releaseOptionalCaches = {
+                    releases++
+                    free = 40 * mib
+                }
+            )
+            val journal = stage("run_journal") { sink ->
+                entered++
+                repeat(1200) { index ->
+                    if (index == 806) free = 3 * mib
+                    sink.record("""{"sequence":$index}""")
+                }
+            }
+            val later = stage("timeline") { it.record("""{"kind":"tail"}""") }
+            val result = StagedDiagnosticCapture.capture(directory, "journal-recovery", listOf(journal, later), options)
+            assertTrue(result.complete)
+            assertEquals(1, releases)
+            assertEquals(1, entered)
+            assertEquals(result.manifest, StagedDiagnosticCapture.verify(result.file))
+            ZipFile(result.file).use { zip ->
+                assertEquals(1200, zip.getInputStream(zip.getEntry("run_journal.jsonl")).bufferedReader().useLines { it.count() })
+                assertTrue(zip.getEntry("timeline.jsonl").size > 0)
+            }
+        }
+    }
+
     private val available = DiagnosticCaptureOptions(minimumHeadroomBytes = 0)
 
     @Test fun largeWorkspaceRowsStreamAsOneLogicalRecordAndReuseOnlyCompletePayloads() = temporary { directory ->

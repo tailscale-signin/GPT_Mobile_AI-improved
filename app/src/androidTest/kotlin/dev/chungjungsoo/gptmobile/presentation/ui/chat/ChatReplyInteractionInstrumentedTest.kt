@@ -27,6 +27,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
@@ -300,6 +303,8 @@ class ChatReplyInteractionInstrumentedTest {
         lines[0].assertTextEquals("Checked results")
         lines[1].assertTextEquals("Thinking")
         val settled = pixels("preview_task_text")
+        val iconBounds = bounds("preview_active_icon")
+        val dotsBounds = bounds("preview_dots")
         val icon = pixels("preview_active_icon")
         val dots = pixels("preview_dots")
         val active = pixels("preview_task_text", 1)
@@ -309,8 +314,10 @@ class ChatReplyInteractionInstrumentedTest {
         assertInk(summary, Color.White)
         advance(700)
         assertArrayEquals(settled, pixels("preview_task_text"))
-        assertArrayEquals(icon, pixels("preview_active_icon"))
-        assertArrayEquals(dots, pixels("preview_dots"))
+        assertEquals(iconBounds, bounds("preview_active_icon"))
+        assertEquals(dotsBounds, bounds("preview_dots"))
+        assertFalse(icon.contentEquals(pixels("preview_active_icon")))
+        assertFalse(dots.contentEquals(pixels("preview_dots")))
         assertArrayEquals(summary, pixels("preview_task_summary"))
         assertFalse(active.contentEquals(pixels("preview_task_text", 1)))
         node("response_elapsed").assertDoesNotExist()
@@ -325,6 +332,61 @@ class ChatReplyInteractionInstrumentedTest {
         advance(1_100)
         node("preview_task_feed").assertDoesNotExist()
         node("answer").assertIsDisplayed()
+    }
+
+    @Test fun citationsWaitForAnAnswerTapAndSlideInWithoutReflow() {
+        compose.mainClock.autoAdvance = false
+        var article by mutableStateOf("article")
+        val linked = buildAnnotatedString {
+            append("One confirmed finding. ")
+            withLink(LinkAnnotation.Url("https://example.org/first")) { append("1") }
+        }
+        compose.setContent {
+            ReplyTheme {
+                ResponseActionHost(
+                    article,
+                    emptyList(),
+                    null,
+                    allowHighlight = false,
+                    reserveToolbar = true,
+                    toolbarIdentity = "same-turn",
+                    inlineCitations = delivered,
+                    timestamp = if (delivered) "12:00" else ""
+                ) {
+                    Column {
+                        Text("Result", Modifier.testTag("answer"))
+                        if (delivered) NumberedCitationText(linked, numberedCitations(linked), Modifier.testTag("article_body"), MaterialTheme.typography.bodyMedium) { }
+                    }
+                }
+            }
+        }
+        advance(60)
+        tap("answer")
+        node("inline_citation_1").assertDoesNotExist()
+        nextFrame { delivered = true }
+        advance(100)
+        node("inline_citation_1").assertDoesNotExist()
+        val before = bounds("article_body")
+        tap("answer")
+        advance(180)
+        val moving = bounds("inline_citation_1")
+        advance(720)
+        assertTrue(moving.left < bounds("inline_citation_1").left)
+        node("response_time").assertIsDisplayed()
+        assertEquals(before, bounds("article_body"))
+        tap("answer")
+        advance(900)
+        node("inline_citation_1").assertDoesNotExist()
+        assertEquals(before, bounds("article_body"))
+        tap("answer")
+        advance(200)
+        node("inline_citation_1").assertExists()
+        nextFrame { article = "replacement" }
+        node("inline_citation_1").assertDoesNotExist()
+        tap("answer")
+        advance(900)
+        node("inline_citation_1").assertIsDisplayed()
+        assertEquals(before, bounds("article_body"))
     }
 
     @Test fun answerTapRaisesAndReversesTheDurationWithoutMovingTheReply() {
@@ -354,8 +416,12 @@ class ChatReplyInteractionInstrumentedTest {
         showReply(reducedMotion = true)
         advance(80)
         val active = pixels("preview_task_text", 1)
+        val icon = pixels("preview_active_icon")
+        val dots = pixels("preview_dots")
         advance(700)
         assertArrayEquals(active, pixels("preview_task_text", 1))
+        assertArrayEquals(icon, pixels("preview_active_icon"))
+        assertArrayEquals(dots, pixels("preview_dots"))
         compose.runOnIdle { delivered = true }
         advance(80)
         node("preview_task_feed").assertDoesNotExist()

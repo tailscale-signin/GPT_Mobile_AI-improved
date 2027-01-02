@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise five-level benchmark enrollment, accepted context and per-invocation usage on the JVM.
+"""Exercise six-level benchmark enrollment, accepted context and per-invocation usage on the JVM.
 
 The production experiment owner, persisted batch declarations, profile and task declarations
 are compiled, together with the complete invocation usage collector and token reconciler.
@@ -69,7 +69,16 @@ def main():
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidenceTest.kt')
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.'+package+'\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
+    # Compile the mapper and real header-field defaults together. Omit the
+    # unrelated streaming body fields and the Android-only race controller.
     pieces={
+        'InstantControl.kt': header('benchmark') + 'class BenchmarkInstantRaceControl private constructor()',
+        'HeaderCapture.kt': (
+            header('network')
+            + declaration('network/OpenAIAPIImpl.kt', 'internal fun openRouterHeaderChunk(', '/** Join a terminal response')
+            + declaration('dto/openai/response/ChatCompletionChunk.kt', 'data class ChatCompletionChunk(', '    @SerialName("choices")')
+            + ')'
+        ),
         'ReasoningMode.kt': header('context')+declaration('context/ReasoningPolicy.kt','@Serializable\nenum class ReasoningMode','@Serializable\nenum class ReasoningTemplateControl'),
         'Queue.kt': header('benchmark')+'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.audit.*\nimport dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings\n'+declaration('benchmark/BenchmarkBatchModels.kt','@Serializable\nenum class BenchmarkBatchState','@Serializable\ndata class BenchmarkAttempt(')+declaration('benchmark/BenchmarkBatchModels.kt','internal fun PlatformV2.benchmarkSnapshot()', '\n'),
         'RequestContext.kt': header('benchmark')+'import kotlin.coroutines.AbstractCoroutineContextElement\nimport kotlin.coroutines.CoroutineContext\nimport dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n'+declaration('benchmark/BenchmarkExecutionPolicy.kt','class BenchmarkRequestContext(', '@Serializable\ndata class BenchmarkProfileSettings('),

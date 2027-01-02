@@ -1775,7 +1775,7 @@ internal class GitHubRepositorySession(
         val options = GitHubSearchArguments.validate(args)
         val extension = args.s("file_extension").removePrefix(".").lowercase(java.util.Locale.ROOT)
         val batchSize = GitHubSearchArguments.integer(args, "batch_size", 1000)
-        val maxNewBlobs = GitHubSearchArguments.integer(args, "max_new_blobs", 4)
+        val maxNewBlobs = GitHubSearchArguments.integer(args, "max_new_blobs", GitHubSearchArguments.DEFAULT_NEW_BLOBS)
         val pathPrefix = args.s("path_prefix")
         val definition = buildJsonObject {
             put("owner", context.owner.lowercase(java.util.Locale.ROOT))
@@ -1799,7 +1799,8 @@ internal class GitHubRepositorySession(
         } else {
             "complete"
         }
-        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs") + ("tree_inventory" to JsonPrimitive(inventory)))
+        // The order is part of the identity. A cursor saved under another order restarts instead of skipping files.
+        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs") + ("tree_inventory" to JsonPrimitive(inventory)) + ("candidate_order" to JsonPrimitive(GitHubSearchOrder.VERSION)))
         val canonicalId = GitHubRepositoryStateStore.digest("search-v2:$GITHUB_TREE_CACHE_VERSION:$semanticDefinition")
         val requestedDefinition = requestedSearchId.takeIf(String::isNotBlank)?.let { store.read(scope, "search-definition:$it") }
         val sameQuery = requestedDefinition != null && JsonObject(requestedDefinition - setOf("batch_size", "max_new_blobs")) == semanticDefinition
@@ -1836,23 +1837,30 @@ internal class GitHubRepositorySession(
                 put("restarted_at_index_cursor", 0)
                 put("previous_search_id", requestedSearchId)
                 put("previous_results_policy", "Previously returned pages and evidence are retained under their original search identity, subject to normal bounded retention. They are not mixed into the new query.")
-                put("previous_search", JsonObject(requireNotNull(previous).filterKeys { it !in setOf("tree_sha", "tree_inventory", "pattern_match") } + mapOf("index_cursor" to JsonPrimitive(0), "search_id" to JsonPrimitive(requestedSearchId))))
+                put("previous_search", JsonObject(requireNotNull(previous).filterKeys { it !in setOf("tree_sha", "tree_inventory", "candidate_order", "pattern_match") } + mapOf("index_cursor" to JsonPrimitive(0), "search_id" to JsonPrimitive(requestedSearchId))))
             }
         } else {
             null
         }
-        val all = withContext(Dispatchers.Default) {
+        val candidates = withContext(Dispatchers.Default) {
             data["tree"]!!.jsonArray.map { it.jsonObject }.filter { item ->
                 item.s("type") == "blob" &&
                     (mode != "tests" || item.s("path").contains("test", true)) &&
                     (pathPrefix.isBlank() || item.s("path").startsWith(pathPrefix)) &&
                     (options.suffix.isEmpty() || item.s("path").endsWith(options.suffix)) &&
                     (extension.isEmpty() || item.s("path").substringAfterLast('.', "").equals(extension, true))
-            }.distinctBy { it.s("path") }.sortedBy { it.s("path") }
+            }.distinctBy { it.s("path") }
         }
         val cursor = if (changed) 0 else requestedCursor
+        val hints = searchHints(context, searchId, cursor, mode, query, options, candidates.size)
+        val all = withContext(Dispatchers.Default) { GitHubSearchOrder.sort(candidates, mode, hints.orEmpty().toSet(), query) }
         if (cursor > all.size) throw searchValidation("GITHUB_SEARCH_CURSOR_INVALID", context, definition, "index_cursor exceeds the pinned candidate count. Use an issued continuation or restart from index_cursor=0 without search_id.")
-        val priorCoverage = if (cursor == 0) buildJsonObject { put("from_start", true) } else store.read(scope, "search-coverage:$searchId:$cursor")
+        val priorCoverage = when {
+            cursor == 0 -> buildJsonObject { put("from_start", true) }
+            // Without the saved hints the order differs, so the cursor would point at other files.
+            hints == null -> null
+            else -> store.read(scope, "search-coverage:$searchId:$cursor")
+        }
         if (cursor > 0 && priorCoverage == null) {
             throw searchValidation(
                 "GITHUB_SEARCH_CURSOR_UNAVAILABLE",
@@ -1872,6 +1880,7 @@ internal class GitHubRepositorySession(
         evicted.forEach {
             store.remove(scope, "search-definition:$it")
             store.remove(scope, "search-no-progress:$it")
+            store.remove(scope, "search-hints:$it")
         }
         // No additional GitHub request or source download is necessary to offer
         // bounded alternate path hints. Never merge them into scoped hits or
@@ -1932,13 +1941,35 @@ internal class GitHubRepositorySession(
                     listOf(
                         buildJsonObject {
                             put("tool", "github_search")
-                            put("arguments", JsonObject(definition.filterKeys { it !in setOf("tree_sha", "tree_inventory", "pattern_match") } + ("index_cursor" to JsonPrimitive(0))))
+                            put("arguments", JsonObject(definition.filterKeys { it !in setOf("tree_sha", "tree_inventory", "candidate_order", "pattern_match") } + ("index_cursor" to JsonPrimitive(0))))
                         }
                     )
                 )
             )
         }
     )
+
+    /**
+     * In a large repository, ask GitHub's own code search which files to read first. The answer changes only
+     * the order: every match is still verified in the pinned source, and coverage counts every file. The first
+     * page saves the answer, because all pages of one search must share one order.
+     */
+    private suspend fun searchHints(context: GitHubTaskSnapshot, searchId: String, cursor: Int, mode: String, query: String, options: GitHubSearchOptions, candidates: Int): List<String>? {
+        val path = GitHubSearchOrder.hintPath(context.owner, context.repo, mode, query, options.fuzzy, candidates) ?: return emptyList()
+        val key = "search-hints:$searchId"
+        store.read(scope, key)?.let { return it["paths"]?.jsonArray.orEmpty().map { path -> path.jsonPrimitive.content } }
+        if (cursor > 0) return null
+        val paths = try {
+            kotlinx.coroutines.withTimeoutOrNull(SEARCH_HINT_TIMEOUT_MS) { GitHubSearchOrder.hintedPaths(request(path)) }.orEmpty()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // No index, no permission or a used-up search allowance. The scan itself does not need the hint.
+            emptyList()
+        }
+        store.write(scope, key, buildJsonObject { put("paths", JsonArray(paths.map(::JsonPrimitive))) })
+        return paths
+    }
 
     private suspend fun scanSearch(context: GitHubTaskSnapshot, request: SearchRequest, progress: SearchProgress) {
         val all = request.all
@@ -2905,6 +2936,9 @@ internal class GitHubRepositorySession(
             paired != null -> "PINNED_TREE_METADATA_ONLY"
             synchronized(oversizedComparisons) { comparePath in oversizedComparisons } -> "GITHUB_RESPONSE_TOO_LARGE"
             store.comparisonRefusals.recentlyRejected(hint) -> "PRIOR_PATCH_SIZE_REJECTION"
+            // Whole-file sizes say little about a diff: 42 changed files of 8 MB together had a diff of 139 KB.
+            // The changed line ranges are worth one request. An oversized reply is refused and remembered below.
+            locate -> null
             else -> GitHubComparisonPreflight.bulkPatchRisk(changes, before, after)
         }
         // A rejected optional patch response must never discard the exact
@@ -2933,6 +2967,7 @@ internal class GitHubRepositorySession(
             } catch (failure: Exception) {
                 // The ranges only improve the next read. Their loss must not discard the file list.
                 if (includePatches) throw failure
+                unavailable = "LOCATION_REQUEST_FAILED"
                 emptyMap()
             }
         } else {
@@ -2949,7 +2984,7 @@ internal class GitHubRepositorySession(
                 put("base_tree_sha", base.treeSha)
                 put("head_tree_sha", context.treeSha)
                 paired?.let { put("tree_walk", it.progress) }
-                unavailable?.takeIf { includePatches }?.let { put("patches_unavailable_reason", it) }
+                unavailable?.let { put(if (includePatches) "patches_unavailable_reason" else "locations_unavailable_reason", it) }
             }
             if (paired?.complete == false) {
                 put("files_observed", changes.size)
@@ -3020,6 +3055,7 @@ internal class GitHubRepositorySession(
 
         /** Above this many files, a review selects files first and asks for their diffs itself. */
         private const val MAX_LOCATED_FILES = 100
+        private const val SEARCH_HINT_TIMEOUT_MS = 3_000L
         internal fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes)
     }
 }

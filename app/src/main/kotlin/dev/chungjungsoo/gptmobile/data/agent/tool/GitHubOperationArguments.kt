@@ -233,6 +233,13 @@ internal object GitHubOperationArguments {
                 ciError(CiRule.COMMIT_SHA, setOf(key), "$key must be a real commit/tree SHA, not a placeholder; discover the current head with github_context action=branch before retrying")
             }
         }
+        if ("expected_source_sha256" in args) {
+            if (operation != "github_ci" || text("action") != "logs") {
+                unused("expected_source_sha256")
+            } else if (!text("expected_source_sha256").matches(Regex("[a-f0-9]{64}"))) {
+                ciError(CiRule.COMMIT_SHA, setOf("expected_source_sha256"), "expected_source_sha256 must be the exact 64-character lowercase source_sha256 from a captured job log")
+            }
+        }
         when (operation) {
             "github_repository" -> {
                 val action = text("action").ifBlank { "capabilities" }

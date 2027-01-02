@@ -217,8 +217,8 @@ extensions.configure<ApplicationExtension> {
         targetSdk = 37
         // Interim release: Play-ready artifact gates remain mandatory while full
         // Unified Reliability v2 milestone acceptance is still in progress.
-        versionCode = 155
-        versionName = "0.9.66.21"
+        versionCode = 156
+        versionName = "0.9.66.22"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -380,6 +380,7 @@ extensions.configure<ApplicationExtension> {
                 it.systemProperty("robolectric.windowManager.useRequestedSize", "true")
                 it.testLogging {
                     events("passed", "skipped", "failed", "standardError")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 }
             }
         }
@@ -393,6 +394,12 @@ extensions.configure<ApplicationExtension> {
             // neither, and the universal APK has no room for unused files.
             excludes += "google/protobuf/*.proto"
             excludes += "META-INF/*.version"
+            // R8 removes every class that opens these: name matching rules, certificate review texts and
+            // presentation or Visio drawing tables. The app only uses the other parts of those libraries.
+            excludes += "org/apache/commons/codec/language/**"
+            excludes += "org/bouncycastle/**/CertPathReviewerMessages*.properties"
+            excludes += "org/apache/poi/sl/draw/geom/presetShapeDefinitions.xml"
+            excludes += "org/apache/poi/hdgf/chunks_parse_cmds.tbl"
         }
         jniLibs {
             // Extract native libraries to nativeLibraryDir on installation so Qualcomm FastRPC cDSP can load libQnnHtpV79Skel.so directly from the filesystem

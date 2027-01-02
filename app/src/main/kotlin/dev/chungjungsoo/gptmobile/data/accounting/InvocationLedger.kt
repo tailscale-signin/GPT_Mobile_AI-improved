@@ -208,6 +208,8 @@ class InvocationLedger @Inject constructor(
         combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext? = null,
         taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null,
         preparedSearchEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
+        requiredInstantFixtureEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
+        writerReserve: WriterReserve? = null,
         onInvocation: (String) -> Unit = {}
     ): AgentProviderSession = object : AgentProviderSession by session {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
@@ -251,9 +253,13 @@ class InvocationLedger @Inject constructor(
                 executionPolicyJson = combined?.takeIf { it.persistBudget }?.let { kotlinx.serialization.json.Json.encodeToString(it) }
             )
             try {
-                if (retainAccounting) dao.reserve(record, totalLimit, spend)
+                if (retainAccounting) {
+                    val allowedTokens = writerReserve?.helperTokens(totalLimit) ?: totalLimit
+                    val allowedSpend = writerReserve?.helperSpend(spend, price) ?: spend
+                    dao.reserve(record, allowedTokens, allowedSpend)
+                }
             } catch (error: SpendAllowanceReached) {
-                if (intelligenceRequest != null || kind in setOf("benchmark", "github-progress-summary", "github-read-replan", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
+                if (writerReserve != null || intelligenceRequest != null || kind in setOf("benchmark", "github-progress-summary", "github-read-replan", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
                     emit(ProviderEvent.Failed("${error.message} No model request was sent.", errorCode = "POLICY_BLOCKED"))
                 } else {
                     emit(ProviderEvent.TextDelta("\n\n${error.message} No model request was sent.", dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR)))
@@ -261,7 +267,7 @@ class InvocationLedger @Inject constructor(
                 }
                 return@flow
             } catch (_: TokenAllowanceReached) {
-                if (intelligenceRequest != null || kind in setOf("benchmark", "github-progress-summary", "github-read-replan", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
+                if (writerReserve != null || intelligenceRequest != null || kind in setOf("benchmark", "github-progress-summary", "github-read-replan", dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession.ROLE)) {
                     emit(ProviderEvent.Failed("The request reached its configured token allowance before dispatch. No model request was sent.", errorCode = "POLICY_BLOCKED"))
                 } else if (combined != null) {
                     emit(ProviderEvent.Failed("The accepted Combined turn reached its configured total token ceiling before dispatch. Completed evidence is retained."))
@@ -280,7 +286,21 @@ class InvocationLedger @Inject constructor(
             } else {
                 null
             }
-            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective, researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope, searchTrace = preparedSearchEvidence?.takeIf { allowSourceTrace })
+            // Direct definitions share the opportunistic transport, but have no source packet.
+            val sourcedInstant = kind == dev.chungjungsoo.gptmobile.data.agent.InstantParallelReader.ROLE
+            val qualifyInstantEvidence = sourcedInstant || requiredInstantFixtureEvidence != null
+            val requiredInstantEvidence = if (qualifyInstantEvidence) {
+                (requiredInstantFixtureEvidence ?: preparedSearchEvidence)?.sources.orEmpty().filter { it.spanIdentityComplete && it.kind != "DISCOVERY_ONLY" }
+                    .takeIf { it.isNotEmpty() }?.let { dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(it) }
+            } else {
+                null
+            }
+            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(
+                exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective,
+                researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope,
+                searchTrace = preparedSearchEvidence?.takeIf { allowSourceTrace },
+                requiredSearchTrace = requiredInstantEvidence
+            )
             // On-device inference has no HTTP serializer. Bind its configured identity
             // without claiming a network request or generation before the provider runs.
             if (provider == "LITERT_LM" && profileUid != null) dispatch.observeOnDeviceProfile(profileUid, model, kind)
@@ -306,7 +326,16 @@ class InvocationLedger @Inject constructor(
                     val observed = round.preservePreflightFailure(event).withInvocationLineage(record.id)
                     round.observe(observed)
                     if (observed is ProviderEvent.Failed) round.recoveredUsageEvent()?.let { emit(it) }
-                    emit(observed)
+                    if (qualifyInstantEvidence &&
+                        observed == ProviderEvent.Completed &&
+                        !dispatch.requiredSearchEvidenceSerialized
+                    ) {
+                        // Account for the actual physical request, but do not
+                        // qualify its output when the final serializer omitted evidence.
+                        emit(ProviderEvent.Failed("Required Instant evidence was not retained in the final request.", errorCode = "POLICY_BLOCKED"))
+                    } else {
+                        emit(observed)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 round.cancelled()

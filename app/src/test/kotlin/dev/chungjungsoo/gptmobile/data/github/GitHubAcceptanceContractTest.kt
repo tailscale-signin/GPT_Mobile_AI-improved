@@ -14,6 +14,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceContractTest {
+    @Test fun diagnoseCurrentCiDoesNotRequireSourceAnalysisOrReruns() {
+        assertEquals(GitHubAcceptanceContract.Producer.REQUEST_SPECIFIC, GitHubAcceptanceContract.producer("Diagnose CI failures on the selected revision."))
+        assertEquals(GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS, GitHubAcceptanceContract.producer("Diagnose source code failures"))
+        assertEquals(GitHubAcceptanceContract.Producer.REVISION_AND_TESTS, GitHubAcceptanceContract.producer("Fix CI failures"))
+    }
+
     @Test fun legacyAcceptanceAddsExactIntentWithoutRenewingLimitsAndNeverReplacesAnAlteredContract() {
         val request = "Inspect source and plan the fix. Do not commit or push."
         val requirements = GitHubRequestCompletion.requirements(request)

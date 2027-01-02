@@ -12,9 +12,11 @@ internal object UsefulOutputBudget {
         hasTools
 
     /** Explicit user/provider output ceilings remain authoritative, even when intentionally short. */
-    fun minimum(role: String, requested: Long?, providerCeiling: Long?, hasTools: Boolean, reasoningMayRun: Boolean): Long {
+    fun minimum(role: String, requested: Long?, providerCeiling: Long?, hasTools: Boolean, reasoningMayRun: Boolean, intelligenceTurn: Boolean = false): Long {
         val useful = when {
             taskTurn(role, hasTools) -> if (reasoningMayRun) 1024L else 512L
+            intelligenceTurn && role in setOf("primary", "provider_output_limit_continuation") -> if (reasoningMayRun) 1024L else 512L
+            role in setOf("intelligence-plan", "intelligence-review", "intelligence-repair") -> if (reasoningMayRun) 512L else 256L
             role.startsWith("github-review") || role in setOf("github-intent-plan", "github-claim-extraction") -> 256L
             else -> 1L
         }

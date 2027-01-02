@@ -22,7 +22,32 @@ enum class IntelligenceEffort(
     BALANCED("High", 15L..45L, 16, 1, 1),
     DEEP("Extra High", 45L..180L, 64, 3, 2),
     PRO("PRO", 180L..900L, 256, 5, 3),
-    ULTRA("Ultra mode", 180L..900L, 256, 5, 3);
+    ULTRA("Ultra mode", 180L..900L, 256, 5, 3),
+    MEDIUM("Medium", 10L..30L, 16, 1, 1);
+
+    // Persisted ordinals remain stable. Use rank for effort comparisons.
+    internal val rank: Int get() = when (this) {
+        INSTANT -> 0
+        FAST -> 1
+        MEDIUM -> 2
+        BALANCED -> 3
+        DEEP -> 4
+        PRO -> 5
+        ULTRA -> 6
+    }
+
+    internal val sliderIndex: Int get() = rank
+
+    /** Maximum cumulative reasoning tokens for the Gateway slider. */
+    internal val reasoningCeiling: Int get() = when (this) {
+        INSTANT -> 0
+        FAST -> 4_000
+        MEDIUM -> 16_000
+        BALANCED -> 32_000
+        DEEP -> 64_000
+        PRO -> 256_000
+        ULTRA -> 1_000_000
+    }
 
     val isProOrUltra: Boolean get() = this == PRO || this == ULTRA
 
@@ -33,19 +58,22 @@ enum class IntelligenceEffort(
             // Attempts stop at the first useful result. The allowance only matters when engines
             // fail, and three failures must not hide a fourth engine that works.
             INSTANT -> EffortBudget(4, 8, 2, 4_096, 1_024, 3_000L, 1, 0, acquisitionMillis = 3_000L)
-            FAST -> EffortBudget(4, 12, 4, 8_192, 2_048, 6_000L, 2, 1, acquisitionMillis = 6_000L)
+            // Two calls: a check is only worth its time when its correction can follow.
+            FAST -> EffortBudget(4, 12, 4, 8_192, 2_048, 6_000L, 2, 2, acquisitionMillis = 6_000L)
+            MEDIUM -> EffortBudget(5, 16, 4, 12_288, 3_072, 8_000L, 2, 2, acquisitionMillis = 20_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
             PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
-            // The same ceilings as PRO, used twice as wide and in half the time. Searching and
-            // reading cost no model tokens, so this is where Ultra gets its extra reach.
-            ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 8_000L, 12, 4, acquisitionMillis = 60_000L)
+            // Independent researchers share one three-minute acquisition window and the PRO call ceilings.
+            // Individual requests keep shorter deadlines; useful evidence can be delivered early.
+            ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 8_000L, 12, 4, acquisitionMillis = 180_000L)
         }
 
     /** Stable Combined policy stops, independent of enum ordering. */
     internal val combinedStop: Int get() = when (this) {
         INSTANT -> 0
         FAST -> 25
+        MEDIUM -> 40
         BALANCED -> 50
         DEEP -> 75
         PRO, ULTRA -> 100
@@ -56,6 +84,7 @@ enum class IntelligenceEffort(
     internal val ordinaryToolCalls: Int get() = when (this) {
         INSTANT -> 3
         FAST -> 5
+        MEDIUM -> 10
         BALANCED -> 16
         DEEP -> 32
         PRO, ULTRA -> 256
@@ -65,7 +94,7 @@ enum class IntelligenceEffort(
         get() = when (this) {
             INSTANT -> "1–3 sec target (simple tasks)"
             FAST -> "2–5 sec target (simple tasks)"
-            BALANCED -> "4–8 sec target (simple tasks)"
+            MEDIUM, BALANCED -> "4–8 sec target (simple tasks)"
             DEEP -> "6–12 sec target (simple tasks)"
             PRO -> "8–18 sec target (simple tasks)"
             ULTRA -> "6–15 sec target (simple tasks)"
@@ -73,18 +102,20 @@ enum class IntelligenceEffort(
 
     val description: String
         get() = when (this) {
-            INSTANT -> "Answer directly, with extra checks for uncertain facts."
-            FAST -> "Use targeted checks and keep the answer brief."
-            BALANCED -> "Balance response time with source coverage and review."
-            DEEP -> "Explore multiple perspectives and check competing evidence."
-            ULTRA -> "Check sources in parallel and focus review on unresolved claims."
-            PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
+            INSTANT -> "Get a short answer. Two model calls can race on supported questions."
+            FAST -> "Get the answer first, with a brief explanation and targeted checks."
+            MEDIUM -> "Get background, examples and a check of the main claims."
+            BALANCED -> "Compare sources and see one relevant photo when useful."
+            DEEP -> "Explore competing explanations and see up to two relevant photos."
+            PRO -> "One lead agent investigates the evidence and checks conflicts. Up to three photos when useful."
+            ULTRA -> "Parallel researchers compare evidence and community views, label speculation and can include up to eight photos."
         }
 
     companion object {
-        val standardLevels = entries.takeWhile { it != ULTRA }
+        val orderedLevels = listOf(INSTANT, FAST, MEDIUM, BALANCED, DEEP, PRO, ULTRA)
+        val standardLevels = orderedLevels.filter { it != ULTRA }
 
-        fun availableLevels(ultraEnabled: Boolean): List<IntelligenceEffort> = if (ultraEnabled) entries else standardLevels
+        fun availableLevels(ultraEnabled: Boolean): List<IntelligenceEffort> = if (ultraEnabled) orderedLevels else standardLevels
 
         fun fromSlider(value: Int, ultraEnabled: Boolean = false): IntelligenceEffort {
             val levels = availableLevels(ultraEnabled)
@@ -140,6 +171,32 @@ internal data class EffortBudget(
 
 /** Pure policy. Execution owners retain their hard limits, costs and grants. */
 internal object IntelligenceEffortController {
+    enum class ProfileWorkers { PRIMARY_ONLY, STANDARD, TEAM_ELIGIBLE }
+
+    /** Repository scope is a source boundary, not a grant for another profile. */
+    fun preparationWorkers(
+        effort: IntelligenceEffort?,
+        structuredWorkflow: Boolean,
+        explicitDelegation: Boolean,
+        acceptedSteps: Boolean,
+        resumed: Boolean,
+        requiredPreparation: Boolean
+    ): ProfileWorkers = profileWorkers(effort, structuredWorkflow || explicitDelegation || acceptedSteps, resumed, requiredPreparation)
+
+    /** Only narrow automatic profile delegation. Same-model readers and tool searches
+     * have separate admission. An existing plan must retain all review obligations. */
+    fun profileWorkers(
+        effort: IntelligenceEffort?,
+        explicitPlan: Boolean,
+        resumed: Boolean,
+        requiredPreparation: Boolean
+    ): ProfileWorkers = when {
+        effort == null || explicitPlan || resumed || requiredPreparation -> ProfileWorkers.TEAM_ELIGIBLE
+        effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.PRO -> ProfileWorkers.PRIMARY_ONLY
+        effort == IntelligenceEffort.ULTRA -> ProfileWorkers.TEAM_ELIGIBLE
+        else -> ProfileWorkers.STANDARD
+    }
+
     /**
      * A ceiling on optional work, preserving the required allowance without
      * increasing the original hard limit. Used for fresh admissions only.

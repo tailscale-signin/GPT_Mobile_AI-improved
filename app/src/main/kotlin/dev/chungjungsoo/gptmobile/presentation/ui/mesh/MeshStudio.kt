@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -29,15 +31,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,6 +63,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -68,7 +74,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -85,11 +94,16 @@ import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.DamagedStudioItem
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
 import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.mesh.MESH_GEO
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
+import dev.chungjungsoo.gptmobile.studio.mesh.canCheckPhoto
+import dev.chungjungsoo.gptmobile.studio.mesh.lastPhotoUpdate
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
 import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
+import dev.chungjungsoo.gptmobile.studio.mesh.reconnectingPhoto
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +134,10 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
         TripoChatCard(row, session)
         return
     }
+    if (inChat && !session.privateMode && row.roomId > 0 && row.inlineGeneration) {
+        GatewayModelCard(row, session)
+        return
+    }
     Surface(
         onClick = { session.show(id = row.id) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).testTag("mesh.asset"),
@@ -144,11 +162,223 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
                 Text("3D Studio  ·  " + (row.engine?.displayLabel ?: "On device"), color = tint, style = MaterialTheme.typography.labelMedium)
                 Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.active) {
-                    val pct = row.percent
+                    val pct = row.percent.takeUnless { row.reconnectingPhoto }
                     if (pct == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
                 }
                 if (inChat) LinkEntry(session, row, inline = true)
-                Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOfNotNull(if (row.reconnectingPhoto) "Reconnecting to Gateway" else row.status, row.percent?.takeIf { row.active && !row.reconnectingPhoto }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PhotoReconnect(row: MeshRecord, enabled: Boolean, checkNow: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().testTag("mesh.gateway.reconnect"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (row.checkingPhoto) "Checking Gateway…" else "Reconnecting to Gateway…",
+                    modifier = Modifier.testTag("mesh.gateway.status").semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface
+                )
+                row.lastPhotoUpdate?.let {
+                    Text("Last update · $it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+            OutlinedButton(
+                onClick = checkNow,
+                enabled = enabled && row.canCheckPhoto,
+                modifier = Modifier.testTag("mesh.gateway.check")
+            ) { Text("Check now") }
+        }
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(
+            if (row.photoFailures >= 3) {
+                "Check that Gateway is open and your phone can reach the PC. We’ll keep trying."
+            } else {
+                "Your PC may still be working. We’ll check again automatically."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant
+        )
+    }
+}
+
+/** A repeated tap on the selected choice keeps the camera and the active renderer. */
+@Composable
+internal fun PhotoModelTabs(model: Boolean, enabled: Boolean, select: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHigh).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (showModel in listOf(false, true)) {
+            val selected = model == showModel
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+                    .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+                    .testTag(if (showModel) "mesh.gateway.model" else "mesh.gateway.photo")
+                    .selectable(selected, enabled = enabled, role = Role.RadioButton) {
+                        if (!selected) select(showModel)
+                    },
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                if (LocalDensity.current.fontScale <= 1.2f) {
+                    Icon(if (showModel) Icons.Rounded.ViewInAr else Icons.Rounded.Image, null, Modifier.size(18.dp), tint = tint)
+                }
+                Text(if (showModel) "3D" else "Photo", style = MaterialTheme.typography.labelLarge, color = tint)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GatewayModelCard(
+    row: MeshRecord,
+    session: MeshSession,
+    original: (@Composable () -> Unit)? = null,
+    poster: (@Composable () -> Unit)? = null
+) {
+    if (session.privateMode || row.roomId <= 0 || !row.inlineGeneration || row.engine?.cloud != false) return
+    val ready = row.phase == "done" && row.file == "model.glb"
+    val expanded = ready && session.inlineModel == row.id && !session.visible
+    val paired = ready && original != null
+    var actions by remember(row.id, expanded) { mutableStateOf(false) }
+    val enabled = !session.visible && !session.busy
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (original == null) 12.dp else 0.dp, vertical = 6.dp).testTag("mesh.gateway.chat"),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer
+    ) {
+        Column(Modifier.padding(if (paired) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (paired) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PhotoModelTabs(
+                        expanded,
+                        enabled,
+                        { session.selectInChat(row, it) },
+                        Modifier.weight(1f).testTag("mesh.gateway.preview")
+                    )
+                    IconButton(
+                        onClick = { session.show(id = row.id) },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("mesh.gateway.open")
+                    ) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open 3D Studio", tint = colors.primary) }
+                    IconButton(
+                        onClick = { actions = !actions },
+                        enabled = enabled && expanded,
+                        modifier = Modifier.testTag("mesh.gateway.actions")
+                    ) { Icon(Icons.Rounded.MoreVert, if (actions) "Hide model actions" else "Show model actions") }
+                }
+                if (actions && expanded) {
+                    if (session.canExport(row)) session.store?.artifact(row)?.let { MeshExport(it, session, row) }
+                    LinkEntry(session, row, inline = true)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.ViewInAr,
+                        null,
+                        Modifier.background(colors.primary.copy(alpha = .12f), RoundedCornerShape(20.dp)).padding(9.dp).size(22.dp),
+                        tint = colors.primary
+                    )
+                    Column(Modifier.weight(1f)) {
+                        val title = when {
+                            row.reconnectingPhoto -> "3D Studio"
+                            row.phase == "downloading" -> "Saving model"
+                            row.active -> "Creating 3D model"
+                            else -> "3D Studio"
+                        }
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        if (!row.imageShortcut) {
+                            Text(row.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (row.active) {
+                        TextButton(
+                            onClick = { session.stop(row) },
+                            enabled = enabled && !row.pauseAfterSubmit,
+                            modifier = Modifier.testTag("mesh.gateway.cancel")
+                        ) { Text(if (row.phase == "downloading" && row.imageShortcut) "Pause" else "Cancel") }
+                    } else if (session.canResume(row)) {
+                        OutlinedButton(onClick = { session.resume(row) }, enabled = enabled, modifier = Modifier.testTag("mesh.gateway.resume")) {
+                            Text(if (row.phase == "unsent") "Retry" else "Resume")
+                        }
+                    }
+                }
+            }
+            if (row.reconnectingPhoto) {
+                PhotoReconnect(row, enabled) { session.checkPhoto(row) }
+            } else if (!ready) {
+                val progress = row.percent?.takeIf { row.phase == "running" && it in 1..99 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        row.status,
+                        modifier = Modifier.weight(1f).testTag("mesh.gateway.status").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (row.phase == "failed") colors.error else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (progress != null) Text("$progress%", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                }
+                if (row.active) {
+                    if (progress == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            if (!expanded) original?.invoke()
+            session.errorFor(row)?.let { Text(it, color = colors.error) }
+            // Keep only this card warm during a quick comparison. Changing cards, leaving chat or
+            // opening Studio drops the cache immediately. Photo always disposes the GL surface.
+            if (ready) {
+                val controls = rememberSaveableStateHolder()
+                val cache = if (paired && !session.visible && (expanded || session.inlineModel == null)) {
+                    remember(row.id) { MeshPreviewCache() }
+                } else {
+                    null
+                }
+                if (!expanded && cache?.populated == true) {
+                    LaunchedEffect(cache) {
+                        kotlinx.coroutines.delay(15_000)
+                        cache.clear()
+                    }
+                }
+                if (expanded) {
+                    session.store?.artifact(row)?.let { file ->
+                        controls.SaveableStateProvider(row.id) {
+                            MeshViewer(
+                                file,
+                                Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"),
+                                compact = true,
+                                inlineTools = original != null,
+                                cache = cache,
+                                poster = poster
+                            )
+                        }
+                    }
+                }
+            }
+            if (!paired) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ready && original == null) {
+                        OutlinedButton(
+                            onClick = { session.previewInChat(row) },
+                            enabled = enabled,
+                            modifier = Modifier.testTag("mesh.gateway.preview")
+                        ) { Text(if (expanded) "Collapse" else "View in 3D") }
+                    }
+                    TextButton(onClick = { session.show(id = row.id) }, enabled = enabled) { Text("Open 3D Studio") }
+                }
+                if (ready) LinkEntry(session, row, inline = true)
+                if (expanded && session.canExport(row)) session.store?.artifact(row)?.let { MeshExport(it, session, row) }
             }
         }
     }
@@ -161,6 +391,8 @@ internal fun MeshStudio(
     onText: (() -> Unit)? = null,
     onConcept: ((String) -> Unit)? = null,
     studioImages: List<StudioImage> = emptyList(),
+    gatewayReferences: (suspend () -> List<StudioModel>)? = null,
+    onGatewayReference: ((String, StudioModel) -> Unit)? = null,
     accepted: (MeshRecord, MeshDraft) -> Unit = { _, _ -> }
 ) {
     val gallery = remember(session, session.privateMode) { MeshGalleryState() }
@@ -212,7 +444,7 @@ internal fun MeshStudio(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) { MeshDetail(session, selected) }
                             draft != null && session.generationEnabled && !privateMode ->
-                                MeshForm(session, draft, owner, onText, onConcept, studioImages, accepted)
+                                MeshForm(session, draft, owner, onText, onConcept, studioImages, gatewayReferences, onGatewayReference, accepted)
                             else -> MeshGallery(session, records, importGlb, { session.openSample(owner, accepted) }, Modifier.weight(1f).fillMaxWidth(), gallery)
                         }
                     }
@@ -238,6 +470,8 @@ private fun ColumnScope.MeshForm(
     onText: (() -> Unit)?,
     onConcept: ((String) -> Unit)?,
     studioImages: List<StudioImage>,
+    gatewayReferences: (suspend () -> List<StudioModel>)?,
+    onGatewayReference: ((String, StudioModel) -> Unit)?,
     accepted: (MeshRecord, MeshDraft) -> Unit
 ) {
     val context = LocalContext.current
@@ -271,6 +505,7 @@ private fun ColumnScope.MeshForm(
         if (next == MeshPage.REVIEW && (!form.sourceReady || !validSettings)) return
         session.page = next
     }
+    val reference = remember(session, session.privateMode, form.mode) { GatewayReferenceState() }
     key(page, form.mode) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val viewportHeight = (maxHeight - 340.dp).coerceIn(208.dp, 376.dp)
@@ -302,7 +537,12 @@ private fun ColumnScope.MeshForm(
                         }
                     }
                 }
-                if (generate && form.mode == MeshSource.TEXT && onConcept != null && form.text.isNotBlank()) {
+                if (generate && form.mode == MeshSource.TEXT && !session.privateMode && gatewayReferences != null && onGatewayReference != null) {
+                    GatewayReferencePicker(reference, gatewayReferences, editable, form.sourceReady) { model ->
+                        if (session.prepareReference(form)) onGatewayReference(form.text, model)
+                    }
+                }
+                if (generate && form.mode == MeshSource.TEXT && onConcept != null && form.text.isNotBlank() && reference.selectedKey == null) {
                     TextButton(onClick = {
                         if (session.prepareReference(form)) onConcept(form.text)
                     }, enabled = editable && form.sourceReady, modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -461,6 +701,156 @@ private fun MeshSummary(session: MeshSession, form: MeshDraft, page: MeshPage) {
 }
 
 @Composable
+private fun <T : Any> GatewayPicker(
+    title: String,
+    tag: String,
+    offers: List<T>,
+    selected: T?,
+    enabled: Boolean,
+    label: (T) -> String,
+    detail: (T) -> String,
+    choose: (T) -> Unit
+) {
+    var expanded by remember(offers) { mutableStateOf(false) }
+    Text(title, style = MaterialTheme.typography.titleSmall)
+    OutlinedButton(
+        onClick = { expanded = true },
+        enabled = enabled && offers.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth().testTag(tag)
+    ) {
+        Text(selected?.let(label) ?: "Choose a model", Modifier.weight(1f))
+        Icon(Icons.Rounded.ExpandMore, null)
+    }
+    if (!expanded || !enabled) return
+    var query by remember { mutableStateOf("") }
+    val filtered = offers.filter { label(it).contains(query.trim(), true) || detail(it).contains(query.trim(), true) }
+    AlertDialog(
+        onDismissRequest = { expanded = false },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search models") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (filtered.isEmpty()) Text("No matching models")
+                LazyColumn(Modifier.heightIn(max = 360.dp).selectableGroup()) {
+                    items(filtered) { offer ->
+                        Column(
+                            Modifier.fillMaxWidth().selectable(
+                                selected = offer == selected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    expanded = false
+                                    choose(offer)
+                                }
+                            ).padding(vertical = 12.dp)
+                        ) {
+                            Text(label(offer), fontWeight = FontWeight.SemiBold)
+                            val status = if (offer == selected) "Selected · ${detail(offer)}" else detail(offer)
+                            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { expanded = false }) { Text("Close") } }
+    )
+}
+
+private class GatewayReferenceState {
+    var models by mutableStateOf(emptyList<StudioModel>())
+    var selectedKey by mutableStateOf<String?>(null)
+}
+
+@Composable
+private fun GatewayReferencePicker(
+    state: GatewayReferenceState,
+    load: suspend () -> List<StudioModel>,
+    enabled: Boolean,
+    sourceReady: Boolean,
+    review: (StudioModel) -> Unit
+) {
+    val context = LocalContext.current
+    val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+    var refresh by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val models = state.models
+    val selected = models.singleOrNull { it.key == state.selectedKey }
+    val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) refresh++ else message = "Allow local network access to reach Gateway."
+    }
+    LaunchedEffect(refresh) {
+        if (refresh == 0) return@LaunchedEffect
+        loading = true
+        message = null
+        state.models = emptyList()
+        try {
+            val found = load()
+            state.models = found
+            if (found.isEmpty()) {
+                message = "No compatible text-to-image models found. Check the Gateway image renderer and its models folder."
+            } else if (state.selectedKey != null && found.none { it.key == state.selectedKey }) {
+                message = "The selected image model is unavailable. Choose another model."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            message = "Could not check image models. Check the Gateway connection and refresh."
+        } finally {
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(
+            onClick = {
+                if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                    grant.launch(permission)
+                } else {
+                    refresh++
+                }
+            },
+            enabled = enabled && !loading,
+            modifier = Modifier.testTag("mesh.gateway.images.refresh")
+        ) {
+            Text(if (refresh == 0 && models.isEmpty()) "Choose a Gateway image model" else "Refresh Gateway image models")
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (models.isNotEmpty()) {
+            GatewayPicker(
+                title = "Reference image model",
+                tag = "mesh.gateway.image",
+                offers = models,
+                selected = selected,
+                enabled = enabled,
+                label = { it.label },
+                detail = { it.id },
+                choose = {
+                    state.selectedKey = it.key
+                    message = null
+                }
+            )
+            if (selected != null) {
+                Button(onClick = { review(selected) }, enabled = enabled && sourceReady, modifier = Modifier.fillMaxWidth()) {
+                    Text("Review reference in Image Studio")
+                }
+            }
+        }
+        if (state.selectedKey != null) {
+            TextButton(onClick = { state.selectedKey = null }, enabled = enabled && !loading) {
+                Text("Use Image Studio default")
+            }
+        }
+    }
+}
+
+@Composable
 private fun MeshRouterPicker(session: MeshSession, form: MeshDraft, engine: MeshEngine?) {
     val offers = session.engines
     val enabled = !session.busy
@@ -565,6 +955,9 @@ private fun MeshProcessing(
         return
     }
     MeshConnections(session, generate, checkGateway)
+    if (generate && engine != null && !session.privateMode && !engine.cloud && !engine.tripo) {
+        MeshDownloadsPanel(session, engine, checkGateway)
+    }
     // Never charge the previous key while a replacement or removal is being reviewed.
     if (generate && !session.privateMode && session.tripoSelected) {
         MeshTripoProfile(
@@ -577,8 +970,24 @@ private fun MeshProcessing(
     }
     if (session.cloudEnabled && !session.tripoSelected && session.engines.isNotEmpty()) {
         MeshRouterPicker(session, form, engine)
-    } else if (session.engines.size > 1 || engine == null && session.engines.isNotEmpty()) {
-        Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
+    } else if (!session.cloudEnabled && session.engines.isNotEmpty()) {
+        if (generate) {
+            GatewayPicker(
+                title = "Gateway 3D model",
+                tag = "mesh.gateway.model",
+                offers = session.engines,
+                selected = engine,
+                enabled = editable,
+                label = { it.displayLabel },
+                detail = { it.gatewayStatus },
+                choose = session::chooseEngine
+            )
+        } else {
+            val computers = session.engines.distinctBy { it.uid }.map { if (engine != null && it.uid == engine.uid) engine else it }
+            if (computers.size > 1 || engine == null) {
+                Choices("Gateway", computers, engine, session::chooseEngine, editable) { it.name }
+            }
+        }
     }
     if (engine == null) {
         if (session.cloudNotice == null && !session.tripoSelected) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
@@ -591,7 +1000,7 @@ private fun MeshProcessing(
             engine.name + " · " + when {
                 engine.tripo -> "H3.5 · Standard quality"
                 engine.cloud -> engine.modelName
-                generate -> "TRELLIS.2 INT8"
+                generate -> engine.modelName.ifBlank { "TRELLIS.2" }
                 else -> "Blender"
             },
             color = MaterialTheme.colorScheme.primary
@@ -600,7 +1009,7 @@ private fun MeshProcessing(
             Text(if (generate) engine.setup.ifBlank { "Check ComfyUI and the TRELLIS.2 weights on this PC." } else "Install Blender on the selected PC and refresh.")
         }
         if (generate && !engine.cloud && "smoke" in engine.operations) {
-            MeshGpuTest(session, engine.uid, possible)
+            MeshGpuTest(session, engine, possible)
         }
         if (generate && engine.supportsFaces || form.operation in setOf("lod", "remesh")) {
             val targets = engine.faceChoices(settings.faces)
@@ -610,7 +1019,7 @@ private fun MeshProcessing(
             }, editable) { if (it % 1000 == 0) "${it / 1000}k" else it.toString() }
         }
         if (engine.cloud && engine.pbr) FilterChip(settings.pbr, { session.draft = form.copy(options = settings.copy(pbr = !settings.pbr)) }, { Text("PBR materials") }, enabled = editable)
-        if (!engine.cloud && form.operation in setOf("generate", "bake", "render", "turntable")) {
+        if (!engine.cloud && !(generate && engine.modelId == MESH_GEO) && form.operation in setOf("generate", "bake", "render", "turntable")) {
             Choices(if (generate || form.operation == "bake") "Texture size" else "Output size", if (form.operation == "turntable") listOf(512, 1024) else listOf(512, 1024, 2048), settings.texture, {
                 session.draft = form.copy(options = settings.copy(texture = it))
             }, editable) { "$it px" }
@@ -686,13 +1095,13 @@ private fun MeshConfirm(form: MeshDraft, engine: MeshEngine, enabled: Boolean, s
 }
 
 @Composable
-private fun MeshGpuTest(session: MeshSession, uid: String, ready: Boolean) {
+private fun MeshGpuTest(session: MeshSession, target: MeshEngine, ready: Boolean) {
     val records by session.records.collectAsStateWithLifecycle()
-    val test = records.firstOrNull { it.engine?.uid == uid && it.operation == "smoke" && (it.id == session.testId || it.active) }
+    val test = records.firstOrNull { it.tests(target) && (it.id == session.testId || it.active) }
     LaunchedEffect(test?.id, test?.phase, session.busy) {
-        if (test != null && test.phase == "done") session.testComplete(test.id, uid)
+        if (test != null && test.phase == "done") session.testComplete(test)
     }
-    if (!ready) Text("The first test runs TRELLIS.2 on a sample included with Gateway. It may take several minutes. Your photos stay on this phone during the test.")
+    if (!ready) Text("The first test runs the selected model on a sample included with Gateway. It may take several minutes. Your photos stay on this phone during the test.")
     if (test != null) {
         MeshCard(test, session)
         if (test.active) TextButton(onClick = { session.stop(test) }, enabled = !session.busy) { Text("Cancel test") }
@@ -716,12 +1125,17 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
     var collection by remember { mutableStateOf(row.collection) }
     var confirm by remember { mutableStateOf(false) }
     Text(row.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    if (row.reconnectingPhoto) {
+        PhotoReconnect(row, !session.busy) { session.checkPhoto(row) }
+    } else {
+        Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    }
     if (row.active) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!row.reconnectingPhoto) LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton(onClick = { session.stop(row) }, enabled = !session.busy && !row.pauseAfterSubmit) {
             val label = when {
                 row.pauseAfterSubmit -> "Stopping…"
+                row.imageShortcut && row.phase == "downloading" -> "Pause download"
                 row.engine?.tripo == true -> "Stop tracking"
                 row.engine?.cloud == true -> "Stop waiting"
                 else -> "Cancel"

@@ -29,6 +29,27 @@ class IntelligentToolBatchTest {
         override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text(callId), false)
     }
 
+    @Test fun questionOnlyAllowsBoundIndependentReadsAndKeepsWritesBehindTheBarrier() {
+        val question = call("ask", "github_decide")
+        val read = ProviderEvent.ToolCall(
+            "read",
+            "github_read",
+            buildJsonObject {
+                put("owner", "owner")
+                put("repo", "repo")
+                put("commit_sha", "a".repeat(40))
+            }
+        )
+        val tools = listOf(tool(read.name, "owner/repo"), tool("github_commit", "owner/repo")).associateBy { it.definition.name }
+        assertTrue(independentQuestionReads(listOf(question, read), question, tools))
+        assertFalse(independentQuestionReads(listOf(read, question), question, tools))
+        assertFalse(independentQuestionReads(listOf(question, read, call("write", "github_commit")), question, tools))
+        assertFalse(independentQuestionReads(listOf(question, read.copy(arguments = JsonObject(read.arguments - "commit_sha"))), question, tools))
+        assertFalse(independentQuestionReads(listOf(question, read), question, mapOf(read.name to tool(read.name, "other/repo"))))
+        val consent = question.copy(arguments = buildJsonObject { put("resolution", JsonObject(emptyMap())) })
+        assertFalse(independentQuestionReads(listOf(consent, read), consent, tools))
+    }
+
     @Test fun globalLeafCapacityLetsCoordinatorsRunTheirChildBatches() = runTest {
         var parentsEntered = 0
         var childrenExecuted = 0

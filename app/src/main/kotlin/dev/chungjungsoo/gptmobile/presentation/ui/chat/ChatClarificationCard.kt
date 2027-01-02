@@ -131,8 +131,10 @@ internal fun ChatClarificationCard(
     onDismiss: () -> Unit,
     onSendOriginal: (() -> Unit)? = null,
     input: ClarificationInput = rememberClarificationInput(prompt),
-    reviewPlan: Boolean = false
-) {
+    reviewPlan: Boolean = false,
+    tint: ReplyTint? = LocalReplyTint.current
+) = QuestionTheme(tint) {
+    if (!prompt.hasVisibleChoices() || maxHeight <= 0.dp) return@QuestionTheme
     val checked = input.checked
     val selectedCount = checked.countOneBits()
     val limit = prompt.allowedCounts.last
@@ -140,7 +142,11 @@ internal fun ChatClarificationCard(
     val tooLong = detail.length > MAX_CLARIFICATION_DETAIL
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val compact = maxHeight.value < (if (input.detail == null) 180f else 260f) * LocalDensity.current.fontScale
+    val fontScale = LocalDensity.current.fontScale
+    val compact = maxHeight.value < (if (input.detail == null) 180f else 260f) * fontScale
+    // Move the header and editor into the scroll area before giving up the pinned actions.
+    // A single scroll surface is only needed when the footer would crowd out the question.
+    val scrollActions = maxHeight < 60.dp + 48.dp * fontScale
     val instruction = when {
         !prompt.multiple -> "Choose one"
         prompt.choiceCount == null -> "Select one or more"
@@ -148,8 +154,9 @@ internal fun ChatClarificationCard(
         prompt.allowedCounts.first > 1 -> "Choose ${prompt.allowedCounts.first} to $limit"
         else -> "Choose up to $limit"
     }
-    ComposerPromptSurface(Modifier.testTag("clarification_card")) {
-        Column(Modifier.heightIn(max = maxHeight).padding(horizontal = 12.dp, vertical = 4.dp)) {
+    ComposerPromptSurface(Modifier.testTag("clarification_card").questionOutline(20.dp)) {
+        val outerScroll = if (scrollActions) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.heightIn(max = maxHeight).then(outerScroll).padding(horizontal = 12.dp, vertical = 4.dp)) {
             val header: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -184,15 +191,15 @@ internal fun ChatClarificationCard(
             // With a short viewport keep the actions reachable and scroll the editor with the choices.
             if (!compact) header()
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                if (scrollActions) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (compact) header()
                 Text(
                     prompt.question,
                     Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = type.titleMedium
                 )
+                if (compact) header()
                 Column(
                     if (prompt.multiple) Modifier else Modifier.selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -271,6 +278,8 @@ internal fun ChatClarificationCard(
                             onSend(indices, text.trim())
                         }
                     },
+                    contentPadding = if (compact) androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp) else androidx.compose.material3.ButtonDefaults.ContentPadding,
+                    colors = questionButtonColors(),
                     modifier = Modifier.weight(1f).testTag("clarification_send")
                 ) {
                     val action = if (reviewPlan) "Review plan" else "Send"

@@ -4,6 +4,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshChoice
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.matches
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.tests
 import dev.chungjungsoo.gptmobile.studio.StudioHttpFailure
 import dev.chungjungsoo.gptmobile.studio.StudioRouterPolicy
 import io.ktor.utils.io.ByteReadChannel
@@ -292,7 +295,7 @@ class MeshProtocolTest {
 
     @Test
     fun gpuQualificationNeverSendsTheUserInput() {
-        val caps = discoverMesh(doc("""{"schemaVersion":1,"comfyui":true,"blender":true,"operations":["smoke","render"],"models":[{"id":"trellis","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
+        val caps = discoverMesh(doc("""{"schemaVersion":1,"comfyui":true,"blender":true,"operations":["smoke","render"],"models":[{"id":"trellis.2-int8","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
         assertEquals("Test GPU", caps.setup)
         val sample = row.copy(engine = caps, operation = "smoke")
         assertEquals(setOf("id", "operation"), sample.payload(emptyList()).keys)
@@ -439,6 +442,12 @@ class MeshProtocolTest {
         assertThrows(IllegalStateException::class.java) { upload(renderer.copy(remote = renderer.id)) }
         val smoke = upload(renderer.copy(operation = "smoke", refs = 0))
         assertEquals(setOf("operation", "id"), smoke.keys)
+        val capabilities = doc(
+            """{"schemaVersion":1,"operations":["render","smoke"],"blender":true,"comfyui":true,"supportsIdleModelSwitch":true}"""
+        )
+        val switched = runBlocking { renderer.copy(operation = "smoke", refs = 0).uploadBody(folder.root, doc("{}")) { capabilities } }
+        assertEquals("true", switched.str("unloadIdle"))
+        assertEquals(body, runBlocking { renderer.uploadBody(folder.root, doc("{}")) { capabilities } })
     }
 
     @Test
@@ -574,5 +583,47 @@ class MeshProtocolTest {
         for (bad in listOf(archive(7), archive(9), archive(alternate = "../other.png"), archive(side = 2048))) {
             assertThrows(IllegalArgumentException::class.java) { MeshFrames(bad, 8, 512).validate() }
         }
+    }
+
+    @Test
+    fun nestedGatewaySelectionBindsTestsPayloadsAndReceipts() {
+        val caps = doc(
+            """{"schemaVersion":1,"comfyui":true,"qualified":true,"operations":["generate","smoke"],
+                "models":[{"id":"a\\TRELLIS.2\\FP8 [new].safetensors","ready":true},
+                {"id":"b/TRELLIS.2/FP8 [new].safetensors","ready":false}]}"""
+        )
+        val (first, second) = discoverLocalMeshes(caps, "pc", "authority", "Gateway")
+        assertEquals("a/TRELLIS.2/FP8 [new]", first.modelName)
+        assertEquals("b/TRELLIS.2/FP8 [new]", second.modelName)
+        assertFalse(validLocalMeshModelId("""..\trellis_2.safetensors"""))
+        assertFalse(validLocalMeshModelId("""C:\TRELLIS.2\weights.safetensors"""))
+        val sample = MeshRecord(title = "Test", operation = "smoke", engine = first)
+        assertTrue(sample.tests(first))
+        assertFalse(sample.tests(second))
+        assertFalse(sample.tests(first.copy(authority = "different")))
+        assertTrue(MeshChoice("pc").matches(first.copy(modelId = DEFAULT_LOCAL_MESH_MODEL)))
+        assertFalse(MeshChoice("pc").matches(second))
+        assertEquals(first.modelId, sample.payload(emptyList()).str("model"))
+        assertEquals(first.modelId, row.copy(engine = first, refs = 1).payload(listOf("photo")).str("model"))
+        assertThrows(IllegalArgumentException::class.java) {
+            sample.copy(remote = sample.id).reconcile(
+                doc("""{"id":"${sample.id}","operation":"smoke","model":"${second.modelId}","status":"completed"}""")
+            )
+        }
+        assertThrows(IllegalStateException::class.java) {
+            discoverMesh(caps, "pc", "authority", "Gateway", false, "removed/trellis2.safetensors")
+        }
+    }
+
+    @Test
+    fun gatewayModelsAreIndividuallySelectable() {
+        val doc = Json.parseToJsonElement("""{"schemaVersion":1,"comfyui":true,"qualified":true,"operations":["generate","smoke"],"models":[{"id":"trellis_2_a.safetensors","ready":true},{"id":"trellis_2_b.safetensors","ready":false}]}""").jsonObject
+        val models = discoverLocalMeshes(doc, "pc", "authority", "Gateway")
+        assertEquals(2, models.size)
+        assertTrue("generate" in models[0].operations)
+        assertFalse("generate" in models[1].operations)
+        assertEquals("trellis_2_b.safetensors", discoverMesh(doc, "pc", "authority", "Gateway", false, models[1].modelId).modelId)
+        assertFalse(validLocalMeshModelId("../trellis_2.safetensors"))
+        assertFalse(validLocalMeshModelId("other.safetensors"))
     }
 }

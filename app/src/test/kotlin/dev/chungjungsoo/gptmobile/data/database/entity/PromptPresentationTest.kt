@@ -41,7 +41,11 @@ class PromptPresentationTest {
             assertEquals(level == IntelligenceEffort.ULTRA, turn.isUltraPrompt())
         }
         assertSame(prompt, prompt.withPromptPresentation(ChatMcpToolConfig(), ultraEnabled = true))
-        assertSame(prompt, prompt.withPromptPresentation(ultra, ultraEnabled = false))
+        // A disabled Ultra stop resolves to PRO at acceptance. Its prompt follows that same route.
+        val fallback = prompt.withPromptPresentation(ultra, ultraEnabled = false)
+        assertFalse(fallback.isUltraPrompt())
+        assertEquals(IntelligenceEffort.PRO, fallback.promptPresentationEffort())
+        assertSame(fallback, fallback.withPromptPresentation(ultra, ultraEnabled = true))
         val assistant = prompt.copy(platformType = "profile")
         assertSame(assistant, assistant.withPromptPresentation(ultra, ultraEnabled = true))
         assertFalse(prompt.withPromptPresentation(ultra, ultraEnabled = true).copy(platformType = "profile").isUltraPrompt())
@@ -59,6 +63,19 @@ class PromptPresentationTest {
             val queued = PendingPrompt("id", prompt.chatId, prompt.content, payload, 1L)
             val turn = prompt.withPromptPresentation(queued.details().tools, ultraEnabled = true)
             assertEquals(level == IntelligenceEffort.ULTRA, turn.isUltraPrompt())
+        }
+    }
+
+    @Test
+    fun submittedProAndUltraKeepTheirAppearanceAfterSliderChangesAndRestore() {
+        for (level in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val tools = ChatMcpToolConfig(intelligenceEffort = level)
+            val sent = prompt.withPromptPresentation(tools, ultraEnabled = true)
+            val restored = sent.copy(timeline = converter.fromString(converter.fromList(sent.timeline)))
+            val other = if (level == IntelligenceEffort.PRO) IntelligenceEffort.ULTRA else IntelligenceEffort.PRO
+            assertEquals(level, restored.promptPresentationEffort())
+            assertEquals(level, restored.withPromptPresentation(tools.copy(intelligenceEffort = other), true).promptPresentationEffort())
+            assertEquals(1, restored.timeline.count { it.proPrompt || it.ultraPrompt })
         }
     }
 

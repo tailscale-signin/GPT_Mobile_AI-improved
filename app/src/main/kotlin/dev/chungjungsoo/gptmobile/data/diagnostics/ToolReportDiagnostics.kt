@@ -551,15 +551,33 @@ internal object ToolReportDiagnostics {
             receipt["tool"] == JsonPrimitive(event.modelToolName) &&
             receipt["phase"] == JsonPrimitive("tool_execution") &&
             receipt["failed_stage"] == JsonPrimitive("tool_execution")
-        if (result.isError &&
-            result.errorCode == "TOOL_FAILURE" &&
-            (githubPrecheck || caughtExecution) &&
+        val genericExecution = caughtExecution &&
+            result.errorCode != null &&
+            (result.errorCode == "APP_ERROR" || IssueReportCodes.toolResult(result.errorCode) == null)
+        val documentFailure = result.isError &&
+            result.dispatched &&
+            result.errorCode == "READER_FAILED" &&
+            event.modelToolName == "read_url" &&
+            receipt != null &&
+            receipt["reader_refusal"] == JsonPrimitive("DOCUMENT_EXTRACTION_FAILED") &&
+            (receipt["document_problem"] == null || dev.chungjungsoo.gptmobile.data.agent.tool.DocumentReadProblem.entries.any { receipt["document_problem"] == JsonPrimitive(it.name) }) &&
+            receipt - "cause_types" - "document_problem" == dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(
+                result.callId,
+                cached = false,
+                receivedBytes = receipt["bodyReceived"] == JsonPrimitive(true)
+            )
+        val toolFailure = result.isError &&
+            (result.errorCode == "TOOL_FAILURE" && (githubPrecheck || caughtExecution) || genericExecution) &&
             receipt != null &&
             receipt["call_id"] == JsonPrimitive(result.callId) &&
             receipt["error_code"] == JsonPrimitive(result.errorCode) &&
             receipt["dispatched"] == JsonPrimitive(result.dispatched) &&
             receipt["requires_reconciliation"] == JsonPrimitive(false)
-        ) {
+        if (receipt != null && (toolFailure || documentFailure)) {
+            if (genericExecution) {
+                put("failed_stage", "tool_execution")
+                put("tool_error_code", "APP_ERROR")
+            }
             val observed = (receipt["cause_types"] as? JsonArray)
                 ?.takeIf { it.size in 1..16 }
                 ?.takeIf { types ->

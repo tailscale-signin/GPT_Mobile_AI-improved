@@ -15,7 +15,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** Read-only, opt-in independent review of one authenticated primary patch preview per task. */
+/** Read-only, opt-in independent review of authenticated staged patches. Existing grants cover a single preview. */
 internal object GitHubPrimaryPatchReview {
     const val ROLE = "github-primary-patch-review"
     data class Reviewer(val profile: PlatformV2, val consent: String)
@@ -40,6 +40,10 @@ internal object GitHubPrimaryPatchReview {
         val scope = listOf(ROLE, GitHubChatDecisions.workspaceKey(context), ConfiguredDispatchAuthority.profileRevision(primary), ConfiguredDispatchAuthority.profileRevision(target))
         return Reviewer(target, GitHubRepositoryStateStore.digest(scope.joinToString("|")))
     }
+
+    fun incrementalConsent(key: String) = GitHubRepositoryStateStore.digest("incremental-stages-v1|$key")
+
+    fun permitted(key: String, consent: String?) = consent == key || consent == incrementalConsent(key)
 
     fun candidate(receipt: JsonObject, context: GitHubConversationContext, binding: String, head: String): Candidate? {
         if (receipt["binding"] != JsonPrimitive(binding) ||

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -208,6 +209,209 @@ class GitHubStatusPlanningBudgetTest {
                 }
                 )
         )
+    }
+
+    @Test fun statusReportRejectsOtherOperationsAndBranchesEvenWhenTheShaMatches() {
+        val rows = initial(1)
+        fun add(id: String, tool: String, args: JsonObject, result: JsonObject) {
+            val original = rows.values.first()
+            rows[id] = JsonObject(original + mapOf("tool" to JsonPrimitive(tool), "arguments" to args, "result" to result))
+        }
+        fun failures(id: String, branch: String, name: String) {
+            add(
+                id,
+                "github_ci",
+                buildJsonObject {
+                    put("action", "runs")
+                    put("status", "failure")
+                    put("branch", branch)
+                    put("page", 1)
+                },
+                buildJsonObject {
+                    put("returned", 1)
+                    put("workflow_runs", JsonArray(listOf(buildJsonObject { put("name", name) })))
+                }
+            )
+        }
+        failures("selected", "main", "Correct run")
+        failures("other", "release", "Wrong branch")
+        add(
+            "different-purpose",
+            "github_issue",
+            buildJsonObject { put("action", "context") },
+            buildJsonObject {
+                put("commit_sha", head)
+                put("branch", "different-purpose")
+                put("latest_workflow", buildJsonObject { put("name", "Unrelated result") })
+            }
+        )
+        val report = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true))
+        assertTrue(report.first, "Correct run" in report.first)
+        assertFalse(report.first, "Wrong branch" in report.first || "Unrelated result" in report.first || "different-purpose" in report.first)
+        assertEquals(JsonPrimitive(false), report.second["completion_verified"])
+    }
+
+    @Test fun refreshedFailureListReplacesRowsEvenWhenTheNewListIsEmpty() {
+        val rows = initial(1)
+        val args = buildJsonObject {
+            put("action", "runs")
+            put("branch", "main")
+            put("status", "failure")
+        }
+        val source = receipt(ProviderEvent.ToolCall("failures", "github_ci", args))
+        rows["old"] = JsonObject(
+            source + (
+                "result" to buildJsonObject {
+                    put("returned", 1)
+                    put("workflow_runs", JsonArray(listOf(buildJsonObject { put("name", "Old workflow") })))
+                }
+                )
+        )
+        rows["refreshed"] = source
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true))
+        assertFalse(text, "Old workflow" in text)
+        val row = report.getValue("status_coverage").jsonArray.single { it.jsonObject["item"] == JsonPrimitive("Recent failures") }.jsonObject
+        assertEquals(JsonArray(listOf(JsonPrimitive("refreshed"))), row["receipt_ids"])
+        assertEquals(JsonPrimitive(true), row["observed"])
+    }
+
+    @Test fun aFailedOrTruncatedRefreshCannotReuseTheOldFailurePage() {
+        val rows = initial(8, totalChecks = 0)
+        val original = rows.values.single { it["tool"] == JsonPrimitive("github_ci") }
+        for (refresh in listOf(
+            JsonObject(original + mapOf("success" to JsonPrimitive(false), "result" to JsonNull)),
+            JsonObject(original + ("result" to JsonObject(original.getValue("result").jsonObject + ("observationTruncated" to JsonPrimitive(true)))))
+        )) {
+            rows["refresh"] = refresh
+            val (_, report) = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true))
+            val gap = report.getValue("status_coverage").jsonArray.single { it.jsonObject["item"] == JsonPrimitive("Recent failures") }.jsonObject
+            assertEquals(JsonPrimitive(false), gap["observed"])
+            assertEquals(JsonArray(emptyList()), gap["receipt_ids"])
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+        }
+    }
+
+    @Test fun contradictoryFailureRowsGetOneLiveReadAndNeverBecomeCurrentEvidence() {
+        for ((field, value) in listOf("head_branch" to "release", "conclusion" to "success")) {
+            val rows = initial(8, totalChecks = 0)
+            val selected = rows.entries.single { it.value["tool"] == JsonPrimitive("github_ci") }
+            val invalid = buildJsonObject {
+                put("returned", 1)
+                put(
+                    "workflow_runs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("name", "Contradictory run")
+                                put(field, value)
+                            }
+                        )
+                    )
+                )
+            }
+            rows[selected.key] = JsonObject(selected.value + ("result" to invalid))
+            val (text, report) = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true))
+            assertFalse(text, "Contradictory run" in text)
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            val live = requireNotNull(next(rows, 20))
+            assertEquals("github_ci", live.name)
+            assertEquals(JsonPrimitive(true), live.arguments["verify_live"])
+            rows["refresh"] = receipt(live, totalChecks = 0)
+            assertFalse(next(rows, 19)?.name == "github_ci")
+        }
+    }
+
+    @Test fun permissionRefusalCannotConcealASecondPolicyFailureOrAnUnrelatedGap() {
+        fun report(second: Int?, item: String = "Required-check policy"): JsonObject = buildJsonObject {
+            put("task_kind", "STATUS_HEALTH")
+            put("response_delivered", true)
+            put("evidence_retention_complete", true)
+            put(
+                "execution_ledger",
+                buildJsonObject {
+                    put("unresolved_remote_outcomes", 0)
+                    put("pending_approvals", JsonArray(emptyList()))
+                    put("receipt_count", 2)
+                    put(
+                        "observation_kinds",
+                        buildJsonObject {
+                            put("MUTATION_COMPLETED", 0)
+                            put("MUTATION_ACCEPTED", 0)
+                            put("MUTATION_VERIFIED", 0)
+                        }
+                    )
+                }
+            )
+            put(
+                "stop_reason",
+                buildJsonObject {
+                    put("code", "STATUS_OBSERVATION_UNAVAILABLE")
+                    put("pending_continuations", 0)
+                }
+            )
+            val ok = buildJsonObject {
+                put("item", "Recent commits")
+                put("observed", true)
+            }
+            val missing = buildJsonObject {
+                put("item", item)
+                put("observed", false)
+                put("branch_protection_http_status", 403)
+                second?.let { put("branch_rules_http_status", it) }
+            }
+            put("status_coverage", JsonArray(listOf(ok, missing)))
+        }
+        for (code in listOf(429, 500, 503)) {
+            assertEquals(GitHubTurnOutcome.UNFINISHED, GitHubTurnOutcome.of(report(code)))
+        }
+        assertEquals(GitHubTurnOutcome.UNFINISHED, GitHubTurnOutcome.of(report(403, "Recent failures")))
+        for (code in listOf(200, 403, 404, null)) {
+            assertEquals(GitHubTurnOutcome.DONE_WITH_GAPS, GitHubTurnOutcome.of(report(code)))
+        }
+    }
+
+    @Test fun noticeAgreesWithRequiredCriteriaAndNeverExcusesAnotherBlockedRequirement() {
+        val rows = initial(8, totalChecks = 0)
+        val original = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true)).second
+        val coverage = original.getValue("status_coverage").jsonArray.map {
+            if (it.jsonObject["item"] != JsonPrimitive("Required-check policy")) {
+                it
+            } else {
+                buildJsonObject {
+                    put("item", "Required-check policy")
+                    put("observed", false)
+                    put("branch_protection_http_status", 403)
+                }
+            }
+        }
+        fun assessment(blocked: Int): JsonObject = buildJsonObject {
+            put("task_kind", "STATUS_HEALTH")
+            put("response_delivered", true)
+            put("evidence_retention_complete", true)
+            put("execution_ledger", Json.parseToJsonElement("""{"unresolved_remote_outcomes":0,"pending_approvals":[],"receipt_count":8,"observation_kinds":{"MUTATION_COMPLETED":0,"MUTATION_ACCEPTED":0,"MUTATION_VERIFIED":0}}"""))
+            put("stop_reason", Json.parseToJsonElement("""{"code":"STATUS_OBSERVATION_UNAVAILABLE","pending_continuations":0}"""))
+            put("status_coverage", JsonArray(coverage))
+            put(
+                "acceptance_ledger",
+                buildJsonObject {
+                    put(
+                        "requirements",
+                        JsonArray(
+                            List(7) { index ->
+                                buildJsonObject {
+                                    put("required", true)
+                                    put("state", if (index < blocked) "BLOCKED" else "PASS")
+                                }
+                            }
+                        )
+                    )
+                }
+            )
+        }
+        val policyOnly = assessment(1)
+        assertEquals(GitHubTurnOutcome.DONE_WITH_GAPS, GitHubTurnOutcome.of(policyOnly))
+        assertTrue(GitHubTurnOutcome.notice(policyOnly).startsWith("Report ready · 6 of 7 checked."))
+        assertEquals(GitHubTurnOutcome.UNFINISHED, GitHubTurnOutcome.of(assessment(2)))
     }
 
     @Test fun incompleteHealthIdentityGetsOneLiveRefreshBeforeAnyPinnedReads() {

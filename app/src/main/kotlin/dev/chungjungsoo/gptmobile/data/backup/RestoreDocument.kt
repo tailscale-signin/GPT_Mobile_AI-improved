@@ -148,6 +148,11 @@ internal class RestoreInput(
     }
 }
 
+internal const val UNVERIFIED_BACKUP = "The backup could not be verified. Check the file and try again."
+
+/** Kotlin's own text for a check without a message explains nothing. */
+private val UNNAMED_CHECKS = setOf("Failed requirement.", "Check failed.", "Required value was null.")
+
 /** Provider paths, SQL and fragments of malformed JSON can contain private data. */
 internal fun backupFailureMessage(error: Exception): String = when (error) {
     is SecurityException, is java.io.FileNotFoundException -> "Access to this file was lost. Choose it again or save a copy on this device."
@@ -157,7 +162,7 @@ internal fun backupFailureMessage(error: Exception): String = when (error) {
     is kotlinx.serialization.SerializationException -> "Some saved records are damaged or use an unsupported format. Update Nexus AI or try another copy."
     is IOException -> "The file could not be read or written. Check free space and try a local copy."
     is IllegalStateException, is IllegalArgumentException -> error.message?.takeIf {
-        it.isNotBlank() && it.length <= 400 && !it.contains('/') && !it.contains('\n') && !it.contains('{')
-    } ?: "The backup could not be verified. Check the file and try again."
+        it.isNotBlank() && it.length <= 400 && !it.contains('/') && !it.contains('\n') && !it.contains('{') && it !in UNNAMED_CHECKS
+    } ?: UNVERIFIED_BACKUP
     else -> "The backup could not be processed. Try another copy or update Nexus AI."
 }

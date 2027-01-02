@@ -14,6 +14,7 @@ TEST_HOME = 'dev.melo.gptmobile.improved.test/dev.chungjungsoo.gptmobile.test.Em
 ANDROID_RESOLVER = 'android/com.android.internal.app.ResolverActivity'
 BROADCAST_IDLE = 'All broadcast queues are idle!'
 APPLICATION_IDLE = 'Finished application barriers!'
+PRE_INSTALL_TIMEOUT = 120
 
 
 def resolver_home_candidates(output):
@@ -194,8 +195,9 @@ def readiness_shell(run, now, deadline):
 def prepare_install(run=subprocess.run, now=time.monotonic):
     """Let the cold system launcher finish binding services before a CPU-heavy APK install."""
     started = now()
-    shell = readiness_shell(run, now, started + 60)
-    attempts = drain_callbacks(shell, 60)
+    # API 36 Google APIs images can spend over a minute draining cold-boot broadcasts.
+    shell = readiness_shell(run, now, started + PRE_INSTALL_TIMEOUT)
+    attempts = drain_callbacks(shell, PRE_INSTALL_TIMEOUT)
     reject_process_errors(shell('dumpsys', 'activity', 'processes'))
     return {'schema_version': 3, 'status': 'READY', 'phase': 'install',
             'readiness_seconds': round(now() - started, 3), 'broadcast_idle': True,

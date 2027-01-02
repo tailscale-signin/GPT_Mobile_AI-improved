@@ -52,6 +52,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlightBrief
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlightEvent
 import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlights
+import dev.chungjungsoo.gptmobile.data.workspace.voiceRefreshBlocker
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.VoiceHighlightSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceHighlightEnvironment
@@ -129,8 +130,10 @@ internal fun VoiceHighlightHost(home: AssistHomeState, inbox: VoiceHighlightInbo
     LaunchedEffect(forward, focused, feed.highlights) {
         if (!focused) return@LaunchedEffect
         val tap = forward ?: return@LaunchedEffect
-        if (!VoiceHighlightTap.consume(tap)) return@LaunchedEffect
+        // The feed can still be loading when the activity receives a tap.
+        // Keep the tap pending until its matching highlight is available.
         val item = feed.highlights.firstOrNull { it.deliveryKey == tap.delivery } ?: return@LaunchedEffect
+        if (!VoiceHighlightTap.consume(tap)) return@LaunchedEffect
         if (overlayAllowed(item) && !environment.busy() && !settings) {
             inbox.visible = false
             inbox.request = tap
@@ -181,7 +184,10 @@ internal fun VoiceHighlightHost(home: AssistHomeState, inbox: VoiceHighlightInbo
         val stories = remember(feed, now) {
             feed.highlights.mapNotNull { VoiceHighlights.prepare(feed, it, now) }.sortedByDescending { it.saved }
         }
-        VoiceBriefSheet(stories, feed.opened, if (p.publicChecks) vm::refreshFeed else null, { inbox.visible = false }, inbox::listen, {
+        val blocker = feed.voiceRefreshBlocker(now)
+        VoiceBriefSheet(stories, feed.opened, blocker ?: feed.status.ifBlank { "No current voice highlights." }, if (blocker == null) vm::refreshFeed else null, {
+            inbox.visible = false
+        }, inbox::listen, {
             inbox.visible = false
             settings = true
         }) { story ->
@@ -329,6 +335,7 @@ internal fun VoiceHighlightHost(home: AssistHomeState, inbox: VoiceHighlightInbo
 private fun VoiceBriefSheet(
     stories: List<VoiceHighlightBrief>,
     opened: List<String>,
+    emptyMessage: String,
     refresh: (() -> Unit)?,
     close: () -> Unit,
     listen: (AssistHighlight) -> Unit,
@@ -354,7 +361,7 @@ private fun VoiceBriefSheet(
         }
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding().testTag("voice_highlight_inbox")) {
             if (stories.isEmpty()) {
-                item { Text("No current voice highlights. New updates from your topics will appear here.", Modifier.padding(20.dp)) }
+                item { Text(emptyMessage, Modifier.padding(20.dp)) }
             }
             items(filtered, key = { it.item.deliveryKey }) { brief ->
                 Row(

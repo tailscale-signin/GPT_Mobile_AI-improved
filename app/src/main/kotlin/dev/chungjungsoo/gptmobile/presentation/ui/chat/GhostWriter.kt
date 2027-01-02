@@ -60,16 +60,17 @@ private class GhostClock(var restored: Int = 0) {
     var animation: Job? = null
     var text = ""
     var streaming = false
+    var ultra = false
     var reveal = GhostReveal.Empty
 
-    fun tick(time: Long) {
-        lastFrame?.let { now += (time - it).coerceAtLeast(0L) }
+    fun tick(time: Long, rate: Long = 1L) {
+        lastFrame?.let { now += (time - it).coerceAtLeast(0L) * rate }
         lastFrame = time
         frame.longValue = now
     }
 }
 
-internal class GhostWriter(val source: String, val reveal: GhostReveal, val links: List<IntRange>, val now: () -> Long)
+internal class GhostWriter(val source: String, val reveal: GhostReveal, val links: List<IntRange>, val ultra: Boolean = false, val now: () -> Long)
 
 /** One clock per live answer. Only the draw pass reads its changing value. */
 @Composable
@@ -79,20 +80,28 @@ internal fun rememberGhostWriter(
     streaming: Boolean,
     enabled: Boolean,
     links: List<IntRange> = emptyList(),
+    shownCharacters: Int = 0,
     onStart: (() -> () -> Unit)? = null
 ): GhostWriter? {
     val scope = key(identity) { rememberCoroutineScope() }
     val scale = scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val animate = enabled && scale > 0f
     val delivery = LocalGhostDelivery.current
-    val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock().apply { this.streaming = delivery?.waiting == true } }
-    val reveal = remember(clock, text, streaming, animate) {
+    val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock(shownCharacters).apply { this.streaming = delivery?.waiting == true } }
+    val ultra = LocalReplyTint.current == ReplyTint.Ultra || clock.ultra
+    // Ultra uses the normal clock so its four-times display plan runs at half its previous speed.
+    val rate = androidx.compose.runtime.rememberUpdatedState(1L)
+    val reveal = remember(clock, text, streaming, animate, ultra) {
         when {
             !animate || !streaming && !clock.streaming || !text.startsWith(clock.text) -> GhostReveal.Empty
-            else -> clock.reveal.append(text, maxOf(clock.restored, clock.text.length), clock.now)
+            else -> {
+                val plan = if (ultra && clock.reveal == GhostReveal.Empty) GhostReveal.Ultra else clock.reveal
+                plan.append(text, maxOf(clock.restored, clock.text.length), clock.now)
+            }
         }
     }
     SideEffect {
+        clock.ultra = ultra
         // A new child (citation split, details, remounted page) must not
         // replay the delivery after this writer has claimed it.
         if (text.isNotEmpty()) delivery?.waiting = false
@@ -109,7 +118,7 @@ internal fun rememberGhostWriter(
             clock.animation = scope.launch {
                 val finish = onStart?.invoke()
                 try {
-                    while (clock.now < clock.reveal.finishesAt) withFrameMillis(clock::tick)
+                    while (clock.now < clock.reveal.finishesAt) withFrameMillis { clock.tick(it, rate.value) }
                     clock.lastFrame = null
                 } finally {
                     finish?.invoke()
@@ -118,7 +127,7 @@ internal fun rememberGhostWriter(
         }
     }
     if (reveal == GhostReveal.Empty) return null
-    return remember(clock, reveal, links) { GhostWriter(text, reveal, links) { clock.frame.longValue } }
+    return remember(clock, reveal, links, ultra) { GhostWriter(text, reveal, links, ultra) { clock.frame.longValue } }
 }
 
 private class GlyphMask {
@@ -167,6 +176,7 @@ private class GlyphMask {
             layer.record { scope.drawContent() }
             clipRect(top = strip.top, bottom = strip.bottom, clipOp = ClipOp.Difference) { drawLayer(layer) }
         }
+        var edge: Rect? = null
         canvas.saveLayer(strip ?: Rect(0f, 0f, size.width, size.height), paint)
         try {
             if (layer != null && strip != null) {
@@ -178,10 +188,20 @@ private class GlyphMask {
             for (i in boxes.indices) {
                 val (offset, box) = boxes[i]
                 val alpha = active.reveal.alpha(offset, now)
-                if (alpha < 1f) drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
+                if (active.ultra && alpha < 1f) {
+                    revealInk(box, alpha)
+                    if (edge == null && alpha > .05f) edge = box
+                } else if (alpha < 1f) {
+                    drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
+                }
             }
         } finally {
             canvas.restore()
+        }
+        edge?.let {
+            val glow = .55f + .4f * kotlin.math.sin(now / 180.0).toFloat()
+            replySpark(it.topRight, glow, Color(0xFFFF77CE))
+            replySpark(it.centerLeft, 1f - glow, Color(0xFFCC87FF))
         }
     }
 }

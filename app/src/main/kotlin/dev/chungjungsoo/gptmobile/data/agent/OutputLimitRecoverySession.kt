@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal enum class ContinuationTrigger { PROVIDER_OUTPUT_LIMIT, REQUESTED_LENGTH, STREAM_INTERRUPTED, RESTORED_DRAFT, NO_PROGRESS, REPETITIVE_OUTPUT }
+internal enum class ContinuationTrigger { PROVIDER_OUTPUT_LIMIT, REQUESTED_LENGTH, STREAM_INTERRUPTED, RESTORED_DRAFT, NO_PROGRESS, REPETITIVE_OUTPUT, TOOL_REJECTION }
 
 /** Bounded text-only continuations. Completed actions are evidence, never replayed. */
 internal class OutputLimitRecoverySession(
@@ -30,6 +30,7 @@ internal class OutputLimitRecoverySession(
     private val onContinuationTrigger: (ContinuationTrigger) -> Unit = {},
     private val instantBudget: InstantAnswerBudget? = null,
     private val recoverReasoningOnly: Boolean = false,
+    private val recoverRejectedSearchAnswer: Boolean = false,
     private val activeControlOwner: Boolean = true,
     private val continuation: suspend (String, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
@@ -124,7 +125,7 @@ internal class OutputLimitRecoverySession(
             }
             continuations = 1
         }
-        var repairingSilentClose = false
+        var singleAttemptRepair = false
         var repairingReasoning = false
         while (true) {
             val continuing = continuations > 0 || transientRetries > 0
@@ -273,7 +274,7 @@ internal class OutputLimitRecoverySession(
                         it.failureDetails?.get("command_outcome_unknown") != JsonPrimitive(true) &&
                         it.failureDetails?.get("remote_acceptance") != JsonPrimitive("UNKNOWN") &&
                         it.failureDetails?.get("dispatch_state") !in setOf(JsonPrimitive("UNKNOWN"), JsonPrimitive("UNKNOWN_OUTCOME")) &&
-                        reportedFinishReason == "length" &&
+                        reportedFinishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") &&
                         (reportedOutputTokens ?: 0) > 0 &&
                         reportedOutputTokens == measuredHiddenCompletion &&
                         reportedOutputTokens == reportedReasoningTokens
@@ -318,6 +319,39 @@ internal class OutputLimitRecoverySession(
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))
                 return@flow
             }
+            // A typed refusal of an optional tool after app search can still
+            // produce an answer from the admitted sources. No tool request,
+            // result, existing exchange or ambiguous dispatch may be replayed.
+            val answerFromSources = recoverRejectedSearchAnswer &&
+                !continuing &&
+                !limitFailure &&
+                !completed &&
+                denied == null &&
+                continuationLimit > 0 &&
+                answer.isBlank() &&
+                combined == null &&
+                !handlesToolsInternally &&
+                !handlesToolResultRecovery &&
+                !isSourceTranslation &&
+                initialControlSession.supportsAnswerOnlySynthesis &&
+                initialControlSession.hasPreparedSearchEvidence &&
+                pendingCalls.isEmpty() &&
+                !receivedToolResult &&
+                evidence.isEmpty() &&
+                failure?.let { rejected ->
+                    val details = rejected.failureDetails ?: return@let false
+                    rejected.errorCode in setOf("tool_use_failed", "PROVIDER_PAYLOAD_ERROR", "TOOL_CHOICE_MISMATCH") &&
+                        rejected.providerLimit == null &&
+                        rejected.progressDeadline == null &&
+                        rejected.taskOutcome == null &&
+                        details["provider_tool_rejection"] == JsonPrimitive("TOOL_USE_FAILED") &&
+                        details["rejected_tool_choice"] in setOf(JsonPrimitive("NONE"), JsonPrimitive("AUTO"), JsonPrimitive("OMITTED")) &&
+                        details["command_outcome_unknown"] != JsonPrimitive(true) &&
+                        details["remote_acceptance"] != JsonPrimitive("UNKNOWN") &&
+                        details["dispatch_state"] !in setOf(JsonPrimitive("UNKNOWN"), JsonPrimitive("UNKNOWN_OUTCOME")) &&
+                        details["resume_allowed"] != JsonPrimitive(false)
+                } == true
+            if (answerFromSources) continuationLimit = 1
             // A transport can close normally at the Flow boundary while omitting
             // both protocol terminals. Continue only a visible, tool-free prefix
             // once. Never hand provisional tool frames to the execution loop.
@@ -346,7 +380,8 @@ internal class OutputLimitRecoverySession(
             }
             val failedEvent = failure
             val transientProviderFailure = failedEvent != null &&
-                !repairingSilentClose &&
+                !answerFromSources &&
+                !singleAttemptRepair &&
                 !repairingReasoning &&
                 !limitFailure &&
                 recoverTransientFailures &&
@@ -368,7 +403,7 @@ internal class OutputLimitRecoverySession(
                     ) &&
                 transientRetries < 2
             val transientFailure = continueSilentClose || transientProviderFailure
-            if (failure != null && !limitFailure && !transientFailure) {
+            if (failure != null && !limitFailure && !transientFailure && !answerFromSources) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")
                 retainedFailure(requireNotNull(failure))
                 return@flow
@@ -379,7 +414,7 @@ internal class OutputLimitRecoverySession(
             // A successful but repeated/empty packet gets one text-only regeneration
             // within the existing request allowance. Provider failures retain their own
             // recovery policy; a second repetition cannot become an unbounded loop.
-            val regenerateNoProgress = noProgress && !repairingSilentClose && (completed || progress.stopped || limitFailure) && (failure == null || limitFailure) && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
+            val regenerateNoProgress = noProgress && !singleAttemptRepair && (completed || progress.stopped || limitFailure) && (failure == null || limitFailure) && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
             if (noProgress && !regenerateNoProgress) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(
@@ -390,13 +425,13 @@ internal class OutputLimitRecoverySession(
                 )
                 return@flow
             }
-            if (!limitFailure && !shortAnswer && !transientFailure && !regenerateNoProgress) {
+            if (!limitFailure && !shortAnswer && !transientFailure && !regenerateNoProgress && !answerFromSources) {
                 pendingCalls.forEach { emit(it) }
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (completed) "COMPLETED" else "PARTIAL")
                 if (completed) emit(ProviderEvent.Completed)
                 return@flow
             }
-            if (!repairingReasoning && adaptToObservedOutput && continuationLimit > 0 && needsMore && novel.isNotBlank()) {
+            if (!singleAttemptRepair && !repairingReasoning && adaptToObservedOutput && continuationLimit > 0 && needsMore && novel.isNotBlank()) {
                 val words = LongResponsePolicy.countWords(novel).takeIf { it > 0 }
                 if (words != null) observedWordYield = minOf(observedWordYield ?: words, words)
                 // The serialized cap and observed yield can be much lower than the profile's
@@ -430,12 +465,15 @@ internal class OutputLimitRecoverySession(
             }
             if (regenerateNoProgress) {
                 emit(ProviderEvent.Notice(if (progress.repetitive) "Stopped a repetitive response. Trying the unfinished answer once from its saved useful text; completed actions will not repeat." else "The continuation added no new text. Regenerating the unfinished continuation once from the saved answer; completed actions will not repeat.", false))
+            } else if (answerFromSources) {
+                emit(ProviderEvent.Notice("The model could not use a tool. Writing from the sources already collected.", false))
             } else if (repairingReasoning) {
                 emit(ProviderEvent.Notice("Reasoning used the entire output allowance. Requesting the answer once without tools.", false))
             } else if (!transientFailure) {
                 emit(ProviderEvent.Notice("Continuing the response (part ${continuations + 1}) from the saved answer and completed evidence.", false))
             }
             val trigger = when {
+                answerFromSources -> ContinuationTrigger.TOOL_REJECTION
                 transientFailure -> ContinuationTrigger.STREAM_INTERRUPTED
                 progress.repetitive -> ContinuationTrigger.REPETITIVE_OUTPUT
                 regenerateNoProgress -> ContinuationTrigger.NO_PROGRESS
@@ -444,7 +482,7 @@ internal class OutputLimitRecoverySession(
             }
             // Recovery attempts do not create another attempt when their
             // provider immediately fails or returns no new answer.
-            repairingSilentClose = continueSilentClose
+            singleAttemptRepair = continueSilentClose || answerFromSources
             onContinuationTrigger(trigger)
             saveProgress(answer.toString(), continuations, effectiveOutputCap, trigger.name)
             active = try {

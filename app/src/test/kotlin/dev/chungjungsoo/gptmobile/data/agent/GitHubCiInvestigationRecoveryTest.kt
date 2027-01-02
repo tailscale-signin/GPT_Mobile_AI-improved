@@ -36,7 +36,8 @@ class GitHubCiInvestigationRecoveryTest {
         data: JsonObject,
         error: Boolean = false,
         observedScope: JsonObject = scope,
-        liveRead: Boolean = true
+        liveRead: Boolean = true,
+        nativeProof: Boolean = false
     ) {
         plan.observe(
             AgentToolExchange(
@@ -54,6 +55,12 @@ class GitHubCiInvestigationRecoveryTest {
                         retainedContent = ToolResultContent.Json(data),
                         executionReceipt = buildJsonObject {
                             put("resource_context", observedScope)
+                            if (nativeProof) {
+                                put("schema", "github.dispatch.v1")
+                                put("parent_result_successful", !error)
+                                put("mutation_requests", 0)
+                                put("requires_reconciliation", false)
+                            }
                             if (liveRead) {
                                 put("live_read_status", "PERFORMED")
                                 put("live_read_performed", true)
@@ -152,6 +159,51 @@ class GitHubCiInvestigationRecoveryTest {
                 } else {
                     assertNull(next)
                 }
+            }
+        }
+    }
+
+    @Test fun onlyACompleteCurrentNativeSourceLetsGeneratedLaterWindowsReuseTheCapture() {
+        for (mode in listOf("complete", "partial", "missing-digest", "unknown-job", "no-native-proof", "wrong-attempt")) {
+            val plan = GitHubCiInvestigationRecovery("Diagnose CI failures")
+            assertTrue(plan.bootstrap(selectedTools))
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("commit_sha", head) })
+            observe(plan, requireNotNull(plan.nextCall(selectedTools)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+            observe(
+                plan,
+                requireNotNull(plan.nextCall(selectedTools)),
+                buildJsonObject {
+                    put("run_id", 4_000_000_001L)
+                    put("run_attempt", 2)
+                    put("head_sha", head)
+                    put("jobs", JsonArray(listOf(run(id = 5_000_000_002L))))
+                }
+            )
+            val first = requireNotNull(plan.nextCall(selectedTools))
+            assertEquals(JsonPrimitive(true), first.arguments["verify_live"])
+            observe(
+                plan,
+                first,
+                buildJsonObject {
+                    put("run_id", 4_000_000_001L)
+                    put("run_attempt", if (mode == "wrong-attempt") 3 else 2)
+                    put("head_sha", head)
+                    put("job_id", 5_000_000_002L)
+                    put("job_status", if (mode == "unknown-job") "unknown" else "completed")
+                    put("total_lines", 600)
+                    put("source_capture_complete", mode != "partial")
+                    put("transport_complete", true)
+                    put("log_complete", true)
+                    if (mode != "missing-digest") put("source_sha256", "d".repeat(64))
+                },
+                nativeProof = mode != "no-native-proof"
+            )
+            val next = plan.nextCall(selectedTools)
+            if (mode == "wrong-attempt") {
+                assertNull(next)
+            } else {
+                assertEquals(JsonPrimitive(401), next?.arguments?.get("start_line"))
+                assertEquals(mode, if (mode == "complete") null else JsonPrimitive(true), next?.arguments?.get("verify_live"))
             }
         }
     }
@@ -503,6 +555,7 @@ class GitHubCiInvestigationRecoveryTest {
         assertEquals(JsonPrimitive(jobId), tail.arguments["job_id"])
         assertEquals(JsonPrimitive(401), tail.arguments["start_line"])
         assertEquals(JsonPrimitive(600), tail.arguments["end_line"])
+        assertEquals(JsonPrimitive(true), tail.arguments["verify_live"])
         assertEquals(JsonPrimitive("jobs"), resume(listOf(jobs, log), attempt = 3).arguments["action"])
         assertEquals(JsonPrimitive("jobs"), resume(listOf(jobs, log), sha = "b".repeat(40)).arguments["action"])
         val partial = jobs.copy(
@@ -1171,6 +1224,37 @@ class GitHubCiInvestigationRecoveryTest {
             assertEquals(JsonPrimitive(if (matching) 435 else 701), next.arguments["start_line"])
             assertEquals(JsonPrimitive(if (matching) 465 else 900), next.arguments["end_line"])
         }
+    }
+
+    // GitHub logs name one workflow both ways. The recorded run read gateway-stability.yml twice.
+    @Test fun aWorkflowNamedWithItsRepositoryIsTheSameFile() {
+        val reader = tools + GitHubOperationTool.definition("github_read", "github_read__selected")
+        val plan = pinned()
+        observe(plan, requireNotNull(plan.nextCall(reader)), buildJsonObject { put("workflow_runs", JsonArray(listOf(run()))) })
+        fun location(path: String) = buildJsonObject {
+            put("path", path)
+            put("start_line", 1)
+            put("end_line", 80)
+        }
+        observe(
+            plan,
+            requireNotNull(plan.nextCall(reader)),
+            buildJsonObject {
+                put("run_id", 4_000_000_001L)
+                put("run_attempt", 2)
+                put("head_sha", head)
+                put("jobs", JsonArray(listOf(run(id = 5_000_000_002L))))
+                put("exact_source_locations", JsonArray(listOf(location("Owner/repo/.github/workflows/check.yml"), location(".github/workflows/check.yml"))))
+            }
+        )
+        val reads = mutableListOf<ProviderEvent.ToolCall>()
+        repeat(8) {
+            val call = plan.nextCall(reader) ?: return@repeat
+            if (call.name == "github_read__selected") reads += call
+            observe(plan, call, buildJsonObject { put("total_lines", 100) })
+        }
+        val range = (reads.single().arguments["ranges"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive(".github/workflows/check.yml"), range["path"])
     }
 
     @Test fun diagnosisReadsKnownFailedJobBeforeContinuingJobInventory() {

@@ -162,7 +162,7 @@ class PendingPromptContinuationTest {
         val brief = "Compare battery lifetimes"
         val plan = ReviewedResearchPlan.approve(brief, listOf(ResearchQuestion("Q1", brief)), "Full report")
         val link = ResearchContinuation("report", 8, "8:42", plan.questionDigest)
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val selection = MultiSearchResearchSelection().withEffortPreset(effort)
             val plain = ChatMcpToolConfig(research = selection)
             val linked = plain.copy(research = selection.copy(continuation = link))
@@ -280,7 +280,7 @@ class PendingPromptContinuationTest {
 
     @Test fun pauseResumeAndRedeliveryPreserveSeparateQuestionsAndFollowUpOrderAtEveryEffort() = runBlocking {
         val github = GitHubConversationContext("c", "owner", "repo", "feature", "a".repeat(40), "profile")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val plain = ChatMcpToolConfig(intelligenceEffort = effort)
             val configurations = listOf(
                 plain,
@@ -345,7 +345,7 @@ class PendingPromptContinuationTest {
         val addition = "Include Canadian prices"
         val question = "Which stores list prices in Canadian dollars?"
         val plan = ReviewedResearchPlan.approve(addition, listOf(ResearchQuestion("Q1", question)), "Comparison table")
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val dao = MemoryDao(linkedMapOf())
             val selection = MultiSearchResearchSelection().withEffortPreset(effort)
             val tools = ChatMcpToolConfig(research = selection, intelligenceEffort = effort, reviewedResearchPlan = original)

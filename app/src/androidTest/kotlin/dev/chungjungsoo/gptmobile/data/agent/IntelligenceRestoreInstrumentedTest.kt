@@ -103,10 +103,10 @@ class IntelligenceRestoreInstrumentedTest {
                     val contract = SearchEvidenceContract.resolve(task, policy, emptyList())
                     assertFalse(SearchAnswerGuidance.forTurn(contract, detail).isBlank())
                 }
-                assertEquals(route, 6, prompts.size)
+                assertEquals(route, IntelligenceEffort.orderedLevels.size, prompts.size)
             }
         }
-        assertEquals(6, gatewayLevels.size)
+        assertEquals(setOf("instant", "fast", "medium", "high", "extra_high", "pro", "ultra"), gatewayLevels)
     }
 
     @Test fun translationOnlyDoesNotInheritSearchOrReasoningDepth() {

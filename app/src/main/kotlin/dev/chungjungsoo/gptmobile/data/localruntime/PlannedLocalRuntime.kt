@@ -139,8 +139,9 @@ class PlannedLocalRuntime(
 
     override suspend fun loadEngine(spec: LocalEngineSpec) {
         if (isEngineLoaded(spec)) return
-        val artifact = artifactIdentity(spec)
         val current = settings.getFeatureSettings()
+        check(current.localModelsEnabled) { "Enable Local Models in Plugins & Tools." }
+        val artifact = artifactIdentity(spec)
         val tuning = current.localEngineTuning()
         val retryIdentity = "$artifact|$spec|$tuning|${current.localMemoryReserveMb}|${current.localExecutionPolicy}"
         memoryBackoff.rejection(retryIdentity, availableMemory(), javaReservedBytes().coerceAtLeast(0))?.let { failure ->
@@ -391,6 +392,8 @@ class PlannedLocalRuntime(
             memoryBackoff.remember(retryIdentity, failure.estimate ?: memoryEstimate)
             throw failure
         }
+        // A plugin switch can change while the planner is examining the model.
+        check(settings.getFeatureSettings().localModelsEnabled) { "Enable Local Models in Plugins & Tools." }
         mutableState.value = state.value.copy(lifecycle = "LOADING", decision = decision)
         try {
             delegate.loadEngine(chosen)
@@ -517,19 +520,22 @@ class PlannedLocalRuntime(
 
     override suspend fun isEngineLoaded(spec: LocalEngineSpec): Boolean {
         val current = settings.getFeatureSettings()
-        return requested == spec &&
+        return current.localModelsEnabled &&
+            requested == spec &&
             artifactAtLoad == artifactIdentity(spec) &&
             (spec.tuningLocked || preference == current.localExecutionPolicy to current.localEngineTuning()) &&
             effective?.let { delegate.isEngineLoaded(it) } == true
     }
 
-    override suspend fun createConversation(config: LocalConversationConfig) =
+    override suspend fun createConversation(config: LocalConversationConfig) {
+        check(settings.getFeatureSettings().localModelsEnabled) { "Enable Local Models in Plugins & Tools." }
         delegate.createConversation(
             config.copy(
                 speculativeDecoding =
                 config.speculativeDecoding ?: effective?.speculativeDecoding
             )
         )
+    }
 
     override fun sendMessage(
         text: String,
@@ -543,6 +549,7 @@ class PlannedLocalRuntime(
     ): Flow<LocalRuntimeEvent> =
         flow {
             val current = settings.getFeatureSettings()
+            check(current.localModelsEnabled) { "Enable Local Models in Plugins & Tools." }
             val loaded = delegate.loadedEngineSpec()
             val estimate =
                 LocalMemoryEstimate(

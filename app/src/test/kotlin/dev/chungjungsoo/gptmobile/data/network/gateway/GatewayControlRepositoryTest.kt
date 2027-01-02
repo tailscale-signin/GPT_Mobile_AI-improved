@@ -132,6 +132,23 @@ class GatewayControlRepositoryTest {
         assertEquals(JsonPrimitive(true), controls.marketplace(profile, "core", upgraded, testOnly = true)["busy"])
     }
 
+    @Test fun marketplaceOnlyReadsExistingOwnerAndNeverPromotesAStaleSnapshot() = runTest {
+        val controls = repository()
+        assertNull(controls.marketplaceOwner(profile))
+        seed(initial.copy(revocationPending = true))
+        assertTrue(runCatching { controls.marketplaceOwner(profile) }.isFailure)
+        seed()
+        assertNull(controls.marketplaceOwner(profile.copy(apiUrl = "http://192.168.1.10:8090/v1")))
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+        val snapshot = controlSnapshot(principal, 2)
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "GET", "/gateway/settings", any()) } returns
+            GatewayControlResponse(200, json.encodeToString(snapshot))
+        assertEquals(snapshot, controls.marketplaceOwner(profile))
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "GET", "/gateway/settings", any()) } throws IOException("offline")
+        assertTrue(runCatching { controls.marketplaceOwner(profile) }.isFailure)
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), "POST", any(), any()) }
+    }
+
     @Test fun pluginsRequireMatchingOwnerAndRouteAndNeverReplayMutations() = runTest {
         val controls = repository()
         val owner = controlSnapshot(principal, 1).copy(

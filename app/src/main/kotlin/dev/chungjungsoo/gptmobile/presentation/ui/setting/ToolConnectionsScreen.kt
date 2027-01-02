@@ -34,12 +34,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tune
@@ -124,6 +126,7 @@ fun ToolConnectionsScreen(
 ) {
     val features by viewModel.features.collectAsStateWithLifecycle()
     var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val preferences: SettingViewModelV2 = hiltViewModel()
     val memory: FactVaultViewModel = hiltViewModel()
     val vault by memory.vault.collectAsStateWithLifecycle()
     var memorySettingsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -279,9 +282,6 @@ fun ToolConnectionsScreen(
     val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) + batchModePlugin + tripoPlugin }
     val assist: VirtualAssistViewModel = hiltViewModel()
     val assistOptions by assist.options.collectAsStateWithLifecycle()
-    LaunchedEffect(features.voiceChatTurnedOff, assistOptions.enabled) {
-        if (features.voiceChatTurnedOff && assistOptions.enabled) assist.configure(assistOptions.copy(enabled = false))
-    }
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PluginPage.ALL) }
     var webSection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(WebSection.OVERVIEW) }
     var amazonFromSources by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -351,15 +351,7 @@ fun ToolConnectionsScreen(
         return
     }
     if (page == PluginPage.ASSIST) {
-        if (!features.voiceChatTurnedOff) {
-            VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
-        } else {
-            Column(Modifier.padding(20.dp)) {
-                Text("Virtual Assistant requires Voice mode.")
-                TextButton(onClick = { viewModel.setPluginEnabled(ToolPluginId.VOICE_CHAT, true) }) { Text("Enable Voice mode") }
-                TextButton(onClick = { navigate(PluginPage.ALL) }) { Text("Back") }
-            }
-        }
+        VirtualAssistPanel(onBack = { navigate(PluginPage.ALL) })
         return
     }
     BackHandler(enabled = page != PluginPage.ALL) { goBack() }
@@ -492,9 +484,62 @@ fun ToolConnectionsScreen(
                     TextButton(onClick = { pairingLink = "" }) { Text(stringResource(R.string.pair_server_title)) }
                 }
             }
+            val engineAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
+            val workspacePlugins = if (page == PluginPage.ALL) {
+                sortedWorkspacePlugins(features, engineAvailable, search, toolkitFilter, toolkitSort)
+            } else {
+                emptyList()
+            }
+            if (workspacePlugins.isNotEmpty()) {
+                StudioHeading("Connection & intelligence")
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        workspacePlugins.forEach { plugin ->
+                            val title = plugin.title
+                            val enabled = plugin.enabled(features)
+                            val change: (Boolean) -> Unit = when (plugin) {
+                                WorkspacePlugin.GATEWAY -> preferences::updateGatewayPlugin
+                                WorkspacePlugin.LOCAL -> preferences::updateLocalPlugin
+                                WorkspacePlugin.ULTRA -> preferences::setUltraIntelligenceEnabled
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    when (plugin) {
+                                        WorkspacePlugin.GATEWAY -> Icons.Rounded.Hub
+                                        WorkspacePlugin.LOCAL -> Icons.Rounded.Memory
+                                        WorkspacePlugin.ULTRA -> Icons.Rounded.AutoAwesome
+                                    },
+                                    null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                    if (plugin == WorkspacePlugin.LOCAL) PluginStage("BETA")
+                                    StudioHint(
+                                        when (plugin) {
+                                            WorkspacePlugin.GATEWAY -> "Connect a Windows PC"
+                                            WorkspacePlugin.LOCAL -> if (engineAvailable) "Run models on this device" else "Requires Local AI Engine"
+                                            WorkspacePlugin.ULTRA -> "Multi-agent intelligence"
+                                        }
+                                    )
+                                }
+                                Switch(checked = enabled, onCheckedChange = change, modifier = Modifier.semantics { contentDescription = title })
+                            }
+                            if (plugin == WorkspacePlugin.LOCAL && enabled && !engineAvailable) {
+                                TextButton(onClick = onMarketplaceClick) { Text("Get Local AI Engine") }
+                            }
+                        }
+                    }
+                }
+            }
             val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
             val studioMatches = studioPlugins(studios, search, toolkitFilter)
             val showLink = linkMatches(studios, search, toolkitFilter)
+            val showAssistant = matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)
             if (page == PluginPage.ALL) {
                 StudioPluginGroup(
                     studios,
@@ -519,7 +564,7 @@ fun ToolConnectionsScreen(
                     }
                     PluginPageEntry(PluginPage.AMAZON, "$method · Products and price history") { navigate(PluginPage.AMAZON) }
                 }
-                if (matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)) {
+                if (showAssistant) {
                     val status = if (assistOptions.enabled) "On" else "Off"
                     PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
@@ -529,7 +574,7 @@ fun ToolConnectionsScreen(
                 .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
             if (page != PluginPage.AMAZON &&
                 search.isNotBlank() &&
-                (if (page == PluginPage.ALL) matched.isEmpty() && studioMatches.isEmpty() && !showLink && !matchesAssistSearch(search) else visible.isEmpty())
+                (if (page == PluginPage.ALL) workspacePlugins.isEmpty() && matched.isEmpty() && studioMatches.isEmpty() && !showLink && !showAssistant else visible.isEmpty())
             ) {
                 Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             }

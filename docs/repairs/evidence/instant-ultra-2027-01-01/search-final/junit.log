@@ -1,0 +1,7 @@
+JUnit version 4.13.2
+........................................................................................................................................................................................PACE | Is Orion Example dead? PRO Pace(millis=1693, topics=7, pages=5, publishers=35, engineCalls=16, busiestEngine=2, packet=11798) ULTRA Pace(millis=1670, topics=9, pages=6, publishers=45, engineCalls=20, busiestEngine=2, packet=14542)
+PACE | Compare the published Orion Example investigations and explain the disputed findings PRO Pace(millis=2149, topics=7, pages=24, publishers=80, engineCalls=16, busiestEngine=2, packet=22042) ULTRA Pace(millis=1437, topics=9, pages=24, publishers=100, engineCalls=20, busiestEngine=2, packet=23888)
+..............................................................................................
+Time: 24.167
+
+OK (278 tests)

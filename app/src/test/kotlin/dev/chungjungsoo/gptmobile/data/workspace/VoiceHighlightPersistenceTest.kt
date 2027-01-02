@@ -76,7 +76,7 @@ class VoiceHighlightPersistenceTest {
             val (revision, live) = restarted.read()
             assertTrue(restarted.publish(revision, 0, live.copy(highlights = incoming), memory))
             val persisted = store().read().second
-            assertEquals(story, persisted.highlights.last())
+            assertEquals(story.copy(savedOnly = true), persisted.highlights.last())
             assertEquals(incoming.last().id, persisted.highlights.first().id)
             if (bytes == 20) assertEquals(24, persisted.highlights.size) else assertTrue(persisted.highlights.size < 24)
             assertTrue(persisted.voiceHistory.single().saved)

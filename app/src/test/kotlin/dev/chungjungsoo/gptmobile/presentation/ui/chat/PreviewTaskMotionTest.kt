@@ -10,11 +10,53 @@ import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
 import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewTaskMotionTest {
+    @Test
+    fun modeShimmerHasTwoReadableStopsOnLightAndDarkCanvases() {
+        for (surface in listOf(Color.Black, Color(0xFF191828), Color(0xFFFFF8FD), Color.White)) {
+            for (mode in ReplyTint.entries) {
+                val ink = mode.inkOn(surface)
+                assertTrue("$mode needs a visible shimmer", previewColourDistance(ink.base, ink.shine) > .20f)
+                for (step in 0..20) {
+                    val sample = androidx.compose.ui.graphics.lerp(ink.base, ink.shine, step / 20f)
+                    assertTrue("$mode at $step on $surface", contrastRatio(sample, surface) >= 4.5)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun proPromptKeepsWhiteInkReadableAtPeakCyan() {
+        for (step in 0..20) {
+            assertTrue(contrastRatio(Color.White, proPromptEdge(step / 20f)) >= 4.5)
+        }
+    }
+
+    @Test
+    fun onlySuccessfulLiveDeliveryCanPlayTheFinishOnce() {
+        val arrival = ReplyArrival()
+        assertFalse(arrival.update(pending = false, delivered = true))
+        assertFalse(arrival.update(pending = true, delivered = false))
+        assertFalse(arrival.update(pending = false, delivered = false))
+        assertFalse(arrival.update(pending = false, delivered = true))
+        assertFalse(arrival.update(pending = true, delivered = false))
+        assertTrue(arrival.update(pending = false, delivered = true))
+        assertFalse(arrival.update(pending = false, delivered = true))
+    }
+
+    @Test
+    fun proGlowPulsesSmoothlyAndRepeats() {
+        assertEquals(1f, proGlowStrength(0), 0.001f)
+        assertEquals(0f, proGlowStrength(1200), 0.001f)
+        assertEquals(proGlowStrength(0), proGlowStrength(2400), 0.001f)
+        assertTrue(proGlowStrength(600) in 0.49f..0.51f)
+    }
+
     @Test fun everyPartKeepsItsSpecifiedTiming() {
         assertEquals(1933L, PREVIEW_GRADIENT_MILLIS)
         assertEquals("Three times as fast as the original 5,800 ms", 3.0, 5800.0 / PREVIEW_GRADIENT_MILLIS, 0.01)
@@ -139,6 +181,7 @@ class PreviewTaskMotionTest {
             val highlight = previewHighlight(accent, scheme.onBackground, scheme.background)
             assertTrue("${theme.name}: ${previewColourDistance(accent, highlight)}", previewColourDistance(accent, highlight) >= 0.35f)
             assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
+            assertNotEquals(theme.name, Color.White, highlight)
             assertEquals(theme.name, 1f, accent.alpha, 0f)
             assertEquals(theme.name, 1f, highlight.alpha, 0f)
             val settled = previewSettledInk(scheme.background)

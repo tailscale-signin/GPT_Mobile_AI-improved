@@ -1,9 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.context.CapacityProvenance
 import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
 import dev.chungjungsoo.gptmobile.data.context.LlamaCapacityRepository
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint
 import dev.chungjungsoo.gptmobile.data.context.SelectedModelUnavailableException
@@ -128,9 +130,19 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             config.maximizeReasoning
         )
         val review = config.requestRole.startsWith("github-review") && !config.requestRole.endsWith("repair")
-        val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review")
+        val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review", "intelligence-repair")
+        val gatewayInstantProvider = config.providerType == "LLAMA"
+        val gatewayInstantEffort = config.requestedIntelligenceEffort == IntelligenceEffort.INSTANT
+        val gatewayInstantReasoning = config.allowReasoning && config.reasoningMode != ReasoningMode.OFF
+        val gatewayInstantObservation =
+            discovered != null && gatewayObservation?.capacity?.fingerprint == discovered.fingerprint
+        val gatewayInstant =
+            gatewayInstantProvider && gatewayInstantEffort && gatewayInstantReasoning && gatewayInstantObservation
         var optionalInstantApplied = false
-        val reasoning = if (config.providerType == "LLAMA") {
+        val reasoning = if (gatewayInstant) {
+            // Reuse the selected model's Gateway observation without waiting for another probe.
+            ReasoningPolicy.boundedHelper(gatewayObservation?.reasoningControl).copy(requested = config.reasoningMode)
+        } else if (config.providerType == "LLAMA") {
             val needsControl = briefHelper || boundedTaskReasoning || config.maximizeReasoning || !config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
             val instantEligible = !needsControl &&
                 config.preferCachedInstantReasoning &&
@@ -203,14 +215,22 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         val root = if (reasoning != null) {
             val toggled = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.apply(original, reasoning)
             val caps = discovered?.llamaReasoningCapabilities
-            val controls = config.llamaReasoningOptions?.resolve(
+            val controls = config.llamaReasoningOptions?.takeUnless { gatewayInstant }?.resolve(
                 reasoning.effective,
                 config.requestedIntelligenceEffort,
                 caps?.levels.orEmpty(),
                 caps?.rejected.orEmpty(),
                 caps?.supportsPreserve
             )
-            val configured = controls?.applyTo(toggled) ?: toggled
+            val configured = if (gatewayInstant) {
+                val fields = toggled.toMutableMap()
+                fields.keys.removeAll(setOf("reasoning_budget_tokens", "thinking_budget_tokens", "reasoning_budget_message"))
+                val kwargs = (fields["chat_template_kwargs"] as? JsonObject).orEmpty() - "preserve_reasoning"
+                if (kwargs.isEmpty()) fields.remove("chat_template_kwargs") else fields["chat_template_kwargs"] = JsonObject(kwargs)
+                JsonObject(fields)
+            } else {
+                controls?.applyTo(toggled) ?: toggled
+            }
             if (controls?.preserve == true &&
                 caps?.supportsPreserve == true &&
                 requestContext[dev.chungjungsoo.gptmobile.data.privacy.PrivateDispatchContext] == null &&
@@ -226,12 +246,13 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         }
         val resultReserve = modelToolResultReserve(root, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, requestContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null)
         val permissionRevision = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: config.permissionRevision
-        val minimumOutput = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(
-            config.requestRole,
+        val minimumOutput = minimumModelOutput(
+            root,
+            config,
             transmitted,
             snapshot.outputTokens,
             hasTools,
-            config.allowReasoning && (optionalInstantApplied || (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
+            reasoning?.effective ?: config.reasoningMode
         )
         val serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1"
         val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(

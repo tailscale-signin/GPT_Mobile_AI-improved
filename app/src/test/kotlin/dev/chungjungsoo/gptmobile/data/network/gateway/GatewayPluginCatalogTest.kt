@@ -1,7 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +15,71 @@ class GatewayPluginCatalogTest {
     private val texture = GatewayPlugin("mip-chain", "Texture memory", "Estimate mip levels", "Game art", "512 512 4", "disabled")
     private val pack = GatewayPluginPack("starter", "Quick start", "Install these", listOf(words.id, texture.id))
     private val catalog = GatewayPluginCatalog(1, listOf(words, texture), listOf(pack))
+
+    @Test fun directInstallIsBoundToTheListedPcAndRunRequiresAnExplicitCommand() = runBlocking {
+        val tools = GatewayOfflinePlugins()
+        val scope = "a".repeat(64)
+        val install = GatewayPluginRequest("install", words.id)
+        fun reply(result: String, peer: String = scope) = buildJsonObject {
+            put("scope", peer)
+            put("result", Json.parseToJsonElement(result))
+        }
+        var posts = 0
+        assertTrue(
+            runCatching {
+                tools.exchange(install) {
+                    posts++
+                    error("unlisted")
+                }
+            }.isFailure
+        )
+        assertEquals(
+            catalog,
+            tools.exchange(null) {
+                assertEquals(null, it)
+                reply(Json.encodeToString(catalog))
+            }
+        )
+        val installed = catalog.copy(plugins = listOf(words.copy(state = "enabled"), texture))
+        assertEquals(
+            installed,
+            tools.exchange(install) {
+                posts++
+                assertEquals("""{"scope":"$scope","command":{"action":"install","id":"word-count"}}""", it.toString())
+                reply(Json.encodeToString(installed))
+            }
+        )
+        assertEquals(1, posts)
+        val output = GatewayPluginOutput(1, words.id, "Words · 2")
+        val run = GatewayPluginRequest("run", words.id, "two words")
+        assertEquals(
+            output,
+            tools.exchange(run) {
+                posts++
+                reply(Json.encodeToString(output))
+            }
+        )
+        val changed = runCatching { tools.exchange(null) { reply(Json.encodeToString(catalog), "b".repeat(64)) } }
+        assertTrue((changed.exceptionOrNull() as GatewayPluginFailure).guidance.contains("Reopen"))
+        assertTrue(
+            runCatching {
+                tools.exchange(GatewayPluginRequest("install", "paired.polyhaven")) {
+                    posts++
+                    error("public")
+                }
+            }.isFailure
+        )
+        assertEquals(2, posts)
+        assertTrue(
+            runCatching {
+                tools.exchange(install) {
+                    posts++
+                    reply(Json.encodeToString(catalog))
+                }
+            }.isFailure
+        )
+        assertEquals(3, posts)
+    }
 
     @Test fun searchAndInstalledIncludeDisabledButExcludeUninstalled() {
         assertEquals(listOf(texture), catalog.filter("ART tex", null, true))

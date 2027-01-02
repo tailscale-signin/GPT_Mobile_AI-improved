@@ -32,9 +32,61 @@ public partial class MainWindow
         var managedDetail = Ui.Text("", 15, "MutedBrush");
         var install = StudioButton("Install and enable · 14 GB", true);
         var start = StudioButton("Start installed renderer", true);
-        var checkFiles = StudioButton("Verify and install missing files");
+        var checkFiles = StudioButton("Verify or install FLUX.2 Klein 4B");
+        var ming = StudioButton("Download Ming-Image-0.2-Design · 19.3 GB");
         var managed = Ui.Card(Ui.Column(Ui.Text("NVIDIA   /   MANAGED", 12, "PrimaryBrush", true),
-            managedTitle, managedDetail, Ui.Actions(start, install, checkFiles)));
+            managedTitle, managedDetail, Ui.Actions(start, install, checkFiles), ming));
+        bool needsRuntime = false;
+        var flux = Ui.Column(Ui.Text("FLUX 3 Image Klein", 19, bold: true));
+        var fluxModels = Ui.Select(flux, "Download to the managed renderer", []);
+        var fluxDetail = Ui.Text("", 14, "MutedBrush");
+        var downloadFlux = StudioButton("Download", true);
+        var accessStatus = Ui.Text("", 14, "SecondaryBrush");
+        var token = new PasswordBox { MaxLength = 512, Padding = new Thickness(7) };
+        AutomationProperties.SetName(token, "Hugging Face read token");
+        var access = Ui.Column(
+            Ui.Text("Accept the model terms, then create a read token with access to this gated repository. Save it on this PC for downloads from Windows or Android.", 14, "MutedBrush"),
+            Ui.Actions(Ui.Button("Review model terms", () => OpenWeb("https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy")),
+                Ui.Button("Create read token", () => OpenWeb("https://huggingface.co/settings/tokens/new"))),
+            Ui.Text("Hugging Face read token · stored in Windows Credential Manager", 14), token);
+        access.Children.Add(Ui.Actions(Ui.Button("Save token", () => Run(() => UpdateAccess(true))),
+            Ui.Button("Remove token", () => Run(() => UpdateAccess(false)))));
+        access.Children.Add(accessStatus);
+        var accessPanel = new Expander { Header = "FLUX 3 access", Content = access };
+        flux.Children.Add(fluxDetail);
+        flux.Children.Add(Ui.Actions(downloadFlux));
+        flux.Children.Add(accessPanel);
+        var fluxCard = Ui.Card(flux);
+        fluxCard.Visibility = Visibility.Collapsed;
+        fluxModels.SelectionChanged += (_, _) =>
+        {
+            var offer = fluxModels.SelectedItem as RenderStudio.FluxOffer;
+            fluxDetail.Text = offer == null ? "" : $"{offer.Memory} · FLUX Kommunity License. Set up FLUX 3 access once before downloading.";
+            downloadFlux.Content = needsRuntime ? "Install ComfyUI and FLUX 3" : offer?.Action ?? "Download";
+            downloadFlux.IsEnabled = access.IsEnabled && offer?.CanInstall == true;
+        };
+
+        async Task UpdateAccess(bool save)
+        {
+            if (!Active() || !access.IsEnabled) return;
+            if (!save && !Confirm("Remove the saved FLUX 3 download token from this PC?")) return;
+            var args = new JsonObject { ["operation"] = save ? "save-flux-access" : "forget-flux-access", ["confirmed"] = true };
+            if (save) args["token"] = token.Password.Trim();
+            token.Clear();
+            access.IsEnabled = false;
+            downloadFlux.IsEnabled = false;
+            try
+            {
+                var result = await Call("gateway-image-studio", args);
+                if (Active()) accessStatus.Text = result.Text("message");
+            }
+            finally
+            {
+                args.Remove("token");
+                access.IsEnabled = true;
+                downloadFlux.IsEnabled = (fluxModels.SelectedItem as RenderStudio.FluxOffer)?.CanInstall == true;
+            }
+        }
         var existing = StudioButton("Connect ComfyUI");
         var external = Ui.Card(Ui.Column(Ui.Text("COMFYUI   /   PORT 8188", 12, "SecondaryBrush", true),
             Ui.Text("Use your own installation", 19, bold: true),
@@ -59,21 +111,22 @@ public partial class MainWindow
         Endpoint("withoutbg", "withoutBG cutout", 8000);
         Endpoint("automatic1111", "AUTOMATIC1111 with PNG output", 7860);
         Endpoint("localai", "LocalAI, stable-diffusion.cpp or compatible local image API", 8081);
-        var modelId = Ui.Field(toolSetup, "Exact local model ID (use sd-cpp-local for sd-server)");
-        modelId.MaxLength = 128;
+        var modelId = Ui.Field(toolSetup, "Exact local image model IDs (comma-separated, up to 16)");
+        modelId.MaxLength = 4096;
         modelId.IsEnabled = false;
+        toolSetup.Children.Add(Ui.Text("Use the image model IDs advertised by your offline local API. For stable-diffusion.cpp, use sd-cpp-local: its compatibility API renders the model loaded by sd-server. Change that model in sd-server, then refresh.", 14, "MutedBrush"));
         endpoints["localai"].Enabled.Checked += (_, _) => modelId.IsEnabled = true;
         endpoints["localai"].Enabled.Unchecked += (_, _) => modelId.IsEnabled = false;
         Endpoint("diffusers", "Hugging Face Diffusers · local GMS server", 8000);
-        var pipeline = Ui.Field(toolSetup, "Exact Diffusers pipeline ID (owner/model)");
-        pipeline.MaxLength = 128;
+        var pipeline = Ui.Field(toolSetup, "Exact Diffusers pipeline IDs (comma-separated, up to 16)");
+        pipeline.MaxLength = 4096;
         pipeline.IsEnabled = false;
         endpoints["diffusers"].Enabled.Checked += (_, _) => pipeline.IsEnabled = true;
         endpoints["diffusers"].Enabled.Unchecked += (_, _) => pipeline.IsEnabled = false;
         var enableTools = StudioButton("Use selected tools", true);
         toolSetup.Children.Add(Ui.Actions(enableTools));
         var toolCard = new Expander { Header = "Other local image tools", Content = toolSetup };
-        var choices = Ui.Column(StudioColumns(managed, external),
+        var choices = Ui.Column(StudioColumns(managed, external), fluxCard,
             Ui.Card(Ui.Column(Ui.Text("For 2× upscaling, install RealESRGAN_x2plus.pth in the ComfyUI models/upscale_models folder, then refresh.", 14, "MutedBrush"),
                 toolCard)));
         enableTools.Click += (_, _) => Run(() => Change("tools"));
@@ -82,6 +135,8 @@ public partial class MainWindow
         install.Click += (_, _) => Run(() => Change("install"));
         start.Click += (_, _) => Run(() => Change("managed"));
         checkFiles.Click += (_, _) => Run(() => Change("install"));
+        downloadFlux.Click += (_, _) => Run(() => Change(needsRuntime ? "setup-flux" : "install-flux"));
+        ming.Click += (_, _) => Run(() => Change("install-ming"));
         existing.Click += (_, _) => Run(() => Change("external"));
         choices.Visibility = Visibility.Collapsed;
         page.Children.Add(choices);
@@ -121,13 +176,14 @@ public partial class MainWindow
                 "ready" when names.Length > 0 => mode == "managed" ? "Managed renderer ready" : "ComfyUI connected",
                 "waiting" => "Waiting for ComfyUI",
                 "empty" => "Add a model to start rendering",
+                "incompatible" => "Update the local renderer",
                 "off" => "Choose your renderer",
                 _ => "Renderer status unavailable"
             };
             details.Text = state == "off" ? "Create and edit images from Nexus AI on this PC. Photos stay on the local route."
                 : state == "ready" && names.Length == 0 ? "Refresh to check for compatible models."
                 : result.Text("message", "Check the renderer and refresh.");
-            if (RenderStudio.WatchRenderer(result))
+            if (!result.Flag("fluxInstallFailed") && RenderStudio.WatchRenderer(result))
             {
                 if (remaining > 0)
                 {
@@ -142,6 +198,19 @@ public partial class MainWindow
             start.Visibility = installed && mode != "managed" ? Visibility.Visible : Visibility.Collapsed;
             install.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
             checkFiles.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            ming.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            needsRuntime = !installed;
+            if (result.Flag("fluxInstallFailed"))
+            {
+                headline.Text = "FLUX 3 download needs attention";
+                details.Text = result.Text("message");
+                accessPanel.IsExpanded = true;
+            }
+            var previous = (fluxModels.SelectedItem as RenderStudio.FluxOffer)?.Id;
+            var offers = RenderStudio.FluxOffers(result);
+            fluxModels.ItemsSource = offers;
+            fluxModels.SelectedItem = offers.FirstOrDefault(item => item.Id == previous) ?? offers.FirstOrDefault();
+            fluxCard.Visibility = offers.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             existing.IsEnabled = mode != "external";
             if (mode == "tools")
             {
@@ -151,12 +220,13 @@ public partial class MainWindow
                     entry.Enabled.IsChecked = tools.ContainsKey(key);
                     if (entry.Enabled.IsChecked == true) entry.Port.Text = tools.Text(key);
                 }
-                modelId.Text = tools.Text("model", "");
-                pipeline.Text = tools.Text("pipeline", "");
+                modelId.Text = ImageModelSelection.Read(tools);
+                pipeline.Text = ImageModelSelection.Read(tools, pipelines: true);
             }
             managedTitle.Text = installed ? "Manage local files" : "Install a local renderer";
-            managedDetail.Text = "Gateway runs ComfyUI and FLUX.2 Klein 4B for image creation and reference edits. " +
-                (installed ? "It starts automatically when enabled." : "Allow 26 GB of free space.");
+            managedDetail.Text = installed
+                ? "ComfyUI starts automatically when enabled. Choose FLUX 3 below or add the FLUX.2 starter model."
+                : "Install ComfyUI with FLUX.2 Klein 4B (26 GB free), or choose a FLUX 3 model below for a direct setup.";
             choices.Visibility = Visibility.Visible;
             models.Children.Clear();
             if (names.Length > 0)
@@ -195,15 +265,37 @@ public partial class MainWindow
                     details.Text = "Select at least one local tool.";
                     return;
                 }
-                if (tools.ContainsKey("localai")) tools["model"] = modelId.Text.Trim();
-                if (tools.ContainsKey("diffusers")) tools["pipeline"] = pipeline.Text.Trim();
-                if (MessageBox.Show(this, "Allow the selected services on this PC to process prompts or photos from paired devices? Check that each service runs locally with no paid or external fallback.",
+                foreach (var (key, field) in new[] { ("localai", modelId), ("diffusers", pipeline) })
+                {
+                    if (!tools.ContainsKey(key)) continue;
+                    try { ImageModelSelection.Write(tools, field.Text, pipelines: key == "diffusers"); }
+                    catch (InvalidOperationException error)
+                    {
+                        details.Text = error.Message;
+                if (operation is "install-flux" or "setup-flux") accessPanel.IsExpanded = true;
+                        field.Focus();
+                        return;
+                    }
+                }
+                if (MessageBox.Show(this, "Allow the selected services on this PC to process prompts or photos from connected devices? Check that each service runs locally with no paid or external fallback.",
                     "Use local image tools", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
                 args["tools"] = tools;
             }
             if (operation == "install" && MessageBox.Show(this,
                 "Download and verify ComfyUI from GitHub and FLUX.2 Klein model files from Hugging Face? This needs up to 14 GB of downloads and 26 GB of free space. Gateway will start the renderer on this PC.",
                 "Install Image Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (operation is "install-flux" or "setup-flux")
+            {
+                if (fluxModels.SelectedItem is not RenderStudio.FluxOffer { CanInstall: true } offer) return;
+                var setup = needsRuntime ? " This also installs and starts ComfyUI for NVIDIA from GitHub (2.1 GB). Allow 46 GB free for setup." : "";
+                if (MessageBox.Show(this,
+                    $"Download and verify {offer.Name} on this PC? The full bundle is {offer.Size} GB. Matching files are reused. {offer.Memory}. The FLUX Kommunity License applies.{setup}",
+                    "Install FLUX 3 Image Klein", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+                args["model"] = offer.Id;
+            }
+            if (operation == "install-ming" && MessageBox.Show(this,
+                "Download and verify 19.3 GB of Ming model files? Allow at least 22 GB free space. Recent Ming-compatible ComfyUI and memory offloading may be required.",
+                "Download Ming Image", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             if (!Active()) return;
             watch.Stop();
             revision++;
@@ -213,6 +305,8 @@ public partial class MainWindow
             headline.Text = operation switch
             {
                 "install" => "Preparing the local renderer…",
+                "install-flux" or "setup-flux" => "Preparing FLUX 3 Image Klein…",
+                "install-ming" => "Downloading Ming Image…",
                 "external" => "Connecting to ComfyUI…",
                 "tools" => "Checking local tools…",
                 "managed" => "Starting the managed renderer…",
@@ -239,6 +333,7 @@ public partial class MainWindow
                 if (!Active()) return;
                 headline.Text = "Refresh to check the renderer";
                 details.Text = error.Message;
+                if (operation is "install-flux" or "setup-flux") accessPanel.IsExpanded = true;
                 off.Visibility = Visibility.Visible;
                 choices.Visibility = Visibility.Visible;
             }

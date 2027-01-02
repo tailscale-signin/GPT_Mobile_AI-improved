@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
@@ -55,6 +57,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsGlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import java.io.File
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -161,6 +164,87 @@ class PreviewTaskFeedViewTest {
         assertTrue("Between the finished and the running task", rows[0].bottom <= text.top && text.bottom <= rows[1].top)
     }
 
+    @Test fun horizonModesKeepPreviewLinesAndSummariesThroughAgentHandoffsAndReducedMotion() {
+        compose.mainClock.autoAdvance = false
+        val opening = "I’ll inspect the current changes, then check their results."
+        val finding = "The saved results confirm that both recovery checks passed."
+        val records = input(
+            listOf(event(1, "web_search"), reading),
+            listOf(note(opening, PreviewNotes.OPENING_ID), tool(1), note(finding, PreviewNotes.summaryId(1)), tool(2)),
+            active = true
+        )
+        val ordinary = PreviewTaskProjector().project(records)
+        fun worker(id: String, kind: String, start: Long) =
+            ModelInvocation(id, records.runId, "turn", "private-provider", "private-model", kind, 10, 20, startedAt = start)
+        var calls by mutableStateOf(
+            listOf(
+                worker("writer", "primary", 0),
+                worker("review", "ultra-advisor-approach", 1),
+                worker("challenge", "ultra-advisor-challenge", 2)
+            )
+        )
+        var tint by mutableStateOf(ReplyTint.Pro)
+        var animate by mutableStateOf(true)
+        var history by mutableStateOf(false)
+        val background = Color(0xFF16171B)
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                CompositionLocalProvider(LocalReplyTint provides tint, LocalReadingMotionEnabled provides animate) {
+                    Surface(Modifier.width(360.dp), color = background) {
+                        val feed = ordinary.withAgentPreviews(records.runId, calls, tint == ReplyTint.Ultra, true, false)
+                        PreviewTaskGroups(
+                            feed.groups,
+                            records.toolEvents,
+                            animate = animate,
+                            opening = feed.opening,
+                            history = history,
+                            background = background
+                        )
+                    }
+                }
+            }
+        }
+        fun assertGroundedSummaries() {
+            compose.onNodeWithText(opening).assertIsDisplayed()
+            compose.onNodeWithText(finding).assertIsDisplayed()
+            compose.onNodeWithText("private-provider", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("private-model", substring = true).assertDoesNotExist()
+        }
+
+        compose.mainClock.advanceTimeBy(1500)
+        assertGroundedSummaries()
+        compose.onNodeWithText("Reading a web page · example.org").assertIsDisplayed()
+        compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(2)
+
+        compose.runOnIdle { tint = ReplyTint.Ultra }
+        compose.mainClock.advanceTimeBy(1500)
+        assertGroundedSummaries()
+        compose.onNodeWithText("Agent 1: Reading a web page · example.org").assertIsDisplayed()
+        compose.onNodeWithText("Agent 2: Reviewing evidence").assertIsDisplayed()
+        compose.onNodeWithText("Agent 3: Checking for gaps").assertIsDisplayed()
+        compose.onAllNodesWithTag("preview_active_icon", useUnmergedTree = true).assertCountEquals(3)
+
+        compose.runOnIdle {
+            calls = calls.map { if (it.id == "review") it.copy(status = "COMPLETED") else it }
+            animate = false
+        }
+        compose.mainClock.advanceTimeBy(1500)
+        assertGroundedSummaries()
+        compose.onNodeWithText("Agent 2: Response received").assertIsDisplayed()
+        compose.onNodeWithText("The evidence review is ready for the main answer.").assertIsDisplayed()
+        compose.onNodeWithText("Agent 3: Checking for gaps").assertIsDisplayed()
+        compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(3)
+        compose.onAllNodesWithTag("preview_active_icon", useUnmergedTree = true).assertCountEquals(2)
+
+        publishBeforeFrame { history = true }
+        compose.mainClock.advanceTimeByFrame()
+        assertGroundedSummaries()
+        compose.onNodeWithText("The evidence review is ready for the main answer.").assertIsDisplayed()
+        compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(3)
+        compose.onAllNodesWithTag("preview_active_icon", useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithTag("preview_dots", useUnmergedTree = true).assertCountEquals(0)
+    }
+
     @Test fun textChangesNeverRestartTheClock() {
         compose.mainClock.autoAdvance = false
         lateinit var clock: PreviewClock
@@ -168,7 +252,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme {
                 clock = rememberPreviewClock(live = true, visible = true)
-                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row")
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock)
             }
         }
         compose.mainClock.advanceTimeBy(1500)
@@ -252,7 +336,7 @@ class PreviewTaskFeedViewTest {
         compose.setContent {
             MaterialTheme {
                 clock = rememberPreviewClock(live = true, visible = true)
-                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, identity = "row", onOpen = {})
+                PreviewTaskRow(text, PreviewOperation.CODE_READING, live = true, clock = clock, onOpen = {})
             }
         }
         compose.mainClock.advanceTimeBy(2000)
@@ -415,14 +499,14 @@ class PreviewTaskFeedViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onlyTheTextPansAndSettlesToNeutralGrey() {
+    fun liveIconAndDotsAnimateWhileTextPansAndSettlesToNeutralGrey() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
         compose.setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = accent)) {
                 Surface(Modifier.width(320.dp), color = Color.White) {
-                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true), identity = "row")
+                    PreviewTaskRow("Checking the retained test results", PreviewOperation.CI_CHECKS, live, rememberPreviewClock(live, visible = true))
                 }
             }
         }
@@ -452,8 +536,8 @@ class PreviewTaskFeedViewTest {
         val dots = pixels("preview_dots")
         compose.mainClock.advanceTimeBy(700)
         assertFalse("The gradient moves across the text", first.sameAs(pixels()))
-        assertTrue("The icon is still", icon.sameAs(pixels("preview_active_icon")))
-        assertTrue("Dots are outside the sweep", dots.sameAs(pixels("preview_dots")))
+        assertFalse("The live icon rotates", icon.sameAs(pixels("preview_active_icon")))
+        assertFalse("Dots pulse independently", dots.sameAs(pixels("preview_dots")))
         dominant(first).let { (red, _, blue) -> assertTrue("Blue accent: $red, $blue", blue > red + 30) }
         compose.runOnIdle { accent = Color(0xFFBA1A1A) }
         compose.mainClock.advanceTimeBy(100)

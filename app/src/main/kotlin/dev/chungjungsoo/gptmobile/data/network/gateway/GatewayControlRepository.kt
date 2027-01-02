@@ -279,6 +279,18 @@ internal class GatewayControlRepository @Inject constructor(
         json.decodeFromString<JsonObject>(response.body)
     }
 
+    /** Opening Marketplace must not start enrollment, change chat routing or finish a pending settings write. */
+    suspend fun marketplaceOwner(profile: PlatformV2): GatewayControlSnapshot? = mutex(profile.uid).withLock {
+        val binding = load(profile.uid) ?: return@withLock null
+        if (binding.originalEndpoint != original(profile) || binding.role != "owner") return@withLock null
+        check(!binding.revoked && !binding.revocationPending && binding.pending == null)
+        check(pairing(profile.uid)?.let { it.expiresAt > System.currentTimeMillis() / 1000 } != true)
+        refreshLocked(profile, binding)
+        val current = checkNotNull(states.value[profile.uid])
+        check(current.writable)
+        checkNotNull(current.snapshot)
+    }
+
     suspend fun plugins(profile: PlatformV2, expected: GatewayControlSnapshot, request: GatewayPluginRequest?): GatewayPluginResponse = mutex(profile.uid).withLock {
         val binding = requireNotNull(load(profile.uid))
         check(binding.originalEndpoint == original(profile) && !binding.revoked && !binding.revocationPending && binding.pending == null)

@@ -12,14 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import com.mikepenz.markdown.annotator.AnnotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
@@ -28,13 +26,18 @@ import com.mikepenz.markdown.compose.elements.MarkdownText
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 
-/** A table's visual line count is its tallest cell, rather than the sum of columns. */
 @Composable
-internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp, style: TextStyle, settings: AnnotatorSettings, header: Boolean = false, firstAppearanceAddsLines: Boolean = true, banded: Boolean = false) {
+internal fun MeasuredMarkdownTableRow(
+    content: String,
+    node: ASTNode,
+    width: Dp,
+    style: TextStyle,
+    settings: AnnotatorSettings,
+    columns: List<MarkdownPresentationPolicy.Column>,
+    header: Boolean = false,
+    banded: Boolean = false
+) {
     val cells = remember(node) { node.children.filter { it.type == GFMTokenTypes.CELL } }
-    val layouts = remember(node.startOffset, width, LocalDensity.current, LocalLayoutDirection.current, style, settings) { mutableMapOf<Int, TextLayoutResult>() }
-    val source = content.substring(node.startOffset, node.endOffset)
-    val reportLayout = rememberGitHubTableLayout("source:${node.startOffset}:0", node.startOffset, source, firstAppearanceAddsLines)
     val text = remember(content, node, settings, style, header) {
         cells.map { cell ->
             AnnotatedString.Builder().apply {
@@ -54,24 +57,35 @@ internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp,
         cells.forEachIndexed { index, cell ->
             key(index) {
                 val protectedCell = rememberPrivacyProtectedText(text[index], sourceText = content)
-                Box(Modifier.weight(1f).padding(padding)) {
+                val column = columns.getOrNull(index)
+                val numeric = column?.numeric == true
+                val cellStyle = if (numeric) style.copy(textAlign = TextAlign.End, fontFeatureSettings = "tnum") else style
+                Box(
+                    Modifier.weight(column?.weight ?: 1f).padding(padding),
+                    contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
                     val ghost = rememberGhostText(cell.startOffset, cell.endOffset)
-                    MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, style) { marked, ink, reportInk ->
-                        MarkdownText(
-                            marked,
-                            cell,
-                            ink.then(ghost.modifier),
-                            style,
-                            sourceContent = content,
-                            onTextLayout = { result, _ ->
+                    MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, cellStyle) { marked, ink, reportInk ->
+                        val enabled = LocalInlineCitationsEnabled.current && !LocalPrivateChat.current && LocalResponseHighlights.current?.editing != true
+                        val numbers = remember(marked, enabled) { if (enabled) numberedCitations(marked) else emptyList() }
+                        if (numbers.isNotEmpty()) {
+                            NumberedCitationText(marked, numbers, ink.then(ghost.modifier), cellStyle) { result ->
                                 ghost.layout(result)
                                 reportInk(result)
-                                layouts[index] = result
-                                if (cells.indices.all { layouts[it]?.layoutInput?.text?.text == text[it].text }) {
-                                    reportLayout(cells.indices.mapNotNull(layouts::get))
-                                }
                             }
-                        )
+                        } else {
+                            MarkdownText(
+                                marked,
+                                cell,
+                                ink.then(ghost.modifier),
+                                cellStyle,
+                                sourceContent = content,
+                                onTextLayout = { result, _ ->
+                                    ghost.layout(result)
+                                    reportInk(result)
+                                }
+                            )
+                        }
                     }
                 }
             }

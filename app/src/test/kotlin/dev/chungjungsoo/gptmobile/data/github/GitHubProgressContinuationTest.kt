@@ -123,6 +123,17 @@ class GitHubProgressContinuationTest {
             val otherArgs = JsonObject(search.arguments + ("query" to JsonPrimitive("another error")))
             val other = JsonObject(observed + mapOf("call_id" to JsonPrimitive("independent"), "arguments" to otherArgs))
             assertEquals(firstId, proposed(other)?.callId)
+            val oldHead = "d".repeat(40)
+            val oldArgs = JsonObject(search.arguments + ("commit_sha" to JsonPrimitive(oldHead)))
+            val historical = JsonObject(
+                observed + mapOf(
+                    "call_id" to JsonPrimitive("earlier-revision"),
+                    "source_head_sha" to JsonPrimitive(oldHead),
+                    "arguments" to oldArgs
+                )
+            )
+            assertEquals(firstId, proposed(historical)?.callId)
+            assertNull(proposed(JsonObject(historical + ("trusted" to JsonPrimitive(false)))))
             for ((field, value) in mapOf(
                 "trusted" to JsonPrimitive(false),
                 "verification_eligible" to JsonPrimitive(false),
@@ -147,8 +158,39 @@ class GitHubProgressContinuationTest {
         assertEquals(read.arguments, requireNotNull(GitHubExecutionContinuation.nextIssueSource(work, searches, tools.takeLast(1), head, slots = 1)).arguments)
         assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 1))
         assertEquals(crashSearch, GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 2))
+        val local = JsonObject(
+            searches.values.first() + mapOf(
+                "tool" to JsonPrimitive("github_context__selected"),
+                "arguments" to Json.parseToJsonElement("""{"action":"status","ref":"main"}"""),
+                "success" to JsonPrimitive(false),
+                "dispatched" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("GITHUB_TASK_SOURCE_MISMATCH")
+            )
+        )
+        fun after(row: JsonObject) = GitHubExecutionContinuation.nextIssueSource(work, searches + ("refusal" to row), tools, head, slots = 1)
+        assertEquals(read.arguments, after(local)?.arguments)
+        assertNull(after(JsonObject(local + ("dispatched" to JsonPrimitive(true)))))
+        assertNull(after(JsonObject(local + ("error_code" to JsonPrimitive("PERMISSION_DENIED")))))
+        assertNull(after(JsonObject(local + ("remote_mutation" to JsonPrimitive(true)))))
+        // A second issue has a ready source hit. The first may be unknown or still need a search.
+        val detail = receipts.values.single { it["arguments"] == details.arguments }
+        val other = JsonObject(
+            detail + mapOf(
+                "arguments" to JsonObject(details.arguments + ("issue_number" to JsonPrimitive(8))),
+                "result" to Json.parseToJsonElement("""{"issue":{"number":8,"body":"report"}}""")
+            )
+        )
+        val second = JsonObject(work.groups.single() + ("issue_number" to JsonPrimitive(8)))
+        for (first in listOf(fake, crash)) {
+            val mixed = work.copy(cohort = JsonObject(work.cohort + ("groups" to JsonArray(listOf(first, second)))))
+            assertEquals(read.arguments, GitHubExecutionContinuation.nextIssueSource(mixed, searches + ("other" to other), tools, head, slots = 2)?.arguments)
+        }
         book.observe(read, AgentToolResult(read.callId, ToolResultContent.Json(page), false, dispatched = true))
-        assertNull(GitHubExecutionContinuation.nextIssueSource(work, book.snapshot().first, tools, head, slots = 2))
+        val afterRead = book.snapshot().first
+        assertNull(GitHubExecutionContinuation.nextIssueSource(work, afterRead, tools, head, slots = 4))
+        assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, afterRead, tools, head, slots = 3))
+        assertEquals(crashSearch, GitHubExecutionContinuation.nextIssueSource(crashWork, afterRead, tools, head, slots = 4))
+        assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, afterRead, tools.takeLast(1), head, slots = 4))
     }
 
     @Test fun reorderedSelectorsCannotBuyMoreProviderRounds() {
@@ -476,6 +518,23 @@ class GitHubProgressContinuationTest {
                 put("remaining_criteria", 2)
             }
         )
+    }
+
+    @Test fun correctionRoundsUseIssueFactsAndKeepIndependentBindings() {
+        fun observed(at: Int, title: String = "Bug", binding: String = "same") = JsonObject(
+            receipt() + buildJsonObject {
+                put("tool", "github_issue__profile")
+                put("repository", "owner/repo")
+                put("binding", binding)
+                put("arguments", Json.parseToJsonElement("""{"action":"context","issue_number":7,"verify_live":${at % 2 == 0}}"""))
+                put("execution", Json.parseToJsonElement("""{"schema":"github.dispatch.v1","phase":"OBSERVED","resource_context":{"owner":"owner","repo":"repo","issue_number":7}}"""))
+                put("result", Json.parseToJsonElement("""{"issue":{"number":7,"title":"$title"},"retained_issue_inventory":{"last_complete_scan_received_at_ms":$at}}"""))
+            }
+        )
+        val repeated = mapOf("one" to observed(1), "two" to observed(2))
+        assertEquals(1, GitHubExecutionContinuation.progressKeys(repeated).size)
+        assertEquals(2, GitHubExecutionContinuation.progressKeys(repeated + ("three" to observed(3, "Edited"))).size)
+        assertEquals(2, GitHubExecutionContinuation.progressKeys(repeated + ("three" to observed(3, binding = "other"))).size)
     }
 
     @Test fun onlyChangedSuccessfulOperationsCountAsProgress() {

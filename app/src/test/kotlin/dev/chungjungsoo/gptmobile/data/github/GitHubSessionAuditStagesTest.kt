@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSessionAuditStagesTest {
+    @Test fun historicalToolHandoffsDoNotImplyLengthExhaustion() {
+        val rows = listOf(
+            GitHubSessionInvocationCount("github-output-continuation", 53, 0, null, toolBoundaries = 53),
+            GitHubSessionInvocationCount("github-execution-continuation", 6, 0, null, toolBoundaries = 5),
+            GitHubSessionInvocationCount("github-evidence-resume", 2, 0, null, toolBoundaries = 2)
+        )
+        val report = GitHubSessionAudit.render(emptyList(), emptyList(), null, suggestChanges = true, invocationCounts = rows)
+        assertTrue(report.contains("60 calls ended by requesting tools"))
+        assertTrue(report.contains("53 tool requests and 0 output limits"))
+        assertFalse(report.contains("calls reached an output limit"))
+    }
+
     @Test fun stageRecommendationsPreserveUnknownUsageAndAvoidClaimingDuplicates() {
         val stages = listOf(
             GitHubSessionInvocationCount("github-claim-extraction", 7, 3, 1200),

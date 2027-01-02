@@ -27,7 +27,7 @@ internal class IntelligenceTurnRoute(
     fun transientWork(privateTurn: Boolean, temporary: Boolean?) = privateTurn || temporary != false
 
     fun advisoryLimit(ledgerAvailable: Boolean, checkpointAvailable: Boolean, searchFailed: Boolean, sourcesPending: Boolean): Int =
-        if (!ledgerAvailable || !checkpointAvailable || searchFailed || sourcesPending || owner != IntelligenceExecutionOwner.ORDINARY) {
+        if (!ledgerAvailable || !checkpointAvailable || (searchFailed && effort?.isProOrUltra != true) || sourcesPending || owner != IntelligenceExecutionOwner.ORDINARY) {
             0
         } else {
             effort?.budget?.advisoryCalls ?: 0
@@ -52,6 +52,9 @@ internal class IntelligenceTurnRoute(
                     else -> "$pages pages with text"
                 }
             )
+            if (evidence.publisherCount > 0) {
+                add(if (evidence.publisherCount == 1) "1 publisher" else "${evidence.publisherCount} publishers")
+            }
             if (receipt.cacheHits > 0) add("reused results")
             when {
                 "SOURCE_CONFLICT_UNRESOLVED" in evidence.unresolvedReasons -> add("conflicting reports")

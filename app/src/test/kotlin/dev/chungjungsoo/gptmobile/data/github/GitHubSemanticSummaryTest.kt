@@ -234,4 +234,17 @@ class GitHubSemanticSummaryTest {
         assertEquals(JsonPrimitive(2), summary["no_progress_attempts"])
         assertEquals(JsonPrimitive("src/Slow.kt"), summary.getValue("deferred_files").jsonArray.single().jsonObject["path"])
     }
+
+    @Test fun incompletePolicyKeepsTheSpecificReadBlockerInBoundedEvidence() {
+        val args = json("""{"action":"branch","owner":"owner","repo":"work","ref":"main"}""")
+        val source = json("""{"protection":{"available":false,"http_status":403},"rules":{"available":true,"complete":true,"data":[]},"policy":{"required_checks_state":"UNKNOWN","required_checks_complete":false,"rules_available":true}}""")
+        val summary = GitHubSemanticSummary.from("github_context", args, source)
+        assertEquals(JsonPrimitive("UNKNOWN"), summary["required_checks_state"])
+        assertEquals(JsonPrimitive("ACCESS_DENIED"), summary["branch_protection_observation"])
+        assertEquals(JsonPrimitive(403), summary["status_policy_protection_http_status"])
+        assertEquals(JsonPrimitive("CHECK_PROTECTION_READ_PERMISSION"), summary["status_policy_recovery_hint"])
+        val bounded = GitHubSemanticSummary.bounded(JsonObject(summary + ("irrelevant" to JsonPrimitive("x".repeat(4000)))), 1800)
+        assertEquals(summary["status_policy_recovery_hint"], bounded["status_policy_recovery_hint"])
+        assertEquals(JsonPrimitive("UNKNOWN"), bounded["required_checks_state"])
+    }
 }

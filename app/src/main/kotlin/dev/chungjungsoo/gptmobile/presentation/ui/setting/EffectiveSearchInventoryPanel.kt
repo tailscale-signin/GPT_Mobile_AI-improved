@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth
 import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
+import dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearning
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 
 @Composable
@@ -31,6 +32,9 @@ internal fun EffectiveSearchInventoryPanel(viewModel: PlatformSettingViewModel) 
     val profile by viewModel.platformState.collectAsState()
     val behavior = features.profileBehavior[viewModel.platformUid] ?: ProfileBehaviorSettings()
     val diagnostics by viewModel.searchTests.collectAsState()
+    val learning by SearchPerformanceLearning.status.collectAsState()
+    val resettingLearning by viewModel.searchLearningResetting.collectAsState()
+    val learningMessage by viewModel.searchLearningMessage.collectAsState()
     val usable = engines.filter { it.authorized }
     var consent by remember(viewModel.platformUid, usable) { mutableStateOf(false) }
     var editing by remember(viewModel.platformUid) { mutableStateOf(false) }
@@ -107,6 +111,24 @@ internal fun EffectiveSearchInventoryPanel(viewModel: PlatformSettingViewModel) 
                 TextButton(onClick = { consent = true }, enabled = usable.isNotEmpty()) { Text("Test selected engines") }
             }
             diagnostics.rows.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("Search performance learning", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Instant prefers quick, useful sources. PRO and Ultra improve those preferences as they research. Observations stay on this device and exclude private and temporary chats.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                when {
+                    !learning.ready -> "Preparing saved preferences"
+                    !learning.enabled -> "Learning paused · Web Search and search reuse must be enabled"
+                    learning.observations == 0 -> "Learning begins with your next eligible search"
+                    else -> "${learning.routes} learned routes · ${learning.observations} recent observations"
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+            TextButton(onClick = viewModel::resetLearnedSearchPreferences, enabled = learning.ready && !resettingLearning) {
+                Text(if (resettingLearning) "Resetting preferences…" else "Reset learned preferences")
+            }
+            learningMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

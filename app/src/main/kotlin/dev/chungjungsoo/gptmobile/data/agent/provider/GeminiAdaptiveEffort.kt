@@ -27,7 +27,8 @@ internal object GeminiAdaptiveEffort {
     } == true
 
     fun explicitOff(apiUrl: String, model: String, constraints: RequestConstraints): Boolean =
-        supportsDisable(apiUrl, model) && (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF)
+        supportsDisable(apiUrl, model) &&
+            (!constraints.allowReasoning || constraints.reasoningModeOverride == ReasoningMode.OFF || constraints.intelligenceEffort == IntelligenceEffort.INSTANT)
 
     /**
      * Explicit On may enable a previously disabled profile only on an inspected
@@ -36,6 +37,7 @@ internal object GeminiAdaptiveEffort {
     fun explicitOnForDisabledProfile(apiUrl: String, model: String, cap: Int?, constraints: RequestConstraints): Boolean =
         nativeEndpoint(apiUrl) &&
             model in (budgetModels + levelModels) &&
+            !explicitOff(apiUrl, model, constraints) &&
             (cap ?: 0) >= 1536 &&
             constraints.allowReasoning &&
             constraints.reasoningEnabled(false) &&
@@ -46,19 +48,26 @@ internal object GeminiAdaptiveEffort {
         1024.takeIf { model in budgetModels && explicitOnForDisabledProfile(apiUrl, model, cap, constraints) }
 
     fun target(apiUrl: String, model: String, profileReasoning: Boolean, constraints: RequestConstraints): Int? {
+        // Neutral native levels have no generic provider effort. Use a numeric budget
+        // only on the known Flash routes and only for a full answer.
+        val intermediate = constraints.intelligenceEffort in setOf(IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED) &&
+            constraints.requestRole in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness")
         if (!supportsDisable(apiUrl, model) ||
+            constraints.intelligenceEffort == IntelligenceEffort.INSTANT ||
+            constraints.sourceTranslation ||
             !constraints.reasoningEnabled(profileReasoning) ||
             constraints.gitHubEffort != null ||
             constraints.maximizeReasoning ||
             constraints.reasoningModeOverride == ReasoningMode.OFF ||
-            constraints.preferredIntelligenceEffort() == null
+            (!intermediate && constraints.preferredIntelligenceEffort() == null)
         ) {
             return null
         }
         if (constraints.intelligenceEffort != null && constraints.requestRole in setOf("intelligence-plan", "intelligence-review")) return 512
         return when (constraints.intelligenceEffort) {
-            IntelligenceEffort.INSTANT -> 512
             IntelligenceEffort.FAST -> 1024
+            IntelligenceEffort.MEDIUM -> 2048
+            IntelligenceEffort.BALANCED -> 3072
             IntelligenceEffort.DEEP -> 4096
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 8192
             else -> null
@@ -83,7 +92,7 @@ internal object GeminiAdaptiveEffort {
         return when (constraints.intelligenceEffort) {
             IntelligenceEffort.INSTANT -> if (model in minimalModels) "MINIMAL" else "LOW"
             IntelligenceEffort.FAST -> "LOW"
-            IntelligenceEffort.BALANCED -> if (model in mediumModels) "MEDIUM" else null
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> if (model in mediumModels) "MEDIUM" else null
             IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "HIGH"
             else -> null
         }

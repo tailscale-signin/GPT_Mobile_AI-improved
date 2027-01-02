@@ -2,10 +2,12 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -508,7 +510,8 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                     inspecting = false,
                     scrollInput = input,
                     listState = state,
-                    animate = settings.responseAnimation
+                    animate = settings.responseAnimation,
+                    returnToPrompt = true
                 ) { returns++ }
                 MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF4081), onSurface = Color.White, surface = Color.Black)) {
                     Surface(color = Color.Black) {
@@ -686,24 +689,26 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
     ) {
         val busy = runs.any { it.status == AgentRunStatus.RUNNING }
         val lookup = profiles.associateWith { PlatformV2(uid = it, name = it, enabled = true, model = "model") }
-        ChatMessagePair(
-            reservedTurnHeight = reservedHeight, replyScroll = replyScroll,
-            replyRevision = 0, replyVisible = true, onAnswerDisplayed = {}, currentResearchTools = { tools },
-            messageIndex = 0, message = question, assistantMessages = messages, agentRunsById = runs.associateBy { it.runId },
-            activeAgentRuns = emptyMap(), runNoticesById = emptyMap(), providerWaitDeadlines = deadline?.let { mapOf(it.runId to it) }.orEmpty(),
-            toolEventsByRun = events.groupBy { it.runId },
-            platformIndexState = selected,
-            loadingStates = profiles.map { uid ->
-                if (runs.any { it.profileUid == uid && it.status == AgentRunStatus.RUNNING }) ChatViewModel.LoadingState.Loading else ChatViewModel.LoadingState.Idle
-            },
-            enabledPlatformsInChat = profiles, enabledPlatformLookup = lookup, disabledPlatformUids = emptySet(), activePlatformUids = profiles.toSet(),
-            canUseChat = true, isIdle = !busy, isActiveMessage = busy, maximumUserChatBubbleWidth = 400.dp, maximumOpponentChatBubbleWidth = 440.dp,
-            combinedMode = combined, selectedCombinedProfileUid = selectedCombinedProfileUid, smartSuggestionsEnabled = false, debugSettings = settings,
-            onEditQuestion = {}, onEditAssistant = { _, _ -> }, onCopyText = {}, onPlatformClick = { _, next -> selected = next },
-            onPlatformLongPress = {}, onSelectText = {}, onRetry = { _, _ -> }, onFavoriteClick = onFavoriteClick,
-            onFavoriteLongPress = {}, onShowPreviousRevision = { _, _ -> }, onShowNextRevision = { _, _ -> },
-            loadCombinedBlocks = { _, _, _ -> error("All test replies are inline") },
-            resolveCombinedMessage = { it }
-        )
+        Box(Modifier.heightIn(min = reservedHeight)) {
+            ChatMessagePair(
+                replyScroll = replyScroll,
+                replyRevision = 0, replyVisible = true, onAnswerDisplayed = {}, currentResearchTools = { tools },
+                messageIndex = 0, message = question, assistantMessages = messages, agentRunsById = runs.associateBy { it.runId },
+                activeAgentRuns = emptyMap(), runNoticesById = emptyMap(), providerWaitDeadlines = deadline?.let { mapOf(it.runId to it) }.orEmpty(),
+                toolEventsByRun = events.groupBy { it.runId },
+                platformIndexState = selected,
+                loadingStates = profiles.map { uid ->
+                    if (runs.any { it.profileUid == uid && it.status == AgentRunStatus.RUNNING }) ChatViewModel.LoadingState.Loading else ChatViewModel.LoadingState.Idle
+                },
+                enabledPlatformsInChat = profiles, enabledPlatformLookup = lookup, disabledPlatformUids = emptySet(), activePlatformUids = profiles.toSet(),
+                canUseChat = true, isIdle = !busy, isActiveMessage = busy, maximumUserChatBubbleWidth = 400.dp, maximumOpponentChatBubbleWidth = 440.dp,
+                combinedMode = combined, selectedCombinedProfileUid = selectedCombinedProfileUid, smartSuggestionsEnabled = false, debugSettings = settings,
+                onEditQuestion = {}, onEditAssistant = { _, _ -> }, onCopyText = {}, onPlatformClick = { _, next -> selected = next },
+                onPlatformLongPress = {}, onSelectText = {}, onRetry = { _, _ -> }, onFavoriteClick = onFavoriteClick,
+                onFavoriteLongPress = {}, onShowPreviousRevision = { _, _ -> }, onShowNextRevision = { _, _ -> },
+                loadCombinedBlocks = { _, _, _ -> error("All test replies are inline") },
+                resolveCombinedMessage = { it }
+            )
+        }
     }
 }

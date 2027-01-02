@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -80,7 +79,7 @@ class ChatBottomIndicatorTest {
             compose.runOnIdle {
                 assertFalse("An upward history gesture must detach follow intent", following)
                 assertTrue(state.canScrollForward)
-                assertFalse(state.isAtGitHubBottom())
+                assertFalse(state.isAtEnd())
             }
             compose.onNodeWithTag("chat_jump_to_bottom").assertIsDisplayed()
             compose.onNodeWithTag("chat_bottom_generation").assertDoesNotExist()
@@ -90,7 +89,7 @@ class ChatBottomIndicatorTest {
             compose.onNodeWithTag("chat_bottom_generation").assertDoesNotExist()
             compose.onNodeWithTag("chat_anchor_dots").assertIsDisplayed()
             compose.runOnIdle {
-                assertTrue(state.isAtGitHubBottom())
+                assertTrue(state.isAtEnd())
                 assertTrue(following)
             }
 
@@ -102,7 +101,7 @@ class ChatBottomIndicatorTest {
             compose.onNodeWithTag("chat_jump_to_bottom").assertDoesNotExist()
             compose.onNodeWithTag("chat_anchor_dots").assertIsDisplayed()
             compose.runOnIdle {
-                assertTrue(state.isAtGitHubBottom())
+                assertTrue(state.isAtEnd())
                 assertTrue(following)
                 assertEquals(requestsBeforeClick + 1, followRequests)
             }
@@ -119,7 +118,7 @@ class ChatBottomIndicatorTest {
         compose.onNodeWithTag("chat_jump_to_bottom").assertIsDisplayed()
         compose.runOnIdle { viewportHeight = 340.dp }
         compose.runOnIdle {
-            assertTrue(state.isAtGitHubBottom())
+            assertTrue(state.isAtEnd())
             assertFalse(following)
             generating = true
         }
@@ -147,7 +146,7 @@ class ChatBottomIndicatorTest {
     @Test fun followingReachesTheMeasuredBottomWithoutGeneratingDots() {
         following = false
         setConversation(initialItem = 0, autoScroll = false)
-        compose.runOnIdle { assertFalse(state.isAtGitHubBottom()) }
+        compose.runOnIdle { assertFalse(state.isAtEnd()) }
         compose.onNodeWithTag("chat_jump_to_bottom").performClick()
         compose.runOnIdle { assertTrue(following) }
         compose.onNodeWithTag("chat_bottom_generation").assertDoesNotExist()
@@ -179,7 +178,7 @@ class ChatBottomIndicatorTest {
         compose.runOnIdle {
             assertFalse(following)
             assertTrue(state.canScrollForward)
-            assertFalse(state.isAtGitHubBottom())
+            assertFalse(state.isAtEnd())
         }
         compose.onNodeWithTag("chat_jump_to_bottom").assertDoesNotExist()
 
@@ -224,7 +223,6 @@ class ChatBottomIndicatorTest {
             MaterialTheme {
                 state = rememberLazyListState(initialFirstVisibleItemIndex = initialItem)
                 scope = rememberCoroutineScope()
-                val isUserDragging by state.interactionSource.collectIsDraggedAsState()
                 val follow = {
                     followRequests++
                     following = true
@@ -237,11 +235,7 @@ class ChatBottomIndicatorTest {
                         items(7) { Text("Message $it", Modifier.height(40.dp)) }
                         item(key = "chat-bottom-anchor") { Spacer(Modifier.size(1.dp)) }
                     }
-                    ChatBottomAutoScroller(
-                        state,
-                        isEnabled = autoScroll && shouldAutoScrollToBottom(following, input.dragging || isUserDragging, state.isScrollInProgress, state.lastScrolledBackward),
-                        animate = animate && smoothStreaming
-                    )
+                    FollowLatest(state, autoScroll && following, input, animate = animate && smoothStreaming)
                     Box(Modifier.align(Alignment.BottomCenter).size(48.dp)) {
                         ChatBottomIndicator(state, following, generating, animate, showAnchorDots = true, onFollow = follow)
                     }

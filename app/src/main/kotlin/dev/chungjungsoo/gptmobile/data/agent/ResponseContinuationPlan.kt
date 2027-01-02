@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 /** The repair replaces only the unfinished suffix; completed text and tool effects stay committed. */
 internal fun responseContinuationInstruction(trigger: ContinuationTrigger, draft: String): String = when {
     trigger == ContinuationTrigger.REPETITIVE_OUTPUT -> "\n\nThe previous stream was stopped because it repeated the same prose without progress. Continue after the saved useful text with the next unfinished topic. Do not repeat the last list, names, phrase or earlier sections; do not restart the answer. This is the one permitted repair attempt. "
+    trigger == ContinuationTrigger.TOOL_REJECTION -> "\n\nWrite the answer using only the search evidence already supplied. Identify any gaps. Do not request tools or imply further actions were performed. "
     trigger == ContinuationTrigger.NO_PROGRESS -> "\n\nThe prior continuation added no new answer. Regenerate only new continuation after the exact saved tail; never restart or duplicate earlier sections. "
     draft.isBlank() -> "\n\nThe previous packet contained no visible answer. Write the first substantive section now with minimal reasoning. "
     else -> "\n\nContinue the same answer. Preserve spacing. "
@@ -45,11 +46,12 @@ internal fun planResponseContinuation(
     protocolExchanges: List<AgentToolExchange> = emptyList(),
     adaptToolSchemas: Boolean = false,
     minimumOutputTokens: Int = 512,
-    maxReplayTokens: Int = 4096
+    maxReplayTokens: Int = 4096,
+    maxCompletedEvidenceTokens: Int = 8192
 ): ContextPlan {
     fun attempt(candidate: TokenBudgetSettings) = planResponseContinuationAttempt(
         turns, system, candidate, draft, instruction, exchanges, preserveFullInput, advertisedTools,
-        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas, maxReplayTokens
+        fitProviderBudget, retainedTaskContext, protocolExchanges, adaptToolSchemas, maxReplayTokens, maxCompletedEvidenceTokens
     )
     return try {
         attempt(settings)
@@ -77,7 +79,8 @@ private fun planResponseContinuationAttempt(
     retainedTaskContext: String,
     protocolExchanges: List<AgentToolExchange>,
     adaptToolSchemas: Boolean,
-    maxReplayTokens: Int
+    maxReplayTokens: Int,
+    maxCompletedEvidenceTokens: Int
 ): ContextPlan {
     val limits = settings.normalized().let {
         it.copy(outputTokens = responseOutputAllowance(it, it.outputTokens.takeIf { output -> output > 0 } ?: 4096))
@@ -152,12 +155,26 @@ private fun planResponseContinuationAttempt(
         "CONTINUATION_CONTEXT_CAPACITY: The accepted task, mandatory decisions, correction constraints, retained finding and exact pending tool protocol do not fit the continuation budget. No request was dispatched; saved work remains retained."
     }
     val replayBudget = (promptCeiling - cost(required(bare)) - replayMargin)
-        .coerceIn(0, 8192).toInt()
+        .coerceIn(0, maxCompletedEvidenceTokens.coerceIn(0, 8192).toLong()).toInt()
     val replayExchanges = if (fitProviderBudget && !preserveFullInput && historyExchanges.isNotEmpty() && ToolExchangeCompactor.estimateTokens(historyExchanges) > replayBudget) {
-        // This is optional prose, not the exact pending assistant/tool suffix.
-        // If even its call metadata cannot fit, retain mandatory working state.
-        ToolExchangeCompactor.compact(historyExchanges, replayBudget, (replayBudget / 3).coerceAtLeast(1), taskRequest = turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content?.takeIf { retainedTaskContext.isNotBlank() })
-            .takeIf { ToolExchangeCompactor.estimateTokens(it) <= replayBudget }.orEmpty()
+        // Exact pending protocol is already charged separately. An oversized
+        // completed batch must not occupy the compactor's protected last slot
+        // and evict every smaller observation from the continuation.
+        val candidates = historyExchanges.filter { exchange ->
+            // A completed private page already has its exact notes in mandatoryReading.
+            // Do not pay for another partial raw copy after dropping oversized history.
+            val summarized = SavedViewRecoveryBatch.isComplete(exchange) &&
+                exchange.results.isNotEmpty() &&
+                exchange.results.all { it.savedPageReading != null }
+            !summarized && ToolExchangeCompactor.framingTokens(exchange) <= replayBudget
+        }
+        val compacted = ToolExchangeCompactor.compact(
+            candidates,
+            replayBudget,
+            (replayBudget / 3).coerceAtLeast(1),
+            taskRequest = turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content?.takeIf { retainedTaskContext.isNotBlank() }
+        )
+        compacted.takeIf { ToolExchangeCompactor.estimateTokens(it) <= replayBudget }.orEmpty()
     } else {
         historyExchanges
     }

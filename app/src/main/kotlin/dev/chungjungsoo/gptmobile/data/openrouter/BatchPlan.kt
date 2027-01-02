@@ -93,7 +93,7 @@ internal suspend fun dispatchBatchPlan(
     accepted: suspend (BatchMeta, String, String) -> Unit
 ) {
     val parts = batchParts(text, limit)
-    require(parts.isNotEmpty() && parts.size == review.jobs && review.level in 0..5)
+    require(parts.isNotEmpty() && parts.size == review.jobs && review.level in 0..6)
     val acceptedIds = hashSetOf<String>()
     for ((index, part) in parts.withIndex()) {
         val receipt = send(part)

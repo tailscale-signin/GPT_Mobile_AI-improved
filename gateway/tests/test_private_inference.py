@@ -1,4 +1,5 @@
 import asyncio
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -11,6 +12,7 @@ from v14.config import Config
 from v14.identity import Admission, Principal
 from v14.private_inference import BASE, ROUTE_HEADER, backend_json, install_private_inference, local_backend, text_request, private_model_lease
 from v14.inference_scheduler import install_scheduler
+from v14.model_lifecycle import ModelResidency, WorkloadResidency, WorkloadSwitchError
 
 
 class PrivateInferenceTest(unittest.TestCase):
@@ -25,6 +27,12 @@ class PrivateInferenceTest(unittest.TestCase):
     def setUp(self):
         self.app = FastAPI()
         self.runtime = SimpleNamespace(LLAMA_BASE="http://localhost:8080")
+        # Exercise the real residency gate with a verified, already-loaded model.
+        capabilities = SimpleNamespace(selected_model=lambda model, force: {
+            "modelState": "LOADED", "limitsVerified": True
+        })
+        self.runtime.gateway_model_residency = ModelResidency()
+        self.runtime.gateway_model_preparation = SimpleNamespace(capabilities=capabilities)
         install_private_inference(self.app, self.runtime)
         self.tracker = ActivityTracker()
         self.app.add_middleware(ActivityMiddleware, tracker=self.tracker)
@@ -51,7 +59,7 @@ class PrivateInferenceTest(unittest.TestCase):
 
     def test_catalog_then_stateless_text(self):
         with patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-            upstream.side_effect = self.responses() * 3 + [{"choices": [{"message": {"content": "ok"}}]}]
+            upstream.side_effect = self.responses() * 4 + [{"choices": [{"message": {"content": "ok"}}]}]
             result = self.client.post(BASE, json=self.message, headers=self.headers())
             self.assertEqual(result.json(), {"text": "ok"})
             self.assertEqual("no-store", result.headers["cache-control"])
@@ -60,12 +68,93 @@ class PrivateInferenceTest(unittest.TestCase):
             body = upstream.await_args.args[-1]
             self.assertEqual(body, dict(self.message, stream=False, cache_prompt=False))
 
+    def test_private_text_switches_after_mesh_before_scheduler_and_reuses_same_weights(self):
+        scheduler = install_scheduler(self.runtime)
+        released = []
+        def release(key):
+            released.append((key, scheduler.snapshot()['active']))
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, release)
+        mesh = ('comfy', 8198, 'test.safetensors')
+        with gate.hold(mesh, time.monotonic() + 1):
+            pass
+        for _ in range(2):
+            replies = iter(self.responses() * 4 + [{"choices": [{"message": {"content": "ok"}}]}])
+            async def send(client, method, url, *args):
+                if method == 'POST':
+                    self.assertEqual(('text', 'test'), gate.current)
+                    self.assertEqual(1, scheduler.snapshot()['active'])
+                return next(replies)
+            with patch('v14.private_inference.backend_json', side_effect=send):
+                result = self.client.post(BASE, json=self.message, headers=self.headers())
+                self.assertEqual(result.json(), {'text': 'ok'})
+            self.assertEqual(0, gate.users)
+            self.assertEqual(0, scheduler.snapshot()['active'])
+        self.assertEqual([(mesh, 0)], released)
+        self.assertEqual(('text', 'test'), gate.last)
+
+    def test_private_chat_waits_for_queued_render_and_recovers_lost_memory_readback(self):
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with gate.hold(('comfy', 8188, 'mesh'), time.monotonic() + 2):
+            pass
+        with patch('v14.image_comfy.Comfy') as backend, patch(
+                'v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
+            upstream.side_effect = self.responses() * 4 + [{'choices': [{'message': {'content': 'ok'}}]}]
+            request = backend.return_value.call
+            request.side_effect = [dict(queue_running=[['other']], queue_pending=[]),
+                dict(queue_running=[], queue_pending=[]), dict(devices=[dict(vram_free=250, vram_total=16000)]),
+                {}, httpx.ReadError('temporary disconnect'), dict(devices=[dict(vram_free=14900, vram_total=16000)])]
+            result = self.client.post(BASE, json=self.message, headers=self.headers())
+        self.assertEqual({'text': 'ok'}, result.json())
+        self.assertEqual(['/queue', '/queue', '/system_stats', '/free', '/system_stats', '/system_stats'],
+                         [entry.args[0] for entry in request.call_args_list])
+        self.assertEqual(1, sum(call.args[1] == 'POST' for call in upstream.await_args_list))
+        self.assertEqual(0, gate.users)
+
+    def test_failed_mesh_release_blocks_private_dispatch_without_exposing_backend(self):
+        def busy(key):
+            raise WorkloadSwitchError('sensitive backend details')
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, busy)
+        with gate.hold(('comfy', 8198, 'mesh'), time.monotonic() + 1):
+            pass
+        with patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
+            upstream.side_effect = self.responses() * 2
+            result = self.client.post(BASE, json=self.message, headers=self.headers())
+            self.assertEqual(409, result.status_code)
+            self.assertEqual({'error': 'PRIVATE_LOCAL_ROUTE_UNAVAILABLE'}, result.json())
+            self.assertTrue(all(call.args[1] == 'GET' for call in upstream.await_args_list))
+        self.assertEqual(0, gate.users)
+        self.assertEqual(('comfy', 8198, 'mesh'), gate.last)
+
+    def test_private_gpu_wait_neither_claims_capacity_nor_evicts_after_cancellation(self):
+        async def run():
+            scheduler = install_scheduler(self.runtime)
+            released = []
+            gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, released.append)
+            async def request():
+                async with private_model_lease(self.runtime, self.message):
+                    self.fail('cancelled request ran')
+            async def wait_for_queue(expected):
+                while len(gate.waiters) != expected:
+                    await asyncio.sleep(.005)
+            with gate.hold(('comfy', 8198, 'mesh'), time.monotonic() + 1):
+                task = asyncio.create_task(request())
+                await asyncio.wait_for(wait_for_queue(1), 1)
+                self.assertEqual(0, scheduler.snapshot()['active'])
+                self.assertEqual(0, scheduler.snapshot()['queued'])
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                await asyncio.wait_for(wait_for_queue(0), 1)
+            self.assertEqual([], released)
+            self.assertEqual(0, gate.users)
+        asyncio.run(run())
+
     def test_retrieval_and_verification_use_the_existing_qualified_scheduler(self):
         scheduler = install_scheduler(self.runtime)
         for mode, expected in ((None, 'interactive'), ('retrieval', 'background'), ('search', 'background'),
                                ('crawl', 'background'), ('verification', 'verification')):
             with self.subTest(mode=mode), patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() * 3 + [{'choices': [{'message': {'content': 'ok'}}]}]
+                upstream.side_effect = self.responses() * 4 + [{'choices': [{'message': {'content': 'ok'}}]}]
                 tickets = []
                 original = scheduler.acquire
                 def acquire(*args, **kwargs):
@@ -96,7 +185,7 @@ class PrivateInferenceTest(unittest.TestCase):
                  {"choices": [dict(choice, message={"content": "   "})]}]
         for reply in cases:
             with self.subTest(reply=reply), patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() * 3 + [reply]
+                upstream.side_effect = self.responses() * 4 + [reply]
                 result = self.client.post(BASE, json=self.message, headers=self.headers())
                 self.assertEqual(409, result.status_code)
                 self.assertEqual({"error": "PRIVATE_LOCAL_ROUTE_UNAVAILABLE"}, result.json())
@@ -191,6 +280,7 @@ class PrivateInferenceTest(unittest.TestCase):
                 self.assertEqual(admitted, any(call.args[2].endswith("/api/chat") for call in upstream.await_args_list))
                 if admitted:
                     self.assertEqual({"text": "ok"}, result.json())
+                    self.assertEqual(0, upstream.await_args.args[-1]['keep_alive'])
 
     def test_plugins_and_nontext_content_rejected(self):
         for key in ("tools", "provider", "models", "store", "plugins", "gateway", "stream"):

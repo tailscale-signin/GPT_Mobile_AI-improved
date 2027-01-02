@@ -22,6 +22,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewTaskProjectorTest {
+    @Test fun typedAssignmentsDoNotAlsoBecomeOrdinaryStepNotices() {
+        val assignment = AssistantTimelineItem(
+            AssistantTimelineItemType.NOTICE,
+            content = "Research assignment 1: opening a page.",
+            progressCheckpoint = true,
+            progressId = "web-acquisition:run:1:reading"
+        )
+        val projected = PreviewTaskProjector().project(PreviewTaskInput("run", listOf(assignment), emptyList(), active = true, stepNotices = true))
+        assertTrue(projected.groups.flatMap { it.activities }.none { "acquisition" in it.id || "Research assignment" in it.text })
+    }
+
     private val investigation = listOf(
         event(1, "github_issue", """{"action":"list"}"""),
         event(2, "github_issue", """{"issue_number":12}"""),

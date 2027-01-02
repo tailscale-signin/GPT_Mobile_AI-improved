@@ -7,7 +7,7 @@ from v14.engineering_workspace import act, load_file, view
 from v14.execution_binding import fingerprint
 from v14.workspace_process import identifier
 from v14.workspace_checkpoint import save as save_checkpoint
-from v14 import workspace_worker_contracts as contracts
+from v14 import workspace_worker_contracts as contracts, engineering_team as team
 
 READS = {'paths', 'search', 'read', 'repo_search', 'glob', 'symbols', 'syntax_symbols', 'relationships', 'explore', 'instructions'}
 ROLES = {
@@ -32,6 +32,52 @@ def binding(job):
                         'actor': data.get('actor_id'), 'permissions': data.get('permission_revision'),
                         'policy': data.get('admission', {}).get('policy_sha256'),
                         'objective_version': data.get('objective_version'), 'accepted_request': request})
+
+
+def package_assignment(job, package_id, role, paths):
+    """An explicit worker declaration links a retained package, never grants proof or tools."""
+    from v14.workspace_task_plan import current_plan
+    plan = job['data'].get('workspace_task_plan')
+    if not plan or not current_plan(job, plan):
+        raise ValueError('Worker package assignment requires a current task plan')
+    package_id = identifier(package_id)
+    matches = [item for item in plan['items'] if item['id'] == package_id]
+    if len(matches) != 1:
+        raise ValueError('Worker package must name exactly one accepted work package')
+    item = matches[0]
+    if not paths or item['role'] != role or set(item['paths']) != set(paths):
+        raise ValueError('Worker role and explicit paths must match its accepted work package')
+    return dict(package_id=package_id, plan_revision=plan.get('revision', 0),
+                head_sha=plan['head_sha'], requirement_ids=list(item['requirement_ids']),
+                topology_sha256=fingerprint({key: item[key] for key in ('id', 'role', 'paths', 'depends_on', 'requirement_ids')}))
+
+
+def automatic_assignment(job, role, paths):
+    """Admit an unambiguous exact-scope package, not a retrospective ownership guess."""
+    from v14.workspace_task_plan import current_plan
+    plan = job['data'].get('workspace_task_plan')
+    if not paths or not isinstance(plan, dict):
+        return None
+    try:
+        if not current_plan(job, plan):
+            return None
+        matches = [item for item in plan['items'] if item['role'] == role and set(item['paths']) == set(paths)]
+        if len(matches) != 1:
+            return None
+        return package_assignment(job, matches[0]['id'], role, paths)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def current_assignment(job, worker):
+    saved = worker.get('task_assignment')
+    if not isinstance(saved, dict):
+        return None
+    try:
+        actual = package_assignment(job, saved['package_id'], worker['role'], worker['paths'])
+        return actual if actual == saved and worker.get('head_sha') == actual['head_sha'] else None
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def admit(job, action):
@@ -59,6 +105,9 @@ def admit(job, action):
         deliverable = contracts.contract(action)
         if deliverable['output_schema'] == 'IMPLEMENTATION_PLAN_V1':
             contracts.planning_scope(job, paths)
+        explicit_assignment = 'task_package_id' in action
+        assignment = (package_assignment(job, action['task_package_id'], role, paths) if explicit_assignment
+                      else automatic_assignment(job, role, paths))
         writes = list(paths) if paths else ['*']
         # A writer waits for the earlier admitted owner of each overlapping
         # resource. Unknown physical outcomes retain their ownership.
@@ -69,6 +118,9 @@ def admit(job, action):
                                     head_sha=parent['head_sha'], state='ACTIVE', paths=paths,
                                     depends_on=dependencies, binding=binding(job), route_policy='PARENT_SELECTED_ONLY',
                                     **deliverable)
+        if assignment is not None:
+            saved['task_assignment'] = assignment
+            saved['task_assignment_origin'] = 'EXPLICIT' if explicit_assignment else 'AUTOMATIC_EXACT_SCOPE'
         if role in EDIT_ROLES:
             saved['write_lease'] = dict(resources=writes, waits_for=owners, state='RESERVED',
                                        lease_id=fingerprint([binding(job), name, writes]))
@@ -76,6 +128,12 @@ def admit(job, action):
         raise ValueError('Start a new worker after the source, owner, policy or selected route changes')
     if any(key in action and saved.get(key, []) != action[key] for key in ('role', 'objective', 'budget', 'paths', 'depends_on', 'output_schema', 'stopping_condition', 'evidence_inputs')):
         raise ValueError('Worker objective, role, scope, dependencies and budget are fixed at admission')
+    assigned = saved.get('task_assignment') or {}
+    if 'task_package_id' in action and action['task_package_id'] != assigned.get('package_id'):
+        raise ValueError('Worker package assignment is fixed at admission')
+    if (assigned and saved.get('task_assignment_origin') != 'AUTOMATIC_EXACT_SCOPE'
+            and saved['state'] not in RETIRED_STATES and current_assignment(job, saved) is None):
+        raise ValueError('Worker package assignment is stale; admit a new worker for the revised plan')
     return name, saved
 
 
@@ -120,7 +178,7 @@ def _isolate_context(backend, local, saved):
     for key in ('changes', 'local_validation', 'repair_feedback', 'progress_notes', 'workflow',
                 'workflow_batch', 'ci', 'review', 'workspace_task_plan', 'workspace_summaries', 'workspace_hypotheses',
                 'workspace_context_pack', 'workspace_next_edits', 'completion_verification',
-                'historical_memory', 'graph_context', 'conversation_context', 'workspace_dependency_updates'):
+                'historical_memory', 'graph_context', 'conversation_context', 'workspace_dependency_updates', 'engineering_team', 'specialists'):
         data.pop(key, None)
     if not paths:
         return
@@ -163,7 +221,7 @@ def retire(backend, job, name, state, **details):
 
 def failed_dependencies(workers, name):
     return [key for key in workers[name].get('depends_on', [])
-            if workers[key]['state'] in RETIRED_STATES and workers[key]['state'] != 'COMPLETED']
+            if key not in workers or workers[key]['state'] in RETIRED_STATES - {'COMPLETED'}]
 
 
 def cancel(backend, job, worker_id):
@@ -198,7 +256,7 @@ def advance(backend, job, action):
         return dict(projection(name, saved), waiting_for=[key for key in dependencies
                     if parent['workspace_workers'][key]['state'] != 'COMPLETED'])
     if lease:
-        blocked = [key for key in lease['waits_for'] if parent['workspace_workers'][key]['state'] not in RETIRED_STATES]
+        blocked = [key for key in lease['waits_for'] if key not in workers or workers[key]['state'] not in RETIRED_STATES]
         if blocked:
             save_checkpoint(backend, job, 'workspace_workers', saved, member=name)
             return dict(projection(name, saved), waiting_for_resources=blocked)
@@ -243,6 +301,11 @@ def advance(backend, job, action):
                         'receipt_sha256': parent['workspace_workers'][key].get('last_receipt'),
                         'evidence_refs': parent['workspace_workers'][key].get('evidence_refs', []), 'completion_authority': False}
                         for key in dependencies])
+    if team.enabled(job):
+        local['_team_scope'] = team.scope(local)
+        evidence['engineering_assignment'] = team.worker_brief(job, name, saved)
+    if assignment := current_assignment(job, saved):
+        evidence['task_assignment'] = dict(assignment, completion_authority=False)
     if saved.get('output_schema') == 'IMPLEMENTATION_PLAN_V1':
         evidence['planning_criteria'] = [dict(id=row['id'], paths=row['paths'], depends_on=row.get('depends_on', []))
                                          for row in contracts.planning_scope(job, paths).values()]
@@ -271,7 +334,14 @@ def advance(backend, job, action):
                 affected = [change['path'] for change in tool['proposal']['changes']]
                 if not set(instruction_paths(data['tree'], affected)).issubset(data['active_instructions']):
                     tool = dict(action='instructions', paths=affected, head_sha=parent['head_sha'])
+            if team.enabled(job) and any(row['failed'] and row['request'] == fingerprint(tool)
+                                         for row in saved.get('personal_memory', [])[-1:]):
+                # No synthetic tool result. The next call can choose a distinct hypothesis.
+                saved['state'] = 'ACTIVE' if saved['calls'] < saved['budget'] else 'BUDGET_REACHED'
+                return dict(projection(name, saved), repeat_suppressed=True)
             receipt = act(backend, local, tool)
+            if team.enabled(job):
+                team.retain_worker(saved, tool, receipt)
             data['workspace_receipts'].append(receipt)
             saved['last_receipt'] = receipt['receipt_sha256']
             saved['last_action'] = receipt['action']
@@ -313,6 +383,76 @@ def advance(backend, job, action):
     return projection(name, saved)
 
 
+def scheduling_state(job, name):
+    """A structural dispatch view, not a new authority or a completion receipt."""
+    workers = job['data'].get('workspace_workers', {})
+    worker = workers[name]
+    if worker.get('head_sha') != job['data']['head_sha'] or worker.get('binding') != binding(job):
+        return {'state': 'STALE', 'blocked_by': []}
+    if worker['state'] != 'ACTIVE':
+        return {'state': worker['state'], 'blocked_by': []}
+    dependencies = worker.get('depends_on', [])
+    failed = failed_dependencies(workers, name)
+    if failed:
+        return {'state': 'DEPENDENCY_FAILED', 'blocked_by': failed}
+    waiting = [key for key in dependencies if workers[key]['state'] != 'COMPLETED']
+    if waiting:
+        return {'state': 'WAITING_FOR_WORKERS', 'blocked_by': waiting}
+    waiting = [key for key in worker.get('write_lease', {}).get('waits_for', [])
+               if key not in workers or workers[key]['state'] not in RETIRED_STATES]
+    if waiting:
+        return {'state': 'WAITING_FOR_RESOURCES', 'blocked_by': waiting}
+    if worker['calls'] >= worker['budget']:
+        return {'state': 'BUDGET_REACHED', 'blocked_by': []}
+    if (worker.get('task_assignment') and worker.get('task_assignment_origin') != 'AUTOMATIC_EXACT_SCOPE'
+            and current_assignment(job, worker) is None):
+        return {'state': 'STALE_ASSIGNMENT', 'blocked_by': []}
+    return {'state': 'READY', 'blocked_by': []}
+
+
+def repair_candidate(job):
+    """Recommend a unique admitted writer for a verified failure location only."""
+    from v14.engineering_ci_failure import verified_repair_focus
+    focus = verified_repair_focus(job, job['data'].get('files') or {})
+    if not focus:
+        return None
+    workers = job['data'].get('workspace_workers', {})
+    candidates = [name for name, worker in workers.items()
+                  if worker['role'] in {'editor', 'implementation worker'}
+                  and focus['path'] in worker.get('paths', [])
+                  and current_assignment(job, worker) is not None
+                  and scheduling_state(job, name)['state'] == 'READY']
+    if len(candidates) != 1:
+        return None
+    return {'worker_id': candidates[0], 'head_sha': focus['head_sha'], 'path': focus['path'],
+            'run_id': focus['run_id'], 'attempt': focus['attempt'], 'job_id': focus['job_id'],
+            'authorizes_mutation': False, 'completion_authority': False}
+
+
+def dispatch_priority(job, names):
+    """Prioritize verified repair focus, then unlock the most dependent workers.
+
+    Existing admissions, resource leases and parent-selected wave boundaries
+    stay authoritative. Never create a worker or grant a new route here.
+    """
+    workers = job['data']['workspace_workers']
+    recommendation = repair_candidate(job)
+    repair = recommendation['worker_id'] if recommendation else None
+
+    def downstream(name):
+        reached = set()
+        pending = [name]
+        while pending:
+            parent = pending.pop()
+            for key, worker in workers.items():
+                if key != name and key not in reached and worker['state'] == 'ACTIVE' and parent in worker.get('depends_on', []):
+                    reached.add(key)
+                    pending.append(key)
+        return len(reached)
+
+    return sorted(names, key=lambda name: (name != repair, -downstream(name), workers[name]['calls'], name))
+
+
 def wave(backend, job, action):
     """One bounded dependency wave; the normal controller owns future waves.
 
@@ -347,6 +487,7 @@ def wave(backend, job, action):
             retire(backend, job, name, 'DEPENDENCY_FAILED', failed_dependencies=failed_dependencies(workers, name))
     ready = [name for name in names if workers[name]['state'] == 'ACTIVE' and
              all(workers[key]['state'] == 'COMPLETED' for key in workers[name].get('depends_on', []))]
+    ready = dispatch_priority(job, ready)
     parallel = [name for name in ready if workers[name]['role'] in READ_ONLY_ROLES]
     failures = []
     def read_worker(name):
@@ -373,6 +514,7 @@ def wave(backend, job, action):
     return dict(workers=[projection(name, workers[name]) for name in names], disagreements=contracts.disagreements(job['data']),
                 admitted_count=len(names), advanced_count=sum(workers[name]['calls'] > previous_calls[name] for name in names),
                 parallel_read_workers=len(parallel), publication_authority=False,
+                dispatch_order=ready, scheduling=[dict(worker_id=name, **scheduling_state(job, name)) for name in names],
                 route_policy='PARENT_SELECTED_ONLY', next_wave_required=any(workers[name]['state'] == 'ACTIVE' for name in names))
 
 

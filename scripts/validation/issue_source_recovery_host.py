@@ -103,7 +103,7 @@ if args.baseline:
 test = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceiptTest.kt"
 (source / "ReadUrlFailureReceiptTest.kt").write_text(read(test))
 github = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/"
-for name in ["GitHubSourceReadRecovery", "GitHubPinnedPathResolver", "GitHubReadValidation"]:
+for name in ["GitHubSourceReadRecovery", "GitHubPinnedPathResolver", "GitHubReadValidation", "GitHubIssueSourceOrder"]:
     (source / (name + ".kt")).write_text(read(github + name + ".kt"))
 gh_header = "package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\n"
 workspace = read(github + "GitHubWorkspaceClient.kt")
@@ -113,7 +113,7 @@ if len(segment) != 1:
 (source / "GitHubWorkspaceClient.kt").write_text(gh_header + "import java.net.URLEncoder\nimport java.nio.charset.StandardCharsets\ninternal object GitHubWorkspaceClient {\n" + segment[0] + "\n" + block(workspace, "fun filePath(value:") + "\n}\n")
 search = read(github + "GitHubSearchContext.kt")
 (source / "GitHubSearchContext.kt").write_text(gh_header + "internal object GitHubSearchContext {\n" + block(search, "fun missingPathCandidates(") + "\n}\n")
-for name in ["GitHubSourceReadRecoveryTest", "GitHubPinnedPathResolverTest"]:
+for name in ["GitHubSourceReadRecoveryTest", "GitHubPinnedPathResolverTest", "GitHubIssueSourceOrderTest"]:
     path = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/" + name + ".kt"
     (source / (name + ".kt")).write_text(read(path))
 manifest["compiled_sources"] = {path.name: digest(path.read_bytes()) for path in source.glob("*.kt")}
@@ -127,7 +127,8 @@ if result.returncode == 0:
     result = subprocess.run(["java", "-Xmx256m", "-cp", str(out / "tests.jar") + ":" + cp,
                              "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest",
                              "dev.chungjungsoo.gptmobile.data.github.GitHubSourceReadRecoveryTest",
-                             "dev.chungjungsoo.gptmobile.data.github.GitHubPinnedPathResolverTest"], capture_output=True, text=True)
+                             "dev.chungjungsoo.gptmobile.data.github.GitHubPinnedPathResolverTest",
+                             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueSourceOrderTest"], capture_output=True, text=True)
     (out / "junit.log").write_text(result.stdout + result.stderr)
     manifest["test_exit"] = result.returncode
 manifest["source_mismatches"] = [path for path, expected in manifest["sources"].items() if digest((root / path).read_bytes()) != expected]

@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -94,11 +95,15 @@ internal data class GitHubTaskScope(
         // Never borrow a base from another PR or grant a second mutation target.
         val requested = arguments["commit_sha"] ?: arguments["head"] ?: arguments["head_sha"] ?: arguments["ref"] ?: arguments["branch"]
         val binding = if (requested != null && !stage && !change && primary["additional_read_sources"] is JsonArray) {
-            val sources = listOf(primary) + (primary["additional_read_sources"] as JsonArray).filterIsInstance<JsonObject>()
-            sources.firstOrNull { candidate ->
-                (requested == candidate["head_sha"] || requested == candidate["branch"]) &&
-                    (arguments["base_sha"] ?: arguments["base"])?.let { it in (candidate["read_base_shas"] as? JsonArray).orEmpty() } != false
-            } ?: sources.firstOrNull { requested in (it["read_base_shas"] as? JsonArray).orEmpty() } ?: primary
+            val sources = (listOf(primary) + (primary["additional_read_sources"] as JsonArray).filterIsInstance<JsonObject>())
+            val requestedBase = arguments["base_sha"] ?: arguments["base"]
+            val compatible = sources.filter { requestedBase == null || requestedBase in (it["read_base_shas"] as? JsonArray).orEmpty() }
+            compatible.firstOrNull { requested == it["head_sha"] || requested == it["branch"] }
+                ?: compatible.singleOrNull {
+                    requested == (arguments["ref"] ?: arguments["branch"]) && isQualifiedBranchAlias(requested, it["branch"])
+                }
+                ?: sources.firstOrNull { requested in (it["read_base_shas"] as? JsonArray).orEmpty() }
+                ?: primary
         } else {
             primary
         }
@@ -114,8 +119,15 @@ internal data class GitHubTaskScope(
             throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_REQUIRED", "Read the selected PR's branch identity before implementation; a pinned SHA alone does not select a writable branch.")
         }
         val bounded = arguments.toMutableMap()
+        if (!stage && !change && branch.isNotBlank()) {
+            for (key in listOf("ref", "branch")) {
+                // Resolve only an exact alias of the branch proven by this task.
+                // Do not reinterpret tags, other branches, SHAs or write targets.
+                if (isQualifiedBranchAlias(arguments[key], JsonPrimitive(branch))) bounded[key] = JsonPrimitive(branch)
+            }
+        }
         fun select(key: String, value: String, accepted: Set<String> = setOf(value)) {
-            val explicit = arguments[key]
+            val explicit = bounded[key]
             if (explicit != null && (explicit !is JsonPrimitive || !explicit.isString || explicit.content !in accepted)) {
                 throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit $key conflicts with the accepted PR source. Use its observed branch/head or the pinned comparison base; no selector was replaced.")
             }
@@ -125,15 +137,26 @@ internal data class GitHubTaskScope(
             select("head", head)
             select("base", base, readBases)
         } else if (source || stage) {
-            val revisions = arguments.filterKeys { it in setOf("commit_sha", "ref", "branch") }.values.map { value ->
-                if (value !is JsonPrimitive || !value.isString) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Every explicit source selector must identify the accepted PR revision.")
+            fun rejectRevision(message: String): Nothing {
+                if (!source || stage || change) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", message)
+                val corrected = (arguments - "ref" - "branch").toMutableMap()
+                corrected["commit_sha"] = JsonPrimitive(head)
+                if (nativeAction == "changed_since") {
+                    val key = if (family == "github") "base" else "base_sha"
+                    if (corrected[key] !in readBases.map(::JsonPrimitive)) corrected[key] = JsonPrimitive(base)
+                }
+                val retry = JsonObject(corrected).takeIf { ToolArgumentValidator.errors(it, tool.inputSchema).isEmpty() }
+                throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "$message The selected PR head is $head.", retry)
+            }
+            val revisions = bounded.filterKeys { it in setOf("commit_sha", "ref", "branch") }.values.map { value ->
+                if (value !is JsonPrimitive || !value.isString) rejectRevision("Every explicit source selector must identify the accepted PR revision.")
                 when (value.content) {
                     head, branch.takeIf(String::isNotBlank) -> head
-                    in readBases -> if (source && nativeAction != "changed_since") value.content else throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "Implementation and comparison-head reads require the accepted PR head.")
-                    else -> throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "An explicit source selector is outside the accepted PR comparison; no selector was replaced.")
+                    in readBases -> if (source && nativeAction != "changed_since") value.content else rejectRevision("Implementation and comparison-head reads require the accepted PR head.")
+                    else -> rejectRevision("An explicit source selector is outside the accepted PR comparison; no selector was replaced.")
                 }
             }.distinct()
-            if (revisions.size > 1) throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit source selectors identify conflicting revisions; commit_sha precedence cannot replace the requested base.")
+            if (revisions.size > 1) rejectRevision("The explicit source selectors identify conflicting revisions; commit_sha precedence cannot replace the requested base.")
             select("commit_sha", revisions.singleOrNull() ?: head)
             if (nativeAction == "changed_since") select(if (family == "github") "base" else "base_sha", base, readBases)
             if (stage && "expected_head_sha" in arguments) select("expected_head_sha", head)
@@ -150,7 +173,7 @@ internal data class GitHubTaskScope(
             val allowed = setOf(head, branch).filterTo(mutableSetOf(), String::isNotBlank)
             val selectors = listOf("ref", "branch", "commit_sha", "head_sha", "expected_head_sha").filter(arguments::containsKey)
             val accepted = selectors.associateWith { key -> JsonPrimitive(if (key == "ref" || key == "branch") branch.ifBlank { head } else head) }
-            val outside = selectors.firstOrNull { key -> arguments[key] !in if (key == "ref" || key == "branch") allowed.map(::JsonPrimitive) else listOf(JsonPrimitive(head)) }
+            val outside = selectors.firstOrNull { key -> bounded[key] !in if (key == "ref" || key == "branch") allowed.map(::JsonPrimitive) else listOf(JsonPrimitive(head)) }
             if (outside != null) {
                 // The refusal names the accepted source, so the next call does not have to guess it.
                 val corrected = JsonObject(arguments + accepted)
@@ -176,6 +199,11 @@ internal data class GitHubTaskScope(
         }
         return result
     }
+
+    private fun isQualifiedBranchAlias(value: JsonElement?, branch: JsonElement?): Boolean =
+        (branch as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.let {
+            value == JsonPrimitive("refs/heads/${it.content}")
+        } == true
 
     companion object {
         fun fromTools(request: String, workspace: GitHubConversationContext?, tools: List<ResolvedAgentTool>): GitHubTaskScope {

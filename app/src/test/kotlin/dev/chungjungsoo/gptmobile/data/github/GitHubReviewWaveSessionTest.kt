@@ -526,4 +526,102 @@ class GitHubReviewWaveSessionTest {
         assertEquals("GITHUB_TRANSPORT_RESUME_BLOCKED", exhausted.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         assertEquals(2, scheduled.size)
     }
+
+    @Test fun settledNoteLimitContinuesIndependentReadsButAnUnsettledFailureStops() = runTest {
+        for (settled in listOf(true, false)) {
+            val prompts = mutableListOf<String>()
+            val failure = ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = settled)
+            val model = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(failure).also {
+                    assertTrue(tools.isEmpty())
+                }
+            }
+            val session = GitHubVerifiedSession(
+                model, book(fileCount = 12), task, { 8192 }, { error("Notes need no claim extraction") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 12 }, executionCallLimit = 16,
+                openExecutionContinuation = { error("The next wave is already planned") },
+                openReviewSynthesis = { prompt ->
+                    prompts += prompt
+                    model
+                },
+                issueEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
+            )
+            val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            val events = session.streamRound(tools, listOf(completedWave(first))).toList()
+            val next = events.filterIsInstance<ProviderEvent.ToolCall>()
+            if (settled) {
+                assertTrue(next.isNotEmpty())
+                assertTrue(next.all { it.callId.startsWith(GitHubReviewWave.CALL_PREFIX) })
+                assertTrue(next.none { call -> first.any { it.arguments == call.arguments } })
+                assertTrue(events.none { it is ProviderEvent.Failed || it is ProviderEvent.TextDelta })
+                session.streamRound(tools, listOf(completedWave(first), completedWave(next))).toList()
+                assertTrue(GitHubReviewWave.DEFERRED_NOTE in prompts.last())
+            } else {
+                assertTrue(next.isEmpty())
+                assertEquals(failure, events.filterIsInstance<ProviderEvent.Failed>().single())
+            }
+        }
+    }
+
+    @Test fun plannedWaveNotesOmitToolSchemasAndPreserveTheNextReads() = runTest {
+        for (effort in listOf(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA)) {
+            val prompts = mutableListOf<String>()
+            val model = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                    ProviderEvent.TextDelta("Interim finding ${prompts.size}: src/File1.kt changes the retry limit."),
+                    ProviderEvent.Completed
+                ).also { assertTrue("Planned source notes must not advertise tools", tools.isEmpty()) }
+            }
+            val session = GitHubVerifiedSession(
+                model, book(fileCount = 12), task, { 8192 }, { error("Notes need no claim extraction") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 40 }, executionCallLimit = 48,
+                openExecutionContinuation = { error("An already planned wave does not need a model-selected tool") },
+                openReviewSynthesis = { prompt ->
+                    prompts += prompt
+                    assertTrue("already selected the next pinned source reads" in prompt)
+                    model
+                },
+                issueEffort = effort
+            )
+            val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            val events = session.streamRound(tools, listOf(completedWave(first))).toList()
+            val next = events.filterIsInstance<ProviderEvent.ToolCall>()
+            assertTrue(next.isNotEmpty() && next.all { it.callId.startsWith(GitHubReviewWave.CALL_PREFIX) })
+            assertTrue(next.none { call -> first.any { it.arguments == call.arguments } })
+            assertTrue("Notes are not shown as the answer", events.none { it is ProviderEvent.Failed || it is ProviderEvent.TextDelta })
+            assertTrue(GitHubReviewWave.NOTES_INSTRUCTION in prompts.single())
+
+            session.streamRound(tools, listOf(completedWave(first), completedWave(next))).toList()
+            assertTrue("Interim finding 1" in prompts.last())
+        }
+    }
+
+    @Test fun anInterimSummaryDoesNotEndAReviewWhileChangedFilesAreUnread() = runTest {
+        val prompts = mutableListOf<String>()
+        val model = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.TextDelta("Interim finding ${prompts.size}: src/File1.kt changes the retry limit."),
+                ProviderEvent.Completed
+            )
+        }
+        val session = GitHubVerifiedSession(
+            model, book(fileCount = 12), task, { 8192 }, { error("Notes need no claim extraction") }, {}, {},
+            now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 40 }, executionCallLimit = 48,
+            openExecutionContinuation = { prompt ->
+                prompts += prompt
+                model
+            },
+            issueEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        )
+        val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+        val events = session.streamRound(tools, listOf(completedWave(first))).toList()
+        val next = events.filterIsInstance<ProviderEvent.ToolCall>()
+        assertTrue(next.isNotEmpty() && next.all { it.callId.startsWith(GitHubReviewWave.CALL_PREFIX) })
+        assertTrue(next.none { call -> first.any { it.arguments == call.arguments } })
+        assertTrue("Notes are not shown as the answer", events.none { it is ProviderEvent.Failed || it is ProviderEvent.TextDelta })
+        assertTrue(GitHubReviewWave.NOTES_INSTRUCTION in prompts.single())
+
+        session.streamRound(tools, listOf(completedWave(first), completedWave(next))).toList()
+        assertTrue("Interim finding 1" in prompts.last())
+    }
 }

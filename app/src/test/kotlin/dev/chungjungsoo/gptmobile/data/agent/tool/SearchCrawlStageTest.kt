@@ -19,7 +19,7 @@ import org.junit.Test
 
 class SearchCrawlStageTest {
     @Test fun completeUrlOnlyCapturesAreSharedAcrossConcurrentQueryVariantsAtEveryLevel() = runTest {
-        IntelligenceEffort.entries.forEach { level ->
+        IntelligenceEffort.orderedLevels.forEach { level ->
             val calls = mutableListOf<String>()
             val stage = SearchCrawlStage(listOf(crawler(calls)), 2)
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
@@ -279,7 +279,7 @@ class SearchCrawlStageTest {
     }
 
     @Test fun overlappingTopicsShareTheSelectedLevelAndWorkerCeiling() = runTest {
-        for ((index, level) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, level) in IntelligenceEffort.orderedLevels.withIndex()) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             var active = 0
             var peak = 0
@@ -305,7 +305,7 @@ class SearchCrawlStageTest {
                     async { stage.execute("topic-$id", (1..20).map { source("https://example.org/topic-$id/$it") }) }
                 }.forEach { it.await() }
             }
-            assertEquals(level.name, listOf(1, 2, 3, 4, 6, 12)[index], peak)
+            assertEquals(level.name, listOf(2, 2, 2, 3, 4, 6, 12)[index], peak)
             assertEquals(0, active)
             assertTrue(policy.usedPages <= level.budget.pages)
         }
@@ -490,10 +490,10 @@ class SearchCrawlStageTest {
     }
 
     @Test fun `effort page counters persist across repeated expanded acquisition batches`() = runTest {
-        val ceilings = listOf(2, 4, 5, 12, 100, 100)
-        val widths = listOf(1, 2, 3, 4, 6, 8)
-        assertEquals(ceilings.size, IntelligenceEffort.entries.size)
-        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+        val ceilings = listOf(2, 4, 4, 5, 12, 100, 100)
+        val widths = listOf(1, 2, 2, 3, 4, 6, 8)
+        assertEquals(ceilings.size, IntelligenceEffort.orderedLevels.size)
+        for ((index, effort) in IntelligenceEffort.orderedLevels.withIndex()) {
             val expected = ceilings[index]
             val calls = mutableListOf<String>()
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))

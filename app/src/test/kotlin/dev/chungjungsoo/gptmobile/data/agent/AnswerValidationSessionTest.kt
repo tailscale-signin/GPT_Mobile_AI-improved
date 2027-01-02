@@ -19,6 +19,32 @@ class AnswerValidationSessionTest {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(*events)
     }
 
+    /** A question back used to cost a second request and then end as an error. */
+    @Test fun aQuestionBeforeARequestedPreviewIsACompleteReply() = runBlocking {
+        fun events(reply: String): Pair<List<ProviderEvent>, Int> = runBlocking {
+            var rewrites = 0
+            val validator = AnswerValidationSession(
+                session(ProviderEvent.TextDelta(reply), ProviderEvent.Completed),
+                "Help design a new dashboard.",
+                richPreviewRequested = true
+            ) { _, failures, _ ->
+                rewrites++
+                assertTrue("RETURN_ONE_CLOSED_HTML_PREVIEW" in failures)
+                session(ProviderEvent.TextDelta("Still no preview."), ProviderEvent.Completed)
+            }
+            validator.streamRound(emptyList(), emptyList()).toList() to rewrites
+        }
+        for (question in listOf("Which scope?", "Which data should the dashboard show?\n- Sales\n- Support tickets")) {
+            val (seen, rewrites) = events(question)
+            assertEquals(question, 0, rewrites)
+            assertEquals(question, ProviderEvent.Completed, seen.last())
+        }
+        // Describing the dashboard is still not a preview.
+        val (seen, rewrites) = events("The dashboard has three cards and a chart.")
+        assertEquals(1, rewrites)
+        assertTrue(seen.last() is ProviderEvent.Failed)
+    }
+
     @Test fun localTimelineRepairIsDurableAndSkipsTheWriter() = runBlocking {
         val rows = (1..38).joinToString(",") { """["$it","Milestone $it"]""" }
         val draft = """An introduction to the mission and its history.

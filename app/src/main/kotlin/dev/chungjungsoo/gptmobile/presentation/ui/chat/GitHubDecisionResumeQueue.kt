@@ -34,6 +34,10 @@ internal class GitHubDecisionResumeQueue {
 internal fun gitHubDecisionReplyIndex(profileUid: String, replyProfileUids: List<String?>): Int =
     replyProfileUids.indexOfFirst { it == profileUid }
 
+/** A retry replacing the reply or a moved source must not inherit another run's wake-up. */
+internal fun gitHubDecisionOwnsReply(decisionRun: String?, currentRun: String?, expectedHead: String?, currentHead: String?): Boolean =
+    (decisionRun == null || decisionRun == currentRun) && (expectedHead == null || expectedHead.equals(currentHead, ignoreCase = true))
+
 /** A choice emitted by a Continue turn still belongs to that exact run's original root task. */
 internal fun gitHubDecisionMatchesHandoff(decisionSource: Int, decisionRun: String?, handoffSource: Int, handoffRun: String, ownerMessage: Int?): Boolean =
     decisionSource == handoffSource || decisionRun == handoffRun && ownerMessage == decisionSource

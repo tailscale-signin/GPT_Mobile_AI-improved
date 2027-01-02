@@ -48,6 +48,38 @@ import org.junit.Test
 class InteractiveResponseInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun previewControlsGateToolsAcrossTabsAndReset() {
+        val spec = requireNotNull(
+            dev.chungjungsoo.gptmobile.data.model.UiDemoSpec.parse(
+                """{"version":2,"type":"nexus-ui","title":"Settings","summary":"Sample","theme":"mint","dialogs":[],"elements":[
+              {"id":"page","type":"tabs","label":"Page","options":["Tools","Reading"],"initial":"Tools"},
+              {"id":"debug","type":"switch","label":"Debug mode","initial":false,"when":{"source":"page","equals":"Tools"}},
+              {"id":"usage","type":"text","body":"Usage","when":[{"source":"page","equals":"Tools"},{"source":"debug","equals":true}]},
+              {"id":"size","type":"slider","label":"Size","initial":20,"when":{"source":"page","equals":"Reading"}},
+              {"id":"gap","type":"slider","label":"Spacing","initial":50,"when":{"source":"page","equals":"Reading"}},
+              {"id":"sample","type":"reading","size":"size","spacing":"gap","body":"Live sample","when":{"source":"page","equals":"Reading"}}
+            ]}"""
+            )
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+                    UiDemoCard(spec, "preview-gates", privateMode = true)
+                }
+            }
+        }
+        compose.onNodeWithText("Usage").assertDoesNotExist()
+        compose.onNodeWithText("Debug mode").performClick()
+        compose.onNodeWithText("Usage").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Reading").performClick()
+        compose.onNodeWithText("Usage").assertDoesNotExist()
+        compose.onNodeWithText("Live sample").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tools").performScrollTo().performClick()
+        compose.onNodeWithText("Usage").assertExists()
+        compose.onNodeWithText("Reset").performScrollTo().performClick()
+        compose.onNodeWithText("Usage").assertDoesNotExist()
+    }
+
     // performScrollTo handles only the closest scrolling parent. Bring the row into the
     // vertical viewport first, then reveal the actual button inside its horizontal row.
     private fun clickChartControl(label: String, index: Int = 0) {

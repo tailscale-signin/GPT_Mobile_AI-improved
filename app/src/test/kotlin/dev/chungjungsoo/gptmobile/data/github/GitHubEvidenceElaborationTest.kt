@@ -59,6 +59,25 @@ class GitHubEvidenceElaborationTest {
         assertTrue(summaries().isEmpty())
     }
 
+    @Test fun firstBoundFindingIsVisibleOnceBeforeTheTimerAndRetractedWhenTheHeadMoves() {
+        summaries()
+        assertTrue(progress.immediateUpdates().isEmpty())
+        fun issue(id: String) = capture(id, "github_issue", """{"issue_number":74}""", """{"number":74,"state":"open","title":"Playback after interruption"}""")
+        issue("original")
+        val report = progress.immediateUpdates().filterIsInstance<ApiState.ActivitySummary>().single()
+        assertTrue(report.text.contains("Playback after interruption"))
+        assertTrue(progress.currentPublication(report))
+        assertFalse(report.modelAuthored)
+        issue("duplicate")
+        assertTrue(progress.immediateUpdates().isEmpty())
+        clock = 45_000
+        assertTrue(summaries().isEmpty())
+        capture("moved", "github_context", """{"action":"branch","branch":"main"}""", """{"branch":{"name":"main","commit":{"sha":"$next"}}}""")
+        assertFalse(progress.currentPublication(report))
+        assertTrue(progress.immediateUpdates().isEmpty())
+        assertTrue(summaries().single().contains("moved from"))
+    }
+
     @Test fun newBranchHeadRetractsOldResultsAndTheFinalAnswerClosesPublication() {
         summaries()
         val job = """{"id":14,"run_id":3,"head_sha":"$head","status":"completed","conclusion":"failure","steps":[{"name":"Compile Kotlin","status":"completed","conclusion":"failure"}]}"""
@@ -97,6 +116,7 @@ class GitHubEvidenceElaborationTest {
         }
         deliver("foreign", "another-owner")
         assertEquals(0, observed)
+        assertTrue(controller.immediateUpdates().isEmpty())
         assertTrue(controller.summarySnapshot().recentSteps.isEmpty())
         deliver("owned", "owner")
         assertEquals(1, observed)

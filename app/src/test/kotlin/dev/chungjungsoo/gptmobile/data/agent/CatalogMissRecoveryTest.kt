@@ -245,6 +245,13 @@ class CatalogMissRecoveryTest {
         assertNotEquals(legacyId, resumed.callId)
     }
 
+    @Test fun restoredDispatchWithoutLookupDoesNotSpendAnotherDiscoveryRound() {
+        val failure = miss("miss", read.name)
+        val call = ProviderEvent.ToolCall("done", read.name, args)
+        val done = AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text("ok"), false, dispatched = true)))
+        assertNull(CatalogMissRecovery.next(listOf(failure, done), listOf(catalog, read), emptySet()))
+    }
+
     @Test fun missingDirectoryStillAllowsAnExactNativeReadButNeverRoutesRepositoryWorkOutsideItsConnection() {
         val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
         val original = buildJsonObject { put("action", "list") }

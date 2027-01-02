@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import dev.chungjungsoo.gptmobile.data.backup.RestoreRequirement
 import dev.chungjungsoo.gptmobile.data.backup.backupFailureKind
 import dev.chungjungsoo.gptmobile.data.backup.backupFailureMessage
+import dev.chungjungsoo.gptmobile.data.backup.backupFailureText
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.diagnostics.BackupAction
@@ -52,6 +53,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+private const val LOCAL_RESTORE_STALL_MS = 15 * 60_000L
 
 @HiltViewModel
 class SettingViewModelV2 @Inject constructor(
@@ -206,16 +209,59 @@ class SettingViewModelV2 @Inject constructor(
         viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(githubDefaultProfileUid = uid) } }
     }
 
+    private fun savePreference(label: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiEvent.emit(UiEvent.ShowToast("Could not update $label. Try again."))
+            }
+        }
+    }
+
     fun updateReadingComfort(transform: (dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings) -> dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings) {
-        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(readingComfort = transform(it.readingComfort)) } }
+        savePreference("Reading Comfort") {
+            settingRepository.mutateFeatureSettings { it.copy(readingComfort = transform(it.readingComfort)) }
+        }
     }
 
     fun setUltraIntelligenceEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) } }
+        savePreference("Ultra mode") {
+            settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) }
+        }
+    }
+
+    fun updateOverview(enabled: Boolean) {
+        savePreference("Overview") {
+            settingRepository.mutateFeatureSettings { it.copy(showSettingsOverview = enabled) }
+        }
+    }
+
+    fun updateGatewayPlugin(enabled: Boolean) {
+        savePreference("Gateway") {
+            settingRepository.mutateFeatureSettings { it.copy(gatewayPluginEnabled = enabled) }
+        }
+    }
+
+    private val localPluginChanges = Mutex()
+
+    fun updateLocalPlugin(enabled: Boolean) {
+        savePreference("Local Models") {
+            // Do not let a quick re-enable race the previous engine shutdown.
+            localPluginChanges.withLock {
+                settingRepository.mutateFeatureSettings { it.copy(localModelsEnabled = enabled) }
+                if (!enabled) {
+                    localRuntime.cancelActive()
+                    localRuntime.unloadEngine()
+                }
+            }
+        }
     }
 
     fun updateFeature(feature: AppFeature, enabled: Boolean) {
-        viewModelScope.launch {
+        savePreference(feature.title) {
             settingRepository.mutateFeatureSettings { it.withFeature(feature, enabled) }
             val state = if (enabled) "enabled" else "disabled"
             _uiEvent.emit(UiEvent.ShowToast("${feature.title} $state"))
@@ -517,8 +563,11 @@ class SettingViewModelV2 @Inject constructor(
         completeBackupManager.saveProtection(BackupProtection(state.passwordProtectionEnabled, state.backupPassword))
     }
 
+    private var pendingProtectionSave: Job? = null
+
     private fun persistBackupProtection() {
-        viewModelScope.launch {
+        pendingProtectionSave?.cancel()
+        pendingProtectionSave = viewModelScope.launch {
             try {
                 backupProtectionMutex.withLock { saveBackupProtection() }
             } catch (error: CancellationException) {
@@ -712,6 +761,7 @@ class SettingViewModelV2 @Inject constructor(
             return
         }
         if (state.isWorking) return
+        pendingProtectionSave?.cancel()
         runBackupOperation { generation, trace ->
             backupProtectionMutex.withLock { saveBackupProtection() }
             completeBackupManager.backup(
@@ -804,7 +854,9 @@ class SettingViewModelV2 @Inject constructor(
                     }
                     trace?.quiet()
                 }
-                delay(timeoutMs)
+                // Only a document provider or another database writer can stop responding.
+                // Checking a large backup on this device is slow, not stuck.
+                delay(if (progress?.phase?.local == true) maxOf(timeoutMs, LOCAL_RESTORE_STALL_MS) else timeoutMs)
                 stalled()
             }
         }
@@ -817,9 +869,10 @@ class SettingViewModelV2 @Inject constructor(
         val deadline = watchRestoreProgress(timeoutMs, trace) {
             if (generation == restoreInspectionGeneration && _backupUi.value.isInspectingRestore) {
                 trace?.finish(BackupSignal.TIMED_OUT, BackupFailure.TIMEOUT)
+                val message = stalledRestoreMessage(_backupUi.value.restoreProgress?.phase)
                 cancelBackupPicker()
                 _backupUi.update {
-                    it.copy(message = "The backup stopped responding. Save a local copy and try again.", isError = true)
+                    it.copy(message = message, isError = true)
                 }
             }
         }
@@ -849,7 +902,7 @@ class SettingViewModelV2 @Inject constructor(
                             isInspectingRestore = false,
                             restoreProgress = null,
                             legacyPassword = "",
-                            message = backupFailureMessage(error),
+                            message = backupFailureText(backupFailureMessage(error), it.restoreProgress?.phase.takeUnless { readingHeader }, backupFailureKind(error)),
                             isError = true
                         )
                     }
@@ -948,17 +1001,19 @@ class SettingViewModelV2 @Inject constructor(
 
     fun cancelRestorePreparation() = stopRestorePreparation(stalled = false)
 
+    private fun stalledRestoreMessage(phase: RestorePhase?): String = when {
+        phase == RestorePhase.WAITING -> "The app database is busy. Wait for other work to finish and try again."
+        phase?.local == true -> "This device needed too long to check the backup. Close other apps and try again."
+        else -> "The backup stopped responding. Save a local copy and try again."
+    }
+
     private fun stopRestorePreparation(stalled: Boolean) {
         // Compete atomically with the last progress update before the live transaction.
         // Do not wait on a stalled provider to give the user's screen back.
         while (true) {
             val state = _backupUi.value
             if (!state.canCancelRestore) return
-            val message = when {
-                !stalled -> "Restore cancelled."
-                state.restoreProgress?.phase == RestorePhase.WAITING -> "The app database is busy. Wait for other work to finish and try again."
-                else -> "The backup stopped responding. Save a local copy and try again."
-            }
+            val message = if (stalled) stalledRestoreMessage(state.restoreProgress?.phase) else "Restore cancelled."
             if (_backupUi.compareAndSet(state, state.copy(isWorking = false, message = message, isError = stalled))) {
                 operationTrace?.finish(if (stalled) BackupSignal.TIMED_OUT else BackupSignal.CANCELLED, if (stalled) BackupFailure.TIMEOUT else null)
                 backupOperationGeneration++
@@ -990,8 +1045,12 @@ class SettingViewModelV2 @Inject constructor(
                 if (generation == backupOperationGeneration) stopRestorePreparation(stalled = true)
             }
         } else {
-            // A slow local database snapshot has no byte count. Start the idle deadline
-            // when the destination is opened, then reset it on actual completed writes.
+            // Preparation has no byte count. Bound it separately so a blocked vault or
+            // database cannot leave the dialog busy forever, even before the first write.
+            val personalOnly = _backupUi.value.selection.sections.all {
+                it == CompleteBackupSection.MEMORY || it == CompleteBackupSection.HEALTH_DATA
+            }
+            val preparationLimit = if (personalOnly) 180_000L else 15 * 60_000L
             viewModelScope.launch {
                 _backupUi.map { it.bytesWritten }.distinctUntilChanged().collectLatest { bytes ->
                     coroutineScope {
@@ -1001,10 +1060,8 @@ class SettingViewModelV2 @Inject constructor(
                                 trace.quiet()
                             }
                         }
-                        if (bytes != null) {
-                            delay(180_000L)
-                            if (generation == backupOperationGeneration) stopExport(stalled = true)
-                        }
+                        delay(if (bytes == null) preparationLimit else 180_000L)
+                        if (generation == backupOperationGeneration) stopExport(stalled = true)
                     }
                 }
             }
@@ -1017,7 +1074,7 @@ class SettingViewModelV2 @Inject constructor(
                 trace?.finish(if (result.success) BackupSignal.SUCCEEDED else BackupSignal.FAILED, result.failure)
                 _backupUi.update {
                     it.copy(
-                        message = result.message,
+                        message = if (result.success) result.message else backupFailureText(result.message, result.failedAt, result.failure),
                         isError = !result.success,
                         legacyPassword = ""
                     )
@@ -1060,7 +1117,9 @@ class SettingViewModelV2 @Inject constructor(
         backupOperationGeneration++
         backupOperationJob?.cancel()
         resetBackupPicker()
-        val message = if (stalled) {
+        val message = if (stalled && state.bytesWritten == null) {
+            "Backup preparation timed out. Your data is still on this device. Try again with fewer sections."
+        } else if (stalled) {
             "The destination stopped responding. The file may be incomplete. Try a new file on this device."
         } else {
             "Backup cancelled. Discard any incomplete file."

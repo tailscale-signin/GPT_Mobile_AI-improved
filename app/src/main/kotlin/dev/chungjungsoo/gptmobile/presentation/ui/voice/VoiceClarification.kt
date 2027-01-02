@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.promptPresentationEffort
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
@@ -35,6 +36,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.clarificationSource
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ephemeralQuestions
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyQuestion
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyValidity
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.replyTint
 
 /** A paused transcript can still display the previous utterance. Only an unsubmitted capture owns it. */
 internal fun VoiceState.canAnswerTranscriptQuestion(): Boolean =
@@ -158,6 +160,7 @@ internal fun VoiceClarificationPanel(offer: VoiceClarification, session: VoiceSt
                 LaunchedEffect(editing) { if (editing && current() && question.open) offer.startEditing() }
                 ChatClarificationCard(
                     prompt = question.prompt,
+                    tint = replyTint(question.user.promptPresentationEffort()),
                     maxHeight = height,
                     input = question.input,
                     onSend = { selected, detail ->

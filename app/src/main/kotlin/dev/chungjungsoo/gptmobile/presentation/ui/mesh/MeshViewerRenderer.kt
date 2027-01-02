@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.directBuffer
 import dev.chungjungsoo.gptmobile.studio.mesh.fitPreviewGeometry
 import dev.chungjungsoo.gptmobile.studio.mesh.readGlbScene
 import java.io.File
+import java.nio.IntBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.coroutines.coroutineContext
@@ -64,6 +65,35 @@ internal data class MeshCamera(
 
 internal data class MeshPreview(val scene: GlbScene, val images: List<Bitmap>, val layout: GlbPreviewLayout)
 
+/** One card may reuse its CPU buffers for a quick comparison. Never retain a surface or GL context. */
+internal class MeshPreviewCache(private val budget: Long = 16L * 1024 * 1024) {
+    private class Entry(val file: File, val length: Long, val modified: Long, val preview: MeshPreview)
+
+    @Volatile
+    private var entry: Entry? = null
+    val populated: Boolean get() = entry != null
+
+    fun clear() {
+        entry = null
+    }
+
+    // Called on the serial decoder dispatcher. The library publishes a completed GLB by atomic rename.
+    suspend fun open(file: File): MeshPreview {
+        val length = file.length()
+        val modified = file.lastModified()
+        entry?.let {
+            if (length > 0 && modified > 0 && it.file == file && it.length == length && it.modified == modified) return it.preview
+        }
+        clear()
+        val preview = prepareMeshPreview(file)
+        val bytes = preview.images.sumOf { it.allocationByteCount.toLong() } +
+            preview.scene.parts.sumOf { it.vertices.capacity().toLong() * Float.SIZE_BYTES + it.indices.capacity().toLong() * Int.SIZE_BYTES }
+        coroutineContext.ensureActive()
+        if (bytes <= budget) entry = Entry(file, length, modified, preview)
+        return preview
+    }
+}
+
 /** Decode off the main and GL threads. Retain sampled images for EGL context restoration. */
 internal suspend fun prepareMeshPreview(file: File): MeshPreview {
     val scene = readGlbScene(file)
@@ -86,9 +116,32 @@ internal suspend fun prepareMeshPreview(file: File): MeshPreview {
     return MeshPreview(scene.copy(images = emptyList()), images, layout)
 }
 
-// Every GL object belongs to this surface's private context. GLSurfaceView destroys it on
-// pause or detachment, and calls onSurfaceCreated to recreate all state when needed.
-internal class MeshViewerRenderer(private val preview: MeshPreview, private val failed: () -> Unit) : GLSurfaceView.Renderer {
+/** Expand whole triangles into a reusable buffer. Byte offsets refer to the GPU element buffer. */
+internal inline fun IntBuffer.wireChunks(scratch: IntBuffer, upload: (Int, IntBuffer) -> Unit) {
+    require(limit() % 3 == 0 && scratch.capacity() >= 6)
+    var index = 0
+    while (index < limit()) {
+        val offset = index * 2 * Int.SIZE_BYTES
+        scratch.clear()
+        while (index < limit() && scratch.remaining() >= 6) {
+            val a = get(index++)
+            val b = get(index++)
+            val c = get(index++)
+            scratch.put(a).put(b).put(b).put(c).put(c).put(a)
+        }
+        scratch.flip()
+        upload(offset, scratch)
+    }
+}
+
+// Every GL object belongs to the current surface. Rebuild GPU state when a context is recreated.
+internal class MeshViewerRenderer(
+    private val preview: MeshPreview,
+    private val firstDraw: () -> Unit = {},
+    private val failed: () -> Unit
+) : GLSurfaceView.Renderer {
+    private var drawn = false
+
     @Volatile
     var camera = MeshCamera()
 
@@ -103,6 +156,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     private val textures = IntArray(scene.textures.size + 1)
     private val buffers = IntArray(scene.parts.size * 3)
     private val parts = scene.parts
+    private var wireReady = false
     private var program = 0
     private var aspect = 1f
     private var viewportWidth = 0
@@ -112,6 +166,8 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         try {
+            drawn = false
+            wireReady = false
             uniforms.clear()
             program = GL.glCreateProgram()
             for ((type, shaderSource) in listOf(GL.GL_VERTEX_SHADER to MESH_VERTEX, GL.GL_FRAGMENT_SHADER to MESH_FRAGMENT)) {
@@ -145,16 +201,6 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
                 val faces = part.indices
                 GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, buffers[3 * i + 1])
                 GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, faces.limit() * 4, faces, GL.GL_STATIC_DRAW)
-                val edges = directBuffer(faces.limit() * 2).asIntBuffer()
-                for (j in 0 until faces.limit() step 3) {
-                    val a = faces[j]
-                    val b = faces[j + 1]
-                    val c = faces[j + 2]
-                    edges.put(a).put(b).put(b).put(c).put(c).put(a)
-                }
-                edges.rewind()
-                GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, buffers[3 * i + 2])
-                GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, edges.limit() * 4, edges, GL.GL_STATIC_DRAW)
             }
             for (i in 0..3) GL.glEnableVertexAttribArray(i)
             check(GL.glGetError() == GL.GL_NO_ERROR)
@@ -162,6 +208,19 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
             program = 0
             failed()
         }
+    }
+
+    // Material and Clay only need the face buffers. Build wire indices once per context, in 48 KiB batches.
+    private fun prepareWireframe() {
+        val scratch = directBuffer(6 * 2048).asIntBuffer()
+        parts.forEachIndexed { i, part ->
+            GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, buffers[3 * i + 2])
+            GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, part.indices.limit() * 2 * Int.SIZE_BYTES, null, GL.GL_STATIC_DRAW)
+            part.indices.wireChunks(scratch) { offset, edges ->
+                GL.glBufferSubData(GL.GL_ELEMENT_ARRAY_BUFFER, offset, edges.remaining() * Int.SIZE_BYTES, edges)
+            }
+        }
+        wireReady = true
     }
 
     private fun uploadTexture(id: Int, texture: GlbTexture?) {
@@ -207,7 +266,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         view.forEachPass(viewportWidth) { shading, left, width ->
             if (view.split != null) GL.glScissor(left, 0, width, viewportHeight)
             if (hideOccludedEdges && shading == MeshShading.Wireframe) {
-                // Only the solid sample opts in. Keep hidden edges visible for imported model inspection.
+                // The embedded view shows only visible edges. The inspection view keeps the full mesh.
                 GL.glColorMask(false, false, false, false)
                 GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
                 GL.glPolygonOffset(1f, 1f)
@@ -221,13 +280,19 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         if (GL.glGetError() != GL.GL_NO_ERROR) {
             program = 0
             failed()
+        } else if (!drawn) {
+            drawn = true
+            firstDraw()
         }
     }
 
     private fun drawScene(shading: MeshShading) {
         GL.glUniform1i(location("mode"), shading.code)
         val wire = shading == MeshShading.Wireframe
-        if (wire) GL.glUniform3f(location("wireColor"), wireColor.red, wireColor.green, wireColor.blue)
+        if (wire) {
+            if (!wireReady) prepareWireframe()
+            GL.glUniform3f(location("wireColor"), wireColor.red, wireColor.green, wireColor.blue)
+        }
         val materials = !wire && shading != MeshShading.Clay
         for (i in preview.layout.drawOrder(transform, materials)) {
             val part = parts[i]
@@ -311,6 +376,25 @@ in vec2 uv;
 in vec4 tint;
 out vec4 result;
 
+vec3 toLinear(vec3 c) {
+    return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c));
+}
+
+vec3 toDisplay(vec3 c) {
+    return mix(12.92 * c, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(vec3(.0031308), c));
+}
+
+// Analytic softboxes rotate with the key. Broader lobes lose peak energy on rough surfaces.
+vec3 studioRadiance(vec3 r, vec3 l, float rough) {
+    vec3 side = normalize(cross(vec3(0., 1., 0.), l));
+    vec3 rim = normalize(-l + vec3(0., 1.25, 0.) + .65 * side);
+    float spread = rough * rough;
+    float top = exp2((dot(r, l) - 1.) * 12. / (.17 + spread));
+    float strip = exp2((dot(r, rim) - 1.) * 18. / (.10 + spread));
+    vec3 room = mix(vec3(.09,.075,.07), vec3(.48,.58,.74), smoothstep(-.42,.68,r.y));
+    return room + vec3(1.,.93,.83) * top / (.22 + spread) + vec3(.48,.69,1.) * strip / (.13 + spread);
+}
+
 vec3 normalAt(vec3 dx, vec3 dy, vec3 n) {
     vec2 du = dFdx(uv);
     vec2 dv = dFdy(uv);
@@ -340,12 +424,12 @@ void main() {
     float ao = 1.;
     if (mode != 1) {
         vec4 texel = texture(baseMap, uv);
-        base = baseFactor * tint * vec4(pow(texel.rgb, vec3(2.2)), texel.a);
+        base = baseFactor * tint * vec4(toLinear(texel.rgb), texel.a);
         vec4 mr = texture(mrMap, uv);
         metal = pbr.x * mr.b;
         rough = pbr.y * mr.g;
         ao = mix(1., texture(aoMap, uv).r, pbr.w);
-        emissive = emissiveFactor * pow(texture(emissiveMap, uv).rgb, vec3(2.2));
+        emissive = emissiveFactor * toLinear(texture(emissiveMap, uv).rgb);
         if (hasNormals && (mode == 0 || mode == 4)) n = normalAt(dx, dy, n);
         if (base.a < threshold) discard;
         if (mode == 8) {
@@ -365,7 +449,7 @@ void main() {
         }
         rough = max(.10, rough);
         if (unlit || mode == 3) {
-            result = vec4(pow(base.rgb, vec3(1. / 2.2)), base.a);
+            result = vec4(toDisplay(base.rgb), base.a);
             return;
         }
     }
@@ -384,11 +468,15 @@ void main() {
     vec3 fresnel = f0 + (1. - f0) * pow(1. - max(dot(v,h), 0.), 5.);
     vec3 diffuse = (1. - fresnel) * (1. - metal) * base.rgb;
     vec3 reflection = reflect(-v, n);
-    vec3 fill = mix(vec3(.07,.08,.11), vec3(.43,.52,.59), .5 + .5*n.y);
-    vec3 studio = mix(vec3(.12,.14,.18), vec3(.83,.92,1.), smoothstep(-.35,.6,reflection.y));
+    vec3 fill = mix(vec3(.14,.115,.095), vec3(.47,.56,.68), .5 + .5*n.y);
+    vec3 envF = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.);
+    vec3 indirect = fill * (1. - envF) * (1. - metal) * base.rgb;
+    indirect += studioRadiance(reflection, l, rough) * envF * (1. - .45 * rough);
     vec3 direct = nl * (diffuse + 3.14159 * distribution * visibility * fresnel);
-    vec3 ambient = ao * (fill * diffuse + studio * fresnel * (1. - .45 * rough));
-    vec3 color = ambient + direct + emissive;
-    result = vec4(pow(color / (1. + .35 * color), vec3(1. / 2.2)), base.a);
+    vec3 color = max(vec3(0.), ao * indirect + direct + emissive);
+    // Luminance-based shoulder keeps bright coloured metals from clipping to flat white.
+    float luminance = dot(color, vec3(.2126,.7152,.0722));
+    vec3 mapped = color * ((1. + .08 * luminance) / (1. + luminance));
+    result = vec4(toDisplay(mapped), base.a);
 }
 """

@@ -73,6 +73,7 @@ class GatewayEngineeringSettingsTest {
     private val model = mockk<GatewayControlViewModel>(relaxed = true).also { model ->
         every { model.automatic } returns MutableStateFlow<Boolean?>(true)
         every { model.exclusiveConnections } returns MutableStateFlow(emptySet())
+        every { model.sharedConnections } returns MutableStateFlow(emptySet())
         every { model.profiles } returns profiles
         every { model.states } returns states
         every { model.busy } returns busy
@@ -92,7 +93,7 @@ class GatewayEngineeringSettingsTest {
         }
     }
 
-    @Test fun pairingRequiresOneExplicitTapAndCanBeCancelledWithoutSavingThePhone() {
+    @Test fun directConnectionRequiresOneExplicitTapAndNeverOffersLegacyPairing() {
         states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.UNPAIRED))
         showDialog()
         verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
@@ -104,19 +105,21 @@ class GatewayEngineeringSettingsTest {
             profiles.value = emptyList()
             states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.PAIRING, deviceFingerprint = fingerprint, pairingExpiresAt = System.currentTimeMillis() / 1000 + 120))
         }
-        compose.onNodeWithTag("gateway_phone_key_fingerprint").assertTextContains(fingerprint)
+        compose.onNodeWithTag("gateway_pc_status").assertTextContains("Connecting")
+        compose.onNodeWithTag("gateway_phone_key_fingerprint").assertDoesNotExist()
         compose.onNodeWithTag("gateway_request").assertDoesNotExist()
         compose.onNodeWithTag("gateway_pairing_code").assertDoesNotExist()
-        compose.onNodeWithTag("gateway_cancel_pairing").performScrollTo().performClick()
-        verify(exactly = 1) { model.cancelPairing(profile, fingerprint) }
+        compose.onNodeWithTag("gateway_cancel_pairing").assertDoesNotExist()
+        verify(exactly = 0) { model.cancelPairing(any(), any()) }
+        verify(exactly = 1) { model.connectAddress(any(), any(), any(), any(), any()) }
     }
 
-    @Test fun approvedPcReplacesTheRequestWithoutRequiringAnotherTap() {
+    @Test fun livePcReplacesConnectionProgressWithoutRequiringAnotherTap() {
         pending.value = profile
         profiles.value = emptyList()
         states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.PAIRING, deviceFingerprint = "1234 ABCD 1234"))
         showDialog()
-        compose.onNodeWithText("Waiting for approval").assertIsDisplayed()
+        compose.onNodeWithTag("gateway_pc_status").assertTextContains("Connecting")
         compose.runOnIdle {
             states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.LIVE, snapshot, engineeringBindingConfirmed = true))
             pending.value = null
@@ -130,7 +133,7 @@ class GatewayEngineeringSettingsTest {
         verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
     }
 
-    @Test fun manualEntryRejectsCredentialsAndMakesCodeAnExplicitFallback() {
+    @Test fun manualEntryRejectsCredentialsAndConnectsWithoutCodes() {
         val actions = mutableListOf<Pair<String, Boolean>>()
         compose.setContent {
             MaterialTheme { GatewayManualAddress(false) { input, code -> actions += input to code } }
@@ -141,23 +144,24 @@ class GatewayEngineeringSettingsTest {
         compose.onNodeWithTag("gateway_request").assertIsNotEnabled()
         input.performTextReplacement("192.168.1.42")
         compose.onNodeWithTag("gateway_request").performClick()
-        compose.onNodeWithTag("gateway_use_code").performClick()
-        compose.runOnIdle { assertEquals(listOf("192.168.1.42" to false, "192.168.1.42" to true), actions) }
+        compose.onNodeWithTag("gateway_use_code").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("192.168.1.42" to false), actions) }
         assertEquals("192.168.1.42:8090", gatewayDisplayAddress("192.168.1.42#never-render-this"))
     }
 
-    @Test fun approvedPhoneRetriesSettingsWithoutRepeatingTheApproval() {
+    @Test fun offlinePcRetriesSettingsWithoutSendingANewConnectionRequest() {
         profiles.value = emptyList()
         pending.value = profile
         states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.STALE, awaitingFirstSettings = true))
         showDialog()
-        compose.onNodeWithText("Approved on Windows").assertIsDisplayed()
+        compose.onNodeWithTag("gateway_pc_status").assertTextContains("Waiting for PC settings")
         compose.onNodeWithTag("gateway_phone_key_fingerprint").assertDoesNotExist()
         compose.onNodeWithTag("gateway_cancel_pairing").assertDoesNotExist()
-        compose.onNodeWithTag("gateway_retry_settings").performScrollTo().performClick()
-        verify(exactly = 1) { model.refresh(profile, forceNetwork = true) }
-        compose.onNodeWithTag("gateway_leave_approved").performScrollTo().performClick()
-        verify(exactly = 1) { model.leaveApprovedPc(profile) }
+        val reconnect = compose.onNodeWithText("Reconnect").performScrollTo()
+        io.mockk.clearMocks(model, answers = false)
+        reconnect.performClick()
+        verify(exactly = 1) { model.refresh(profile) }
+        verify(exactly = 0) { model.leaveApprovedPc(profile) }
         verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { model.cancelPairing(any(), any()) }
     }
@@ -177,17 +181,17 @@ class GatewayEngineeringSettingsTest {
         verify(exactly = 0) { model.refresh(profile, any()) }
     }
 
-    @Test fun nearbyCodeFallbackUsesTheSelectedPcAndDoesNotStartOnDiscovery() {
+    @Test fun nearbyConnectOnlyUsesTheSelectedPcAndDoesNotStartOnDiscovery() {
         val pc = requireNotNull(NearbyGateway.from("Workspace", "_gptmobile._tcp.", InetAddress.getByName("192.168.0.7"), 8090))
         val actions = mutableListOf<Pair<NearbyGateway, Boolean>>()
         compose.setContent {
             MaterialTheme { NearbyGatewayChoice(pc, false) { selected, useCode -> actions += selected to useCode } }
         }
-        compose.onNodeWithText("Pair with Workspace").assertIsDisplayed()
+        compose.onNodeWithText("Connect to Workspace").assertIsDisplayed()
         compose.runOnIdle { assertTrue(actions.isEmpty()) }
-        compose.onNodeWithTag("gateway_discovery_code").performClick()
+        compose.onNodeWithTag("gateway_discovery_code").assertDoesNotExist()
         compose.onNodeWithTag("gateway_discovery_connect").performClick()
-        compose.runOnIdle { assertEquals(listOf(pc to true, pc to false), actions) }
+        compose.runOnIdle { assertEquals(listOf(pc to false), actions) }
     }
 
     @Test fun retryRetainsPlainAddressesAndClearsInvitationSecrets() {
@@ -199,7 +203,7 @@ class GatewayEngineeringSettingsTest {
         compose.onNodeWithTag("gateway_request").performClick()
         compose.runOnIdle { assertEquals("192.168.1.42", manual.address) }
         field.performTextReplacement("http://192.168.1.42:8090/v1#private")
-        compose.onNodeWithTag("gateway_request").performClick()
+        compose.onNodeWithTag("gateway_request").assertIsNotEnabled()
         compose.runOnIdle { assertEquals("", manual.address) }
     }
 

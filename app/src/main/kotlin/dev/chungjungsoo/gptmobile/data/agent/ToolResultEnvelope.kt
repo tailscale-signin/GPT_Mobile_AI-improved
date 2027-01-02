@@ -122,16 +122,12 @@ internal object ToolResultEnvelope {
                         val uncertain = ToolReconciliationEvidence.requiresRetainedReconciliation(result)
                         put("reconciliationRequired", uncertain)
                         put("retryableWithoutChanges", false)
-                        if (code == "TOOL_FAILURE" && result.dispatched && ToolFailureMetadata.authorityCode(result) == null) {
+                        if ((result.dispatched || code != "TOOL_FAILURE") && ToolFailureMetadata.authorityCode(result) == null) {
                             val receipt = result.executionReceipt.orEmpty()
                             if (receipt.keys.none { it in setOf("recovery_action", "recoveryAction", "repair_action", "next_action") }) {
                                 val outcome = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)
-                                val hint = when {
-                                    uncertain -> "Reconcile the original receipt before continuing. Do not repeat the operation."
-                                    outcome.supported && outcome.effect == ToolOperationEffect.READ_ONLY -> "Keep useful evidence. Use a different authorized read if available, otherwise report the missing evidence."
-                                    else -> "Keep successful results. Inspect the original operation before any repeat and report what remains unverified."
-                                }
-                                put("recoveryHint", hint)
+                                val readOnly = outcome.supported && outcome.effect == ToolOperationEffect.READ_ONLY
+                                IntelligenceRecovery.guidance(code, uncertain, readOnly)?.let { put("recoveryHint", it) }
                             }
                         }
                     }
@@ -139,7 +135,12 @@ internal object ToolResultEnvelope {
             }
             put("compacted", result.retainedContent != null)
             put("evidenceAllowanceReached", result.outputBudgetExhausted)
-            put("data", element(result.content))
+            val payload = element(result.content)
+            if (!result.isError && IntelligenceRecovery.declinedLookup(tool, payload)) {
+                put("evidenceAvailable", false)
+                put("evidenceNote", "The lookup returned no answer or evidence. Do not cite it. Use another authorized source if available or state the gap.")
+            }
+            put("data", payload)
             if (result.assistMetadata.isNotEmpty()) put("assist", JsonArray(result.assistMetadata))
         }
     )

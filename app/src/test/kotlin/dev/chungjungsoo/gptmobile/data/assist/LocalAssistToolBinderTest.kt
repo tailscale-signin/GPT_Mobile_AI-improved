@@ -18,12 +18,12 @@ class LocalAssistToolBinderTest {
     @Test fun automaticAllowanceNeverExpandsConfiguredBudgetOrReducesExplicitPlanning() {
         val policy = LocalAssistPolicy(maxAttempts = 8)
         assertEquals(
-            listOf(0, 1, 2, 4, 8),
-            IntelligenceEffort.standardLevels.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, false) }
+            listOf(0, 1, 2, 2, 4, 8, 8),
+            IntelligenceEffort.orderedLevels.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, false) }
         )
         assertEquals(
-            listOf(0, 1, 1, 1, 1),
-            IntelligenceEffort.standardLevels.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, true) }
+            listOf(0, 1, 1, 1, 1, 1, 1),
+            IntelligenceEffort.orderedLevels.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, true) }
         )
         assertEquals(3, LocalAssistToolBinder.automaticAttemptLimit(policy.copy(maxAttempts = 3), IntelligenceEffort.PRO, false))
         assertEquals(8, LocalAssistToolBinder.automaticAttemptLimit(policy, null, true))

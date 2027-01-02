@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import com.mikepenz.markdown.model.State
 import kotlinx.coroutines.runBlocking
+import org.intellij.markdown.MarkdownElementTypes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -9,6 +10,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettledMarkdownRendererTest {
+    @Test fun liveHeadingProjectionPreservesCitationDefinitionsAndRestoresTheFinalHeading() {
+        val cache = SettledMarkdownRendererCache()
+        val source = "[Verified answer][report]\n\n## Background\n\n[report]: https://example.org/report\n"
+        val live = prepareChatMarkdownRenderer(source, streaming = true, sharedCacheAllowed = true, cache = cache)
+        assertEquals(source, live.success.content)
+        assertTrue(live.success.node.children.none { it.type == MarkdownElementTypes.ATX_2 })
+        assertEquals("https://example.org/report", live.success.referenceLinkHandler.find("[report]"))
+        assertEquals(0, cache.retainedEntries())
+        val withBody = prepareChatMarkdownRenderer("$source\nSupporting detail.", streaming = true, sharedCacheAllowed = true, cache = cache)
+        assertTrue(withBody.success.node.children.any { it.type == MarkdownElementTypes.ATX_2 })
+        val final = prepareChatMarkdownRenderer(source, streaming = false, sharedCacheAllowed = true, cache = cache)
+        assertTrue(final.success.node.children.any { it.type == MarkdownElementTypes.ATX_2 })
+        assertEquals(source, final.success.content)
+        assertEquals(1, cache.retainedEntries())
+    }
+
     @Test fun liveSyntaxIsImmediatelyAvailableWithoutReusingOrRetainingPrivateDeltas() = runBlocking {
         val cache = SettledMarkdownRendererCache()
         val partial = "# Live answer\n\n[Evidence][Receipt]\n\n```kotlin\nval next = "

@@ -155,7 +155,7 @@ FIELD_NAMES = {
     'side',
     'since',
     'sort',
-    'start_line', 'end_line', 'max_lines', 'start_offset', 'ranges', 'evidence_id',
+    'start_line', 'end_line', 'max_lines', 'start_offset', 'ranges', 'evidence_id', 'expected_source_sha256',
     'start_side',
     'state',
     'state_reason',
@@ -576,7 +576,16 @@ PHASES = {
     'voice_recognition',
 }
 
-OPERATIONS = {
+BUILTIN_TOOL_OPERATIONS = {
+    'delegate_to_model',
+    'discover_available_tools',
+    'local_assist_plan',
+    'read_recovery_context',
+    'repository_workspace',
+    'show_photos',
+}
+
+OPERATIONS = BUILTIN_TOOL_OPERATIONS | {
     'github_ci',
     'github_commit',
     'github_context',
@@ -598,7 +607,7 @@ OPERATIONS = {
 MCP_HEALTH = {'DNS_FAILED', 'DNS_RECOVERY', 'ROUTE_UNAVAILABLE', 'CONNECTION_REFUSED', 'AUTHENTICATION_FAILED', 'TLS_FAILED', 'CONNECT_TIMEOUT', 'HTTP_ERROR', 'MCP_HANDSHAKE_FAILED', 'STREAM_INTERRUPTED', 'STREAM_IDLE_TIMEOUT', 'REQUEST_TIMEOUT', 'HEALTHY', 'UNKNOWN'}
 
 ENUMS = {
-    'claim_extraction_validation_stage': {'CLAIM_LIST', 'CLAIM_COUNT', 'CLAIM_RECORD', 'REQUIREMENT_MAP', 'REQUIREMENT_IDS', 'CLAIM_INDEXES', 'RECOMMENDATION_MAPPING', 'ACCEPTANCE_MAP', 'ACCEPTANCE_RECEIPTS', 'QUESTIONS'},
+    'claim_extraction_validation_stage': {'CLAIM_LIST', 'CLAIM_COUNT', 'CLAIM_RECORD', 'REQUIREMENT_MAP', 'REQUIREMENT_IDS', 'CLAIM_INDEXES', 'CRITERION_MAPPING', 'RECOMMENDATION_MAPPING', 'ACCEPTANCE_MAP', 'ACCEPTANCE_RECEIPTS', 'QUESTIONS'},
     'github_prerequisite_observation': {'CATALOG_TOOL_NOT_EXPOSED', 'CATALOG_INITIAL_REQUEST_UNAVAILABLE', 'STATUS_TOOL_NOT_EXPOSED', 'STATUS_DISCOVERY_UNAVAILABLE', 'STATUS_CONNECTION_AMBIGUOUS', 'STATUS_ACQUISITION_UNAVAILABLE', 'STATUS_ARGUMENTS_UNAVAILABLE', 'STATUS_READ_FAILED', 'STATUS_RECEIPT_UNUSABLE'},
     'claim_extraction_failure_kind': {'INVALID_JSON', 'NON_OBJECT', 'SCHEMA_REJECTED'},
     'inventory_pagination_reason': {'MISSING_VERSION', 'VERSION_MISMATCH'},

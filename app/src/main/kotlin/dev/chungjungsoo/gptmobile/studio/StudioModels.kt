@@ -9,6 +9,14 @@ enum class StudioOperation { CREATE, EDIT, ENHANCE, UPSCALE, STYLE, INPAINT, EXP
 enum class StudioQuality { INSTANT, FAST, BALANCED, ADVANCED, PRO, ULTRA }
 
 @Serializable
+data class StudioImagePriceLine(
+    val billable: String,
+    val unit: String,
+    val costUsd: String,
+    val variant: String = ""
+)
+
+@Serializable
 data class StudioModel(
     val route: StudioRoute,
     val id: String,
@@ -31,11 +39,34 @@ data class StudioModel(
     val supportsStream: Boolean = false,
     val supportsSize: Boolean = false,
     val family: String = "",
-    val authority: String = ""
+    val authority: String = "",
+    val chatImage: Boolean = false,
+    val unavailableReason: String = "",
+    val imagePricing: List<StudioImagePriceLine> = emptyList(),
+    val imagePricingFingerprint: String = "",
+    val outputFormats: List<String> = emptyList(),
+    val maskTransport: String = "",
+    val loras: List<String> = emptyList(),
+    val controlNets: List<String> = emptyList(),
+    val maxSize: Int? = null,
+    val maxSteps: Int = 50
 ) {
     val key: String get() = "${route.name}/$profileUid/$provider/$id"
     val cloud: Boolean get() = route != StudioRoute.DEVICE && route != StudioRoute.GATEWAY
 }
+
+internal val StudioModel.dimensionMultiple: Int
+    get() = if (family in setOf("flux3", "flux2", "flux1", "zimage", "qwen", "qwen-edit") || route == StudioRoute.OPENROUTER) 16 else 8
+
+internal val StudioModel.dimensionLimit: Int
+    get() = when (route) {
+        StudioRoute.OPENROUTER -> 4096
+        StudioRoute.GATEWAY -> (maxSize ?: 1536).coerceIn(256, if (family == "ming") 2048 else 1536)
+            .let { it - it % dimensionMultiple }
+        else -> 1536
+    }
+
+internal val StudioModel.stepLimit: Int get() = maxSteps.coerceIn(1, 50)
 
 @Serializable
 data class StudioRequest(
@@ -55,7 +86,9 @@ data class StudioRequest(
     val steps: Int? = null,
     val guidance: Float? = null,
     // Applied only to the local output. Removed before provider preparation.
-    val localCaption: String = ""
+    val localCaption: String = "",
+    val lora: String = "",
+    val controlNet: String = ""
 )
 
 @Serializable
@@ -66,10 +99,16 @@ data class StudioReceipt(
     val memoryMiB: Long? = null,
     val durationMs: Long? = null,
     val costUsd: Double? = null,
-    val seed: Long? = null
+    val seed: Long? = null,
+    val renderElapsedMs: Long? = null
 )
 
-data class StudioOutput(val bytes: ByteArray, val receipt: StudioReceipt, val stagedPhoto: java.io.File? = null)
+data class StudioOutput(
+    val bytes: ByteArray,
+    val receipt: StudioReceipt,
+    val stagedPhoto: java.io.File? = null,
+    val requestCostUsd: Double? = null
+)
 
 data class StudioProgress(
     val status: String,

@@ -33,6 +33,32 @@ internal class GitHubIssueInventory(
         put("per_page", args.integer("per_page") ?: 30)
     }
 
+    /** List and detail endpoints encode labels differently. Only compare complete, named sets. */
+    private fun headerDigest(issue: JsonObject): String? {
+        val title = issue.text("title").takeIf(String::isNotBlank) ?: return null
+        val labels = issue["labels"] as? JsonArray ?: return null
+        if (issue["labels_truncated"] == JsonPrimitive(true) || labels.size > 100) return null
+        val names = labels.map { label ->
+            val value = if (label is JsonObject) label["name"] else label
+            (value as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+        }
+        return GitHubRepositoryStateStore.digest(JsonArray((listOf(title) + names.sorted()).map(::JsonPrimitive)).toString())
+    }
+
+    private fun retainDetail(header: JsonObject, prior: JsonObject?): JsonObject {
+        if (prior == null ||
+            "body_sha256" in header ||
+            "body_sha256" !in prior ||
+            header.text("updated_at").isBlank() ||
+            "header_sha256" !in header ||
+            (header["id"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() ||
+            listOf("id", "number", "state", "updated_at", "header_sha256").any { header[it] != prior[it] }
+        ) {
+            return header
+        }
+        return prior
+    }
+
     private fun item(issue: JsonObject, repository: String): JsonObject? {
         val number = issue.integer("number")?.takeIf { it > 0 } ?: return null
         if ("pull_request" in issue || issue.text("resource_type") == "pull_request" || issue.text("state").lowercase() !in setOf("open", "closed")) return null
@@ -42,6 +68,8 @@ internal class GitHubIssueInventory(
             put("state", issue.text("state").lowercase(java.util.Locale.ROOT))
             put("updated_at", issue.text("updated_at"))
             issue["id"]?.let { put("id", it) }
+            headerDigest(issue)?.let { put("header_sha256", it) }
+            issue["body"]?.let { put("body_sha256", GitHubRepositoryStateStore.digest(it.toString())) }
             put("issue_intelligence", GitHubIssueIntelligence.detail(issue, repository))
             put("triage", GitHubIssueTriage.detail(issue))
         }
@@ -103,7 +131,8 @@ internal class GitHubIssueInventory(
                 retained?.takeIf { it.integer("next_page") == page && it["next_after"] == args["after"] }
                     ?: return@update previous
             }
-            val all = pending.rows("items") + requireNotNull(rows)
+            val old = (previous["complete"] as? JsonObject)?.rows("items").orEmpty().associateBy { it.integer("number") }
+            val all = pending.rows("items") + requireNotNull(rows).map { row -> retainDetail(row, old[row.integer("number")]) }
             if (all.map { it.integer("number") }.distinct().size != all.size) {
                 outcome = "INCONSISTENT_REFRESH"
                 return@update previous
@@ -145,9 +174,9 @@ internal class GitHubIssueInventory(
                 previous.filterKeys { it !in setOf("pending", "complete") }.forEach { (key, value) -> put(key, value) }
                 if (complete) {
                     put("complete", scan)
-                    val old = (previous["complete"] as? JsonObject)?.rows("items").orEmpty().associateBy { it.integer("number") }
                     put("added_issue_numbers", JsonArray(all.filter { it.integer("number") !in old }.map { it.getValue("number") }))
-                    put("absent_from_refreshed_query", JsonArray(old.values.filter { oldRow -> all.none { it["number"] == oldRow["number"] } }.map { it.getValue("number") }))
+                    val current = all.mapTo(hashSetOf()) { it.getValue("number") }
+                    put("absent_from_refreshed_query", JsonArray(old.values.map { it.getValue("number") }.filterNot { it in current }))
                     put("changed_issue_numbers", JsonArray(all.filter { old[it.integer("number")]?.let { prior -> prior != it } == true }.map { it.getValue("number") }))
                 } else {
                     previous["complete"]?.let { put("complete", it) }
@@ -181,6 +210,8 @@ internal class GitHubIssueInventory(
                                 row.text("updated_at").isNotBlank() &&
                                 row["updated_at"] == observed["updated_at"] &&
                                 row["state"] == observed["state"] &&
+                                row["title"] == observed["title"] &&
+                                ("header_sha256" !in row || row["header_sha256"] == observed["header_sha256"]) &&
                                 (row["id"] == null || observed["id"] == row["id"])
                             ) {
                                 changed = true
@@ -193,7 +224,12 @@ internal class GitHubIssueInventory(
                     }
                 }
             }
-            if (ReplayJsonBytes.countUpTo(candidate, MAX_BYTES) > MAX_BYTES) previous else candidate
+            if (ReplayJsonBytes.countUpTo(candidate, MAX_BYTES) > MAX_BYTES) {
+                changed = false
+                previous
+            } else {
+                candidate
+            }
         }
         return updated.takeIf { it.text("schema") == SCHEMA }?.let { present(it, if (changed) "DETAIL_ENRICHED" else "DETAIL_REVISION_NOT_IN_SCAN") }
     }

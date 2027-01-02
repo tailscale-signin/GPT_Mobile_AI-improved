@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.mesh.DEFAULT_LOCAL_MESH_MODEL
 import dev.chungjungsoo.gptmobile.studio.mesh.HY_MODEL
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
@@ -16,16 +17,35 @@ internal const val MESH_PROMPT_LIMIT = 1024
 internal data class MeshChoice(val uid: String, val modelId: String? = null)
 
 internal val MeshEngine.choice: MeshChoice
-    get() = MeshChoice(uid, modelId.takeIf { cloud && !tripo })
+    get() = MeshChoice(uid, modelId.takeIf { !tripo && it.isNotBlank() })
 
 internal val StudioDefaults.meshChoice: MeshChoice?
     get() = meshProfileUid?.let {
         // Before model selection was available, a pinned OpenRouter profile always meant Hunyuan.
-        MeshChoice(it, if (meshRoute == "OPENROUTER") meshModelId ?: HY_MODEL else null)
+        MeshChoice(it, if (meshRoute == "OPENROUTER") meshModelId ?: HY_MODEL else meshModelId)
     }
 
+internal fun MeshChoice.matches(engine: MeshEngine): Boolean =
+    engine.choice == this ||
+        (!engine.cloud && uid == engine.uid && modelId == null && engine.modelId == DEFAULT_LOCAL_MESH_MODEL)
+
 internal val MeshEngine.displayLabel: String
-    get() = if (cloud && !tripo) "$name · $modelName" else name
+    get() = if (tripo || modelName.isBlank()) name else "$name · $modelName"
+
+internal val MeshEngine.gatewayStatus: String
+    get() = when {
+        "generate" in operations -> "Ready"
+        "smoke" in operations -> "GPU test required"
+        else -> "Setup required"
+    }
+
+internal fun MeshRecord.tests(target: MeshEngine): Boolean =
+    operation == "smoke" &&
+        engine != null &&
+        !engine.cloud &&
+        !target.cloud &&
+        engine.authority == target.authority &&
+        engine.choice.matches(target)
 
 internal enum class MeshSource(val label: String) { TEXT("Text"), IMAGE("Image"), MULTI("Multi-view") }
 
@@ -40,6 +60,7 @@ internal data class MeshDraft(
     // A name typed in image mode must never turn into a prompt when the last photo is removed.
     val photoName: String? = null,
     val viewOrder: List<String> = meshViews,
+    val imageOrigin: ImageMeshOrigin? = null,
     private val selectedSource: MeshSource? = null,
     // Unused angles stay local while changing tabs. Only photos may be staged or reviewed.
     private val parked: List<MeshInput> = emptyList()

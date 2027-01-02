@@ -1,0 +1,406 @@
+{
+  "schema": "instant-ultra.validation-summary.v1",
+  "date": "2027-01-01",
+  "evidence_integrity": "Receipts preserve original bytes. Original log bytes are losslessly retained in original-logs.zip; readable .log copies normalize trailing whitespace only. Original and readable hashes are recorded. Source hashes and recorded commands remain authoritative; source_revision identifies the checkout base, with working changes bound by file hashes.",
+  "runs": [
+    {
+      "id": "provider-197",
+      "result": "PASSED",
+      "tests_executed": 197,
+      "expected_failures": 0,
+      "receipt": "provider-197/receipt.json",
+      "receipt_sha256": "6d34db84f81e62bcf7061597bcfa46475ba742e0b0c5ef20eccd78efeb1aafdc",
+      "junit_log": "provider-197/junit.log",
+      "junit_log_sha256": "6de1882606b764b99a4698ce97cc1692f2299849e0e9289f0ed1deab64a31ce2",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "13787f4c861d6a420e015ce4def97dedddc710f237fe6cfade4e206685938775",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "whole_files",
+          "declarations"
+        ],
+        "normalized_manifest_sha256": "2300eb2750f6db4357e37f404e5f1c133c1a3874961ebfeafb7306657d14618b",
+        "bound_file_count": 100,
+        "working_tree_hashes_match_when_packaged": true
+      },
+      "original_junit_log_sha256": "6de1882606b764b99a4698ce97cc1692f2299849e0e9289f0ed1deab64a31ce2"
+    },
+    {
+      "id": "execution-376",
+      "result": "PASSED",
+      "tests_executed": 376,
+      "expected_failures": 0,
+      "receipt": "execution-376/receipt.json",
+      "receipt_sha256": "70a79be44d5d86759e64c3500f64213cc6d521c36a8c2001a8841ff43caa412e",
+      "junit_log": "execution-376/junit.log",
+      "junit_log_sha256": "e27964505cbbc7a103e05bffe264c5e6c1e5e77a7b34d9ef254ad683899a01a5",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "66af8193931663a6bd3e90e255339c4f1c0ac96528d076dee7426dff43e27f52",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "whole_files",
+          "declaration_slices"
+        ],
+        "normalized_manifest_sha256": "f1187713e93c0e4ded01eb2bc36bfaf575abe70be6087d57087aed54b200d7e9",
+        "bound_file_count": 147,
+        "working_tree_hashes_match_when_packaged": true
+      },
+      "original_junit_log_sha256": "7c3a33eaafc2a2f3eb1a10aff5b28e8fc924ad478f4e2a062fffd9235f642a25"
+    },
+    {
+      "id": "ui-47",
+      "result": "PASSED",
+      "tests_executed": 47,
+      "expected_failures": 0,
+      "receipt": "ui-47/receipt.json",
+      "receipt_sha256": "a2af7eec1b281a0b2f5f70449770ed052b17a36318baf1027423237d61159b94",
+      "junit_log": "ui-47/junit.log",
+      "junit_log_sha256": "ad4afc801ab088dc85f8c4cad5796231ce9ec79f48457407e386829ee8440aeb",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "b0846064ca67b1b7773d9694ea098e0c245c1701892a47b4088a7ad5da6790fb",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "whole_files",
+          "declarations"
+        ],
+        "normalized_manifest_sha256": "0f13bd5afaefb70f553e3a39ac51166b9651f30ce38bdf51d369cf9254e32a56",
+        "bound_file_count": 20,
+        "working_tree_hashes_match_when_packaged": true
+      },
+      "original_junit_log_sha256": "818ae9a5a4247ad80b5455cd5f589c3487a62ffe399e5dc08f5dc85fb3de2e3a"
+    },
+    {
+      "id": "negative-page-progress",
+      "result": "EXPECTED_REGRESSION_FAILURE",
+      "tests_executed": 1,
+      "expected_failures": 1,
+      "receipt": "negative-page-progress/receipt.json",
+      "receipt_sha256": "db121a9c6342a2c009426ef444ccd9e4bb2a4724469c56a1562f0924b6493cde",
+      "junit_log": "negative-page-progress/junit.log",
+      "junit_log_sha256": "fa2dd4fbaca80f20431557be3412a60dbae8322884dc0aac0aa98f32c4bc02be",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "090ca8ba4e283fff805307d4ce2808f665358dd7c538fdf163d724a475169562",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "prior_owner_sha256",
+          "current_owner_sha256",
+          "negative_owner_sha256",
+          "test_source_sha256"
+        ],
+        "normalized_manifest_sha256": null,
+        "bound_file_count": 0,
+        "working_tree_hashes_match_when_packaged": null
+      },
+      "test_method": "progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline",
+      "paired_historical_positive_receipt_sha256": "a05e790db2f58f403b4b9214aa5507929156ad5c7303bd793fd9de89f8189f1a",
+      "same_method_in_positive_runs": [
+        "search-final"
+      ],
+      "original_junit_log_sha256": "fa2dd4fbaca80f20431557be3412a60dbae8322884dc0aac0aa98f32c4bc02be"
+    },
+    {
+      "id": "negative-photo-progress",
+      "result": "EXPECTED_REGRESSION_FAILURE",
+      "tests_executed": 1,
+      "expected_failures": 1,
+      "receipt": "negative-photo-progress/receipt.json",
+      "receipt_sha256": "44ae4dece811636255f58d42ce33fe5f41e30a9abb83c1fc8653fea6949afde1",
+      "junit_log": "negative-photo-progress/junit.log",
+      "junit_log_sha256": "964f358b47e06d30fdd460e8d07747c0886bb77a35ed3552f93bb2978d9fcbba",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "aa635960cfdb0f3d026516d1982e108073b66768f1362f658ef1672431ab3cf4",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "prior_owner_sha256",
+          "current_owner_sha256",
+          "negative_owner_sha256",
+          "test_source_sha256"
+        ],
+        "normalized_manifest_sha256": null,
+        "bound_file_count": 0,
+        "working_tree_hashes_match_when_packaged": null
+      },
+      "test_method": "cancellationDuringPhotoStartProgressClosesOneUnsentRealTrace",
+      "paired_historical_positive_receipt_sha256": "081528463736028e70b37537f034964b29924895afee49b3b9bb79ee0980a036",
+      "same_method_in_positive_runs": [
+        "photo-trace-final"
+      ],
+      "original_junit_log_sha256": "f5a3b4fc5d384b49c8d1363b98ab958a4ca15093a14c82b55a5eb050678bcad0"
+    },
+    {
+      "id": "search-final",
+      "result": "PASSED",
+      "tests_executed": 278,
+      "expected_failures": 0,
+      "receipt": "search-final/receipt.json",
+      "receipt_sha256": "e72d1da8ecf5c79a556a13f82a241b502fdaa0d45e986265455a42249956dc25",
+      "junit_log": "search-final/junit.log",
+      "junit_log_sha256": "45998b69bda5d4a2c842efca526bfef138eed13d02760c09a24ce739caf1f5e4",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "2c4ae1680269fee9e4c7d7c2fcc5e56f1e044b9ee5518450c59b9050c9e12005",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "whole_files",
+          "declaration_slices"
+        ],
+        "normalized_manifest_sha256": "7c35df4c1d5de90986dbe843cc5640b3d43afb7b2856a274d8b6ebb30950e038",
+        "bound_file_count": 110,
+        "working_tree_hashes_match_when_packaged": true
+      },
+      "original_junit_log_sha256": "af523b36be29df2e8ea91565313c6d5cbcb633e2c93654f8cfa3d7334a3dd976"
+    },
+    {
+      "id": "photo-trace-final",
+      "result": "PASSED",
+      "tests_executed": 4,
+      "expected_failures": 0,
+      "receipt": "photo-trace-final/receipt.json",
+      "receipt_sha256": "ee6e299325e992dd51c57e8cb4aab6b4f214f93d81010f0150dc4bf27ba5bf59",
+      "junit_log": "photo-trace-final/junit.log",
+      "junit_log_sha256": "31a354b68a6eefdd30ac7379d9b849794004096578cb70ee9eba89debd20cea3",
+      "captured_source_revision": "1907edba4d402193218cefb5ad050ad922c89ecf",
+      "runner_sha256": "7c0e61f88d0d5e38986bfdb9b15ea44bd9fc47af49f1fd5356a7b3c987a7780d",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "whole_files",
+          "declaration_slices"
+        ],
+        "normalized_manifest_sha256": "9bdcfc7e79265fcc56f6632d66451702609d5368b45afeb2456bea9cb9c5e67e",
+        "bound_file_count": 118,
+        "working_tree_hashes_match_when_packaged": true
+      },
+      "seed_receipt_sha256": "e72d1da8ecf5c79a556a13f82a241b502fdaa0d45e986265455a42249956dc25",
+      "original_junit_log_sha256": "31a354b68a6eefdd30ac7379d9b849794004096578cb70ee9eba89debd20cea3"
+    },
+    {
+      "id": "cache-replay-final",
+      "result": "PASSED",
+      "tests_executed": 2,
+      "expected_failures": 0,
+      "receipt": "cache-replay-final/receipt.json",
+      "receipt_sha256": "83c396a75dfcabfdcebb1bd4d58e4686b70b8a045ed0cb45f94afb06ee248172",
+      "junit_log": "cache-replay-final/junit.log",
+      "junit_log_sha256": "cbc767c13c8115873d71753240bcae099ca2650e89f510fc0d15fb10f7c372b8",
+      "captured_source_revision": null,
+      "runner_sha256": "ee086ecb4ca57a075598c1125156b50f62a4a8697cafb3989d5f4835a11c735e",
+      "source_hashes": {
+        "authoritative_fields_in_original_receipt": [
+          "declaration_slices",
+          "test_source_sha256"
+        ],
+        "normalized_manifest_sha256": "e9a56c7503f68051aebee03b3953e7fd074ef894f3d59d7c16b908e55b250358",
+        "bound_file_count": 1,
+        "working_tree_hashes_match_when_packaged": true
+      },
+      "seed_receipt_sha256": "ee6e299325e992dd51c57e8cb4aab6b4f214f93d81010f0150dc4bf27ba5bf59",
+      "original_junit_log_sha256": "cbc767c13c8115873d71753240bcae099ca2650e89f510fc0d15fb10f7c372b8"
+    }
+  ],
+  "historical_attempts": [
+    {
+      "id": "search-before-fixture-correction",
+      "result": "SUPERSEDED_TEST_EXPECTATION_FAILURE",
+      "tests_executed": 278,
+      "failures": 1,
+      "included_in_passing_counts": false,
+      "receipt": "search-before-fixture-correction/receipt.json",
+      "receipt_sha256": "55811a4c3794fb2b94ae99be4e5d438cb5abda47a80cfda0c63599b1aa9f6b46",
+      "junit_log": "search-before-fixture-correction/junit.log",
+      "junit_log_sha256": "92b7cb730fdbd451d20a6eac8730cc695edc651fbfce4d268069045b150f3d5b",
+      "production_source_hashes_equal_final_run": true,
+      "explanation": "The new undated-cache test expected both cached publishers in Instant's writer packet. Its assertion was corrected to the established primary-only writer projection while retaining checks for both URLs in the dated cached answer. Production sources were unchanged; the final search receipt supersedes this failed attempt.",
+      "original_junit_log_sha256": "00bd7800eca08a00f12cd073a10f29631731ae561eee7e65e6618bec189ae099"
+    }
+  ],
+  "android_memory_gates": [
+    {
+      "receipt": "android-gates/check_android_compile_memory.json",
+      "sha256": "dae08b341204c935c85e7ee5f69aab0829884838a4a1ad1d0ee954fc9ede4553",
+      "exit_code": 1,
+      "status": "UNKNOWN",
+      "required_headroom_mib": 8960,
+      "android_compilation_started": false
+    },
+    {
+      "receipt": "android-gates/check_android_unit_compile_memory.json",
+      "sha256": "2f93474daef6bbb8b9f3429c0504c8c0dbd458e5897dd448b681aaacefc28827",
+      "exit_code": 1,
+      "status": "UNKNOWN",
+      "required_headroom_mib": 8960,
+      "android_compilation_started": false
+    }
+  ],
+  "portable_runners": [
+    {
+      "path": "docs/repairs/evidence/instant-ultra-2027-01-01/runners/photo_trace_host.py",
+      "sha256": "7c0e61f88d0d5e38986bfdb9b15ea44bd9fc47af49f1fd5356a7b3c987a7780d",
+      "original_bytes_preserved": true
+    },
+    {
+      "path": "docs/repairs/evidence/instant-ultra-2027-01-01/runners/ui_draw_host.py",
+      "sha256": "b0846064ca67b1b7773d9694ea098e0c245c1701892a47b4088a7ad5da6790fb",
+      "original_bytes_preserved": true
+    }
+  ],
+  "overlap": {
+    "per_run_counts_are_authoritative": true,
+    "overall_unique_test_count": null,
+    "pairs": [
+      {
+        "runs": [
+          "provider-197",
+          "execution-376"
+        ],
+        "shared_source_file_count": 10,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "provider-197",
+          "ui-47"
+        ],
+        "shared_source_file_count": 1,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "provider-197",
+          "search-final"
+        ],
+        "shared_source_file_count": 5,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "provider-197",
+          "photo-trace-final"
+        ],
+        "shared_source_file_count": 5,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "provider-197",
+          "cache-replay-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "execution-376",
+          "ui-47"
+        ],
+        "shared_source_file_count": 2,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "execution-376",
+          "search-final"
+        ],
+        "shared_source_file_count": 33,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "execution-376",
+          "photo-trace-final"
+        ],
+        "shared_source_file_count": 36,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "execution-376",
+          "cache-replay-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "ui-47",
+          "search-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "ui-47",
+          "photo-trace-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "ui-47",
+          "cache-replay-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "search-final",
+          "photo-trace-final"
+        ],
+        "shared_source_file_count": 110,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "search-final",
+          "cache-replay-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      },
+      {
+        "runs": [
+          "photo-trace-final",
+          "cache-replay-final"
+        ],
+        "shared_source_file_count": 0,
+        "shared_direct_junit_classes": []
+      }
+    ],
+    "interpretation": "Shared owners and related behavioral checks are not independent full-application qualifications. Direct JUnit class overlap does not detect custom-runner method overlap. Negative controls rerun existing regression methods with narrowly restored prior behavior; their expected failures are excluded from passing counts."
+  },
+  "pending_final_receipts": [],
+  "exclusions": [
+    "No full Android production or unit-test compilation: both unchanged memory gates refused to start with UNKNOWN verified headroom.",
+    "No complete OpenAIAPIImpl/provider network-client integration or live provider/API execution qualification.",
+    "No physical device/emulator, Compose layout/draw callback, frame-presentation or measured end-user latency qualification.",
+    "No Android Room persistence, lifecycle/process-death, native exception construction or encryption qualification.",
+    "No global unique-test claim, matched workload performance benchmark, live answer-quality comparison, release/merge approval or publication claim.",
+    "Each original receipt retains its additional boundary ports, source slices and omitted tests; passing host checks do not replace those integrations."
+  ],
+  "historical_runner_note": "Archived runners preserve the exact bytes used by these receipts. The photo runner positive path is qualified against the final recorded source hashes. Its optional --negative-control flag predates the onPhotoAttempt API; current-head replay of that historical flag is not qualified. Use the recorded prior-code negative-control receipts as historical evidence, not as a current-head command result.",
+  "integrated_validation": {
+    "receipt": "integration/receipt.json",
+    "sha256": "25e07671e46259733c55916d71f88613281a45594e03e70f515cb392ab02a34e"
+  },
+  "original_log_archive": {
+    "path": "original-logs.zip",
+    "sha256": "1b6462318d094ba6079f8aa34f91975659b90e209ca8dbd8cc1040a79f32b73f",
+    "entry_sha256": {
+      "cache-replay-final/junit.log": "cbc767c13c8115873d71753240bcae099ca2650e89f510fc0d15fb10f7c372b8",
+      "execution-376/junit.log": "7c3a33eaafc2a2f3eb1a10aff5b28e8fc924ad478f4e2a062fffd9235f642a25",
+      "integration/canonical-fast-before-metadata-refresh.log": "53bfc4bdacbbafdd470f160b40f48e2c4066d58f85734b632b50659a51cd7468",
+      "integration/canonical-fast-before-repair.log": "4c173360d86ef5ad4dd5e400293d2090984cee22a585c37c2807482945defa10",
+      "integration/canonical-fast-final.log": "8b6cc08913b2fca69eedec8ebbcf12800bc61c65b286019abd9dfdd7603f9f4d",
+      "integration/git-object-integrity-focused.log": "039ab73fbdc69b0f5ee9a91f5e02aac82ef5f4992fad65cb8ebda59ec5dc2600",
+      "integration/ktlint-integrated-final.log": "435fe46c032124a8633d84cafa3e5bf1d29d07a974f2520a66f9fcaae3aeff73",
+      "negative-page-progress/junit.log": "fa2dd4fbaca80f20431557be3412a60dbae8322884dc0aac0aa98f32c4bc02be",
+      "negative-photo-progress/junit.log": "f5a3b4fc5d384b49c8d1363b98ab958a4ca15093a14c82b55a5eb050678bcad0",
+      "photo-trace-final/junit.log": "31a354b68a6eefdd30ac7379d9b849794004096578cb70ee9eba89debd20cea3",
+      "provider-197/junit.log": "6de1882606b764b99a4698ce97cc1692f2299849e0e9289f0ed1deab64a31ce2",
+      "search-before-fixture-correction/junit.log": "00bd7800eca08a00f12cd073a10f29631731ae561eee7e65e6618bec189ae099",
+      "search-final/junit.log": "af523b36be29df2e8ea91565313c6d5cbcb633e2c93654f8cfa3d7334a3dd976",
+      "ui-47/junit.log": "818ae9a5a4247ad80b5455cd5f589c3487a62ffe399e5dc08f5dc85fb3de2e3a"
+    }
+  }
+}

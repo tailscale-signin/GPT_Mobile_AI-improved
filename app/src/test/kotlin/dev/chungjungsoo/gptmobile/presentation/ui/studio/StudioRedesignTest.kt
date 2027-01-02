@@ -378,7 +378,9 @@ class StudioRedesignTest {
         compose.onNodeWithText("First account").performClick()
         compose.runOnIdle {
             assertEquals(first.key, form.value.key)
-            assertEquals("", form.value.seed)
+            assertEquals(original.seed, form.value.seed)
+            assertTrue(form.value.requireSupportedOptions)
+            assertTrue("Seed" in form.value.incompatibleSettings(first))
             assertNull(submitted)
         }
     }

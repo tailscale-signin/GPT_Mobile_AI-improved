@@ -12,6 +12,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -153,6 +154,9 @@ class DiagnosticStageSink internal constructor(
     // Do not oscillate after a GC or lower the hard admission floor/record limits.
     private var constrainedSourceReads = options.reducedMemory || options.cooperativeHeapRecovery
     private var streamingRedactedWritesCompleted = 0L
+    private var recoveryPauses = 0
+    private var recoveredAboveFloor = 0
+    private var nextPauseAt = 0L
     internal val sourcePageSize: Int
         get() = if (constrainedSourceReads) 1 else 16
     internal var heapDeferral: JsonObject? = null
@@ -168,6 +172,8 @@ class DiagnosticStageSink internal constructor(
         put("minimumRequiredHeadroomBytes", minimumHeadroom)
         put("minimumObservedHeadroomBytes", minimumObservedHeadroomBytes?.let(::JsonPrimitive) ?: JsonNull)
         put("budgetChecks", budgetChecks)
+        put("cooperativePauses", recoveryPauses)
+        put("recoveredAboveFloor", recoveredAboveFloor)
         put("sourceReadPageSize", sourcePageSize)
         // Counts completed streaming calls, not durable or accepted evidence records.
         put("streamingRedactedWritesCompleted", streamingRedactedWritesCompleted)
@@ -234,9 +240,40 @@ class DiagnosticStageSink internal constructor(
     suspend fun checkBudget() {
         currentCoroutineContext().ensureActive()
         options.guard()
-        val memory = options.memorySampler()
+        var memory = options.memorySampler()
         budgetChecks++
         minimumObservedHeadroomBytes = minOf(minimumObservedHeadroomBytes ?: Long.MAX_VALUE, memory.javaHeadroomBytes)
+        // A journal has a frozen boundary and may already contain hundreds of rows.
+        // Shed disposable caches *before* unwinding that stream. Give ART a bounded
+        // opportunity to reclaim temporary decodes, then revalidate the live guard.
+        val headroom = memory.javaHeadroomBytes
+        val margin = minOf(8L * 1024 * 1024, memory.javaMaxBytes.coerceAtLeast(0) / 32)
+        if (options.cooperativeHeapRecovery &&
+            minimumHeadroom > 0 &&
+            recoveryPauses < 3 &&
+            headroom - minimumHeadroom < margin &&
+            (headroom < minimumHeadroom || records >= nextPauseAt)
+        ) {
+            constrainedSourceReads = true
+            recoveryPauses++
+            nextPauseAt = records + 256
+            try {
+                options.releaseOptionalCaches()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Cache owners are optional. The measured heap still decides admission.
+            }
+            for (waitMillis in longArrayOf(16, 48, 96)) {
+                delay(waitMillis)
+                currentCoroutineContext().ensureActive()
+                options.guard()
+                memory = options.memorySampler()
+                minimumObservedHeadroomBytes = minOf(minimumObservedHeadroomBytes ?: Long.MAX_VALUE, memory.javaHeadroomBytes)
+                if (memory.javaHeadroomBytes >= minimumHeadroom) break
+            }
+            if (headroom < minimumHeadroom && memory.javaHeadroomBytes >= minimumHeadroom) recoveredAboveFloor++
+        }
         if (DiagnosticCaptureMemoryPolicy.constrainSourceReads(memory, minimumHeadroom)) constrainedSourceReads = true
         if (memory.javaHeadroomBytes < minimumHeadroom) {
             heapDeferral = buildJsonObject {

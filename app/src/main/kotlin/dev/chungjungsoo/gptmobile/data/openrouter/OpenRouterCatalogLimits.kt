@@ -166,13 +166,14 @@ internal object OpenRouterCatalogLimits {
         return if (generationOptionsOnly(routing) && reasoningProvider.isNullOrEmpty()) {
             Observation(ObservationStatus.AVAILABLE, limits, current.observedAtMillis)
         } else if (reasoningProvider != null &&
-            !model.startsWith("~") &&
             model !in setOf("openrouter/auto", "openrouter/free") &&
             sameModelPreferences(reasoningProvider) &&
             sameModelProfile(routing)
         ) {
             // OpenRouter normalizes reasoning effort for the selected model. A sort or price
             // limit cannot grant a particular host's token ceiling, sampler or hard budget.
+            // Fresh metadata for an exact catalog alias has the same authority. Never strip
+            // its prefix or borrow a target model's controls to qualify an unknown selector.
             Observation(ObservationStatus.AVAILABLE, limits.copy(output = null, temperatureSupported = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
         } else {
             Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null, reasoningMaxTokensSupported = null, parallelToolCallsSupported = null), current.observedAtMillis)
@@ -194,6 +195,14 @@ internal object OpenRouterCatalogLimits {
             "sort" -> value is JsonPrimitive && value.isString && value.content in setOf("price", "price-asc", "latency", "throughput")
             "allow_fallbacks", "require_parameters", "zdr", "enforce_distillable_text" -> value == JsonPrimitive(true) || value == JsonPrimitive(false)
             "data_collection" -> value == JsonPrimitive("deny") || value == JsonPrimitive("allow")
+            "preferred_max_latency", "preferred_min_throughput" -> {
+                val fields = when (value) {
+                    is JsonObject -> value.takeIf { it.isNotEmpty() && it.keys.all { k -> k in setOf("p50", "p75", "p90", "p99") } }?.values
+                    is JsonPrimitive -> listOf(value)
+                    else -> null
+                }
+                fields?.all { it is JsonPrimitive && !it.isString && it.content.toDoubleOrNull()?.let { v -> v.isFinite() && v >= 0.0 } == true } == true
+            }
             "max_price" -> value is JsonObject && value.keys.all { it in setOf("prompt", "completion", "request", "image") }
             else -> false
         }

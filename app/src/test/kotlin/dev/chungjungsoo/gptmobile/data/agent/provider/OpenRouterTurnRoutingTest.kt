@@ -39,6 +39,85 @@ class OpenRouterTurnRoutingTest {
         url: String? = "https://openrouter.ai/api/v1"
     ) = OpenRouterTurnRouting.resolve(policy, model, url, request, backups, "opaque")
 
+    @Test fun automaticPerformanceHintsRespectAllSevenModesAndHardConstraints() {
+        val policy = OpenRouterProviderRouting(zdr = true, dataCollection = "deny", maxPrice = original.maxPrice)
+        for ((index, level) in IntelligenceEffort.orderedLevels.withIndex()) {
+            val request = RequestConstraints(intelligenceEffort = level)
+            val routed = route(request, policy)
+            val wire = Json.encodeToJsonElement(OpenRouterProviderRouting.serializer(), routed.provider).jsonObject
+            assertEquals(JsonPrimitive(listOf(1, 2, 4, 4, 5, 3, 3)[index]), wire["preferred_max_latency"]?.jsonObject?.get("p90"))
+            val floor = listOf(null, null, 15, 20, 25, 30, 40)[index]
+            assertEquals(floor?.let { JsonPrimitive(it) }, wire["preferred_min_throughput"]?.jsonObject?.get("p50"))
+            assertEquals(policy.maxPrice, routed.provider.maxPrice)
+            assertEquals(policy.zdr, routed.provider.zdr)
+            assertEquals(policy.dataCollection, routed.provider.dataCollection)
+            assertEquals(if (level == IntelligenceEffort.INSTANT || level.isProOrUltra) emptyList<String>() else backups, routed.fallbackModels)
+            val custom = policy.copy(preferredMaxLatency = JsonPrimitive(8))
+            assertEquals(custom.preferredMaxLatency, route(request, custom).provider.preferredMaxLatency)
+            assertNull(route(request, custom).provider.preferredMinThroughput)
+            assertNull(route(request, policy, url = "https://proxy.invalid/api/v1").provider.preferredMaxLatency)
+            assertNull(route(request.copy(lockSelectedRoute = true), policy).provider.preferredMaxLatency)
+        }
+    }
+
+    @Test fun pinnedInstantPairSortsBothFirstDispatchesWithoutPermittingRetriesOrMixingSessions() {
+        val roles = listOf("primary", "instant-reader", "instant-definition")
+        val sessions = roles.map { role ->
+            val request = instant.pinWorkerRoute(role, lockCorrectionRoute = true).forRole(role)
+            val decision = route(request)
+            assertTrue(request.lockSelectedRoute)
+            assertEquals(original.copy(sort = "latency", allowFallbacks = false), decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+            assertEquals(decision, route(request))
+            val envelope = ChatCompletionRequest(
+                selected,
+                listOf(ChatMessage(Role.USER)),
+                provider = decision.provider,
+                models = decision.fallbackModels.ifEmpty { null },
+                sessionId = decision.sessionId
+            )
+            val wire = Json.encodeToJsonElement(ChatCompletionRequest.serializer(), envelope).jsonObject
+            assertEquals(JsonPrimitive(selected), wire["model"])
+            assertFalse("models" in wire)
+            assertEquals(JsonPrimitive("latency"), wire.getValue("provider").jsonObject["sort"])
+            assertEquals(JsonPrimitive(false), wire.getValue("provider").jsonObject["allow_fallbacks"])
+            assertEquals(JsonPrimitive(true), wire.getValue("provider").jsonObject["zdr"])
+            assertEquals("latency", route(request.withoutTools()).provider.sort)
+            assertEquals(null, route(request.forRole("github-claim-extraction")).provider.sort)
+            assertNotEquals("opaque", decision.sessionId)
+            requireNotNull(decision.sessionId)
+        }
+        assertEquals(roles.size, sessions.distinct().size)
+    }
+
+    @Test fun pinnedUltraAdvisorsUsePriceWithinTheExistingProviderPolicy() {
+        val ultra = RequestConstraints(intelligenceEffort = IntelligenceEffort.ULTRA)
+        for (role in listOf("ultra-advisor-approach", "ultra-advisor-challenge", "ultra-advisor-community")) {
+            val request = ultra.pinWorkerRoute(role, lockCorrectionRoute = false).forRole(role)
+            val decision = route(request)
+            assertEquals(original.copy(sort = "price", allowFallbacks = false), decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+            assertEquals(null, route(request, url = "https://proxy.invalid/api/v1").provider.sort)
+            assertEquals(null, route(request, model = "openrouter/auto").provider.sort)
+            assertEquals(null, route(request, model = "vendor/chosen:nitro").provider.sort)
+            assertEquals(null, route(request.copy(requireGatewayConversation = true)).provider.sort)
+            assertEquals(null, route(request.copy(gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE)).provider.sort)
+        }
+    }
+
+    @Test fun pinnedWorkersRespectInheritedLocksExplicitOrderAndCorrections() {
+        val inherited = instant.copy(lockSelectedRoute = true).pinWorkerRoute("primary", true).forRole("primary")
+        assertEquals(original.copy(allowFallbacks = false), route(inherited).provider)
+        val correction = instant.pinWorkerRoute("answer_contract_rewrite", true).forRole("answer_contract_rewrite")
+        assertEquals(original.copy(allowFallbacks = false), route(correction).provider)
+        val pair = instant.pinWorkerRoute("primary", true).forRole("primary")
+        for (fixed in listOf(original.copy(sort = "throughput"), original.copy(order = listOf("alpha")))) {
+            assertEquals(fixed.copy(allowFallbacks = false), route(pair, fixed).provider)
+            assertEquals("opaque", route(pair, fixed).sessionId)
+        }
+        assertEquals(instant, instant.pinWorkerRoute("primary", false))
+    }
+
     @Test fun githubHostFailoverNeedsConsentAndKeepsTheModelAndPrivacyPolicy() {
         val locked = pro.copy(
             lockSelectedRoute = true,

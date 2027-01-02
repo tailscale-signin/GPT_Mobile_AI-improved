@@ -70,6 +70,30 @@ def gateway_environment(source):
     return env, ('signed-in read-only' if login else 'anonymous') + ' GitHub queries, anonymous source download'
 
 
+def wait_for_capabilities(client, process, base, log_path, *, deadline):
+    """Retry transient startup transport failures within the existing deadline."""
+    import requests
+    from qualify_gateway_output_paging import startup_evidence
+
+    while (remaining := deadline - time.monotonic()) > 0:
+        if process.poll() is not None:
+            raise RuntimeError(f'Packaged Gateway exited before readiness (exit={process.returncode}; {startup_evidence(log_path)})')
+        try:
+            live = client.get(base + '/gateway/live', timeout=min(1, remaining))
+            if live.status_code == 200:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                response = client.get(base + '/v1/gateway/engineering/capabilities', timeout=min(15, remaining))
+                if response.status_code not in (502, 503, 504):
+                    response.raise_for_status()
+                    return response.json()
+        except (requests.ConnectionError, requests.Timeout):
+            pass
+        time.sleep(min(.15, max(0, deadline - time.monotonic())))
+    raise TimeoutError('Gateway startup exceeded its deadline: ' + startup_evidence(log_path))
+
+
 def qualify(args, work):
     import requests
 
@@ -116,20 +140,8 @@ def qualify(args, work):
         print('Respecting provider reset', waits[-1], flush=True)
         time.sleep(wait)
     def capabilities(client, process):
-        ready_by = time.monotonic() + 40
-        while time.monotonic() < ready_by:
-            require(process.poll() is None, 'Packaged Gateway exited before readiness')
-            try:
-                if client.get(base + '/gateway/live', timeout=1).status_code == 200:
-                    break
-            except requests.ConnectionError:
-                pass
-            time.sleep(.15)
-        else:
-            raise TimeoutError('Gateway startup exceeded its deadline')
-        response = client.get(base + '/v1/gateway/engineering/capabilities', timeout=15)
-        response.raise_for_status()
-        return response.json()
+        return wait_for_capabilities(client, process, base, work / 'server.log',
+                                     deadline=min(deadline, time.monotonic() + 40))
 
     def launch(log):
         return subprocess.Popen([sys.executable, str(work/'gateway/gateway.py')], cwd=work, env=env,

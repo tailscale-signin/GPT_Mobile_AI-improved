@@ -799,6 +799,33 @@ internal data class IssueReportDiagnostics(
             (if (version >= 2 && area == "GATEWAY") gatewayAdmissionCore else emptyList()) +
             (if (version == 3) IssueReportIncidentCapsule.coreFields else emptyList())
 
+        /** Keep an additional missing link only if the complete, aligned sample fits after the trade. */
+        private fun IssueReportDiagnostics.compactMissingLinks(): IssueReportDiagnostics? {
+            if (area != "ACCEPTANCE" ||
+                values["acceptance_mismatch"] != JsonPrimitive("NO_MATCHING_CLAIMS") ||
+                values["acceptance_evaluator_branch"] != JsonPrimitive("INFORMATIONAL_CLAIMS") ||
+                values["task_kind"] != JsonPrimitive("READ_ONLY") ||
+                "unmet_criterion_id_hashes" !in values ||
+                "unmet_criterion_categories" !in values
+            ) {
+                return null
+            }
+            val blockers = values["unmet_criterion_blockers"] as? JsonArray ?: return null
+            val states = values["unmet_criterion_states"] as? JsonArray ?: return null
+            if (states.any { it != JsonPrimitive("NOT_TESTED") } || blockers.any { it != JsonPrimitive("MATCHING_EVIDENCE_MISSING") }) return null
+
+            // Keep every ID, state and category. Never omit distinct blockers or drop the
+            // checkpoint. The omitted column names count against the same byte limit.
+            val reasons = "unmet_criterion_reason_hashes"
+            val remove = mutableListOf<String>()
+            if (reasons in values) {
+                remove += reasons
+                copy(values = values - reasons, omittedFields = omittedFields + reasons).validated()?.let { return it }
+            }
+            remove += "unmet_criterion_blockers"
+            return copy(values = values - remove, omittedFields = omittedFields + remove).validated()
+        }
+
         /** Unknown/private input is not copied. Explicit area selection is required to opt into context v5. */
         fun fromFields(source: String, fields: Map<String, Any?>, occurredAtMillis: Long): IssueReportDiagnostics? {
             if (source !in IssueReportContext.sources || occurredAtMillis !in 1..9_999_999_999_999L) return null
@@ -904,6 +931,7 @@ internal data class IssueReportDiagnostics(
                 val key = removable.maxBy { it.key.length + it.value.toString().length }.key
                 val criterionSize = (values[key] as? JsonArray)?.size ?: 0
                 if (version == 3 && key in criterionFields && criterionSize > 1) {
+                    result.compactMissingLinks()?.let { return it }
                     // Prefer actionable blocker rows to an optional second hash per row.
                     // Keep stable criterion IDs and the original aligned order.
                     val blockers = values["unmet_criterion_blockers"] as? JsonArray

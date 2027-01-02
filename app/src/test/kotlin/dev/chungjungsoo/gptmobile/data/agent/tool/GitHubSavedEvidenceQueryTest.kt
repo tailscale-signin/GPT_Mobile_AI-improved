@@ -16,6 +16,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSavedEvidenceQueryTest {
+    @Test fun savedIssueColumnsUseCanonicalPointersWithoutRewritingCursorOrScope() {
+        val rows = json("""{"items":[{"number":1,"title":"first","state":"open","updated_at":"today"},{"number":2}]}""")
+        fun read(query: JsonObject) = GitHubSavedEvidenceQuery.execute(rows, GitHubRepositoryStateStore.digest(rows.toString()), identity, "github_issue", "github_issue", view, query, 8192)
+        val query = json("""{"path":"/items","select":["number","title","state","updated_at"],"limit":1}""")
+        val first = read(query)
+        assertNull(first.errorCode)
+        val result = first.body.getValue("query_result").jsonObject
+        val row = (result.getValue("records") as JsonArray).single().jsonObject
+        assertEquals(json("""{"/number":1,"/title":"first","/state":"open","/updated_at":"today"}"""), row["fields"])
+        val next = first.body.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject.getValue("view_query").jsonObject
+        assertNull(read(next).errorCode)
+        assertEquals("INVALID_ARGUMENTS", read(JsonObject(next + ("select" to query.getValue("select")))).errorCode)
+        assertEquals("INVALID_ARGUMENTS", execute(rows, query).errorCode)
+        for (selection in listOf("""["number","/number"]""", """["a/b"]""", """["secret"]""", """["../id"]""")) {
+            assertEquals("INVALID_ARGUMENTS", read(json("""{"path":"/items","select":$selection}""")).errorCode)
+        }
+    }
+
     private val identity = json("""{"owner":"owner","repo":"repo","scope_sha256":"account-task","revision":{"commit_sha":"${"a".repeat(40)}"}}""")
     private val view = "c344f6d0-0d89-420e-819e-1dbb93b81472:0:8192"
 

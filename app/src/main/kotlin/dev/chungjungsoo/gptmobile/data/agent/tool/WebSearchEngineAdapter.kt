@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog
 import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
 import java.time.Clock
@@ -60,6 +61,7 @@ internal class WebSearchEngineAdapter private constructor(
         val booleanKey = when {
             name == "firecrawl_search" -> "safe"
             name.contains("exa") -> "moderation"
+            name.contains("tavily") -> "safe_search"
             else -> null
         }
         return if (booleanKey != null && (properties[booleanKey] as? JsonObject)?.acceptsType("boolean") == true) {
@@ -93,7 +95,7 @@ internal class WebSearchEngineAdapter private constructor(
     }
 
     /** One extra page can fill duplicate slots; never invent unsupported pagination fields. */
-    fun nextPage(request: JsonObject, clock: Clock, safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE): JsonObject? {
+    fun nextPage(request: JsonObject, clock: Clock, safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE, effort: IntelligenceEffort? = null): JsonObject? {
         val key = listOf("pageno", "page", "start", "offset").firstOrNull {
             (properties[it] as? JsonObject)?.let { field -> field.acceptsType("integer") || (searxng && it == "pageno" && field.acceptsType("number")) } == true
         } ?: return null
@@ -106,10 +108,12 @@ internal class WebSearchEngineAdapter private constructor(
         val field = properties[key] as JsonObject
         val maximum = (field["maximum"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE
         if (value > maximum) return null
-        return JsonObject(arguments(request, clock, safeSearch) + (key to JsonPrimitive(value)))
+        // Re-evaluate mode compatibility with the complete second-page request.
+        val mapped = JsonObject(arguments(request, clock, safeSearch) + (key to JsonPrimitive(value)))
+        return JsonObject(mapped + WebSearchEffortParameters.resolve(name, properties, request, mapped, effort, safeSearch))
     }
 
-    fun arguments(request: JsonObject, clock: Clock, safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE): JsonObject {
+    fun arguments(request: JsonObject, clock: Clock, safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE, effort: IntelligenceEffort? = null): JsonObject {
         val query = (request.getValue("query") as JsonPrimitive).content.trim()
         val maxLength = (querySchema["maxLength"] as? JsonPrimitive)?.intOrNull
         require(maxLength == null || query.length <= maxLength) { "Search query exceeds this provider's $maxLength character limit." }
@@ -184,11 +188,12 @@ internal class WebSearchEngineAdapter private constructor(
             // Bright Data's older schemas require engine; newer ones default to Google.
             if (name == "search_engine" && "engine" in properties) put("engine", "google")
         }
-        return JsonObject(
+        val complete = JsonObject(
             mapped + requiredKeys(schema).filterNot { it in mapped }.associateWith { key ->
                 requireNotNull((properties[key] as? JsonObject)?.get("default"))
             }
         )
+        return JsonObject(complete + WebSearchEffortParameters.resolve(name, properties, request, complete, effort, safeSearch))
     }
 
     companion object {
@@ -222,6 +227,10 @@ internal class WebSearchEngineAdapter private constructor(
             val name = safety.name
             val schema = definition.inputSchema
             val properties = schema["properties"] as? JsonObject ?: return null
+            // The native research job accepts a ranking query alongside URL seeds.
+            // Only its own Gateway can authorize a seedless job. Keep that explicit
+            // operation out of text-search fan-out, even when its help mentions Web search.
+            if (name == "web_research" && "seeds" in properties && "jobId" in properties) return null
             val queryKeys = if (name == "deep_search_exa") listOf("objective") else listOf("query", "q", "search_query", "searchQuery", "queries", "searches", "search_query_batch")
             val queryKey = queryKeys.firstOrNull { it in properties && it in requiredKeys(schema) } ?: queryKeys.firstOrNull { it in properties } ?: return null
             val querySchema = properties[queryKey] as? JsonObject ?: return null

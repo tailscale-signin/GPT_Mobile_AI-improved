@@ -2,8 +2,11 @@ package dev.chungjungsoo.gptmobile.data.queue
 
 import dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import java.net.URI
 import kotlinx.serialization.Serializable
+
+internal enum class LegacyGatewayInstanceAdmission { VERIFIED, WAITING, DIFFERENT }
 
 /** The accepted destination survives offline sends without persisting credential contents. */
 @Serializable
@@ -21,6 +24,21 @@ data class GatewayQueuedSelection(
     fun exclusiveRouteBlocker(savedKey: String?): String? {
         if (savedKey == null || savedKey == dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profileUid, endpoint)) return null
         return "Restore the original Gateway connection for this chat or start a new Gateway chat with the selected connection."
+    }
+
+    /** A missing or retained instance ID is not proof that the original installation changed. */
+    internal fun legacyInstanceAdmission(observation: GatewayAvailability?, now: Long): LegacyGatewayInstanceAdmission {
+        // Stable installation/account bindings are independently checked by the queue store.
+        if (gatewayId != null || instanceId == null) return LegacyGatewayInstanceAdmission.VERIFIED
+        if (observation == null ||
+            observation.gatewayProfileUid != profileUid ||
+            !observation.isConnected ||
+            observation.freshnessRemainingMillis(now) == 0L ||
+            observation.instanceId.isNullOrBlank()
+        ) {
+            return LegacyGatewayInstanceAdmission.WAITING
+        }
+        return if (observation.instanceId == instanceId) LegacyGatewayInstanceAdmission.VERIFIED else LegacyGatewayInstanceAdmission.DIFFERENT
     }
 
     fun validate(profile: PlatformV2): String? = when {

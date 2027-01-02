@@ -110,6 +110,7 @@ internal object AdaptiveIntelligenceController {
         val limits = when (level) {
             "INSTANT" -> Allocation(2, 2, 1, 0, 1_024, 5_000)
             "FAST" -> Allocation(3, 4, 2, 768, 2_048, 15_000)
+            "MEDIUM" -> Allocation(5, 5, 3, 896, 3_072, 30_000)
             "BALANCED" -> Allocation(6, 5, 3, 1_024, 4_096, 45_000)
             "DEEP" -> Allocation(12, 12, 4, 2_048, 8_192, 180_000)
             "PRO" -> Allocation(32, 100, 6, 4_096, 16_384, 900_000)
@@ -122,6 +123,7 @@ internal object AdaptiveIntelligenceController {
     fun simpleAllocation(level: String): Allocation = when (level) {
         "INSTANT" -> Allocation(1, 1, 1, 0, 512, 3_000)
         "FAST" -> Allocation(1, 2, 2, 512, 1_024, 6_000)
+        "MEDIUM" -> Allocation(2, 3, 2, 576, 1_536, 9_000)
         "BALANCED" -> Allocation(2, 3, 3, 640, 2_048, 12_000)
         "DEEP" -> Allocation(2, 4, 4, 768, 2_048, 20_000)
         "PRO" -> Allocation(3, 5, 4, 1_024, 2_048, 30_000)
@@ -136,6 +138,7 @@ internal object AdaptiveIntelligenceController {
     fun lookupWindow(level: String): LookupWindow = when (level) {
         "INSTANT" -> LookupWindow(2, 3_000L)
         "FAST" -> LookupWindow(3, 5_000L)
+        "MEDIUM" -> LookupWindow(4, 6_500L)
         "BALANCED" -> LookupWindow(5, 8_000L)
         "DEEP" -> LookupWindow(8, 12_000L)
         "PRO" -> LookupWindow(12, 18_000L)

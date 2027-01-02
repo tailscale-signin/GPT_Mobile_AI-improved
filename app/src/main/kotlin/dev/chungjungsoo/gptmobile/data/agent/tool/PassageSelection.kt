@@ -1,12 +1,13 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import java.text.BreakIterator
 import java.util.Locale
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /** Local context only. Never serialize the user question into a URL reader request. */
-internal class PassageSelection(val question: String) : AbstractCoroutineContextElement(Key) {
+internal class PassageSelection(val question: String, val reportAliases: Set<String> = emptySet()) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<PassageSelection> {
         private val tokens = Regex("""[\p{L}\p{N}]{2,}""")
         private val stop = setOf("is", "what", "who", "how", "did", "was", "and", "the", "are", "for", "from", "with", "search", "online", "web", "about", "please")
@@ -27,6 +28,24 @@ internal class PassageSelection(val question: String) : AbstractCoroutineContext
         fun hasRevision(text: String): Boolean = revision.containsMatchIn(text)
 
         private val signal = Regex("""(?i)\b(?:\d{4}|confirmed|according to|reported|died|published|found|concluded|released|announced)\b""")
+
+        private val statusEvent = Regex("""(?i)\b(?:died|dead|death|passed away|deceased)\b""")
+        private val fullDate = Regex("""(?i)\b(?:\d{4}-\d{2}-\d{2}|(?:[a-z]{3,9}\.?\s+\d{1,2}|\d{1,2}\s+[a-z]{3,9}\.?),?\s+\d{4})\b""")
+        private val statusAge = Regex("""(?i)\b(?:at (?:the )?age (?:of )?|aged |at )\d{1,3}(?:\s+years old|(?=[,.!?;]|$))""")
+        private val statusCause = Regex("""(?i)\b(?:cause of death|died (?:of|from)|death was attributed to|medical examiner|autopsy|death certificate)\b""")
+
+        /** Rank relevant complete passages, not inferred claims. A date or cause
+         * on another subject never receives this bonus. Negation and conflicting
+         * reports remain visible for the evidence owner to reconcile. */
+        fun statusSubjectTerms(question: String): Set<String> =
+            IntelligenceExecutionPolicy.statusSubject(question)?.let(::words).orEmpty()
+
+        fun statusMaterialScore(text: String, subject: Set<String>): Int {
+            if (subject.isEmpty() || !words(text).containsAll(subject) || !statusEvent.containsMatchIn(text)) return 0
+            return (if (fullDate.containsMatchIn(text)) 8 else 0) +
+                (if (statusAge.containsMatchIn(text)) 5 else 0) +
+                (if (statusCause.containsMatchIn(text)) 8 else 0)
+        }
 
         fun words(text: String) = tokens.findAll(text.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
 
@@ -61,10 +80,12 @@ internal class PassageSelection(val question: String) : AbstractCoroutineContext
         if (bytes < 32) return fallback()
         val terms = words(question.take(1200))
         if (terms.isEmpty()) return fallback()
+        val subject = statusSubjectTerms(question)
         val ranked = sentences(text).withIndex().mapNotNull { item ->
             val overlap = words(item.value).count { it in terms }
             if (overlap == 0 || item.value.toByteArray().size > bytes) return@mapNotNull null
-            item to (overlap * 4 + if (signal.containsMatchIn(item.value)) 3 else 0)
+            val material = statusMaterialScore(item.value, subject)
+            item to (overlap * 4 + material + if (signal.containsMatchIn(item.value)) 3 else 0)
         }.distinctBy { it.first.value }.sortedByDescending { it.second }
         val selected = mutableListOf<IndexedValue<String>>()
         var remaining = bytes

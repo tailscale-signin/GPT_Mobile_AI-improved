@@ -84,7 +84,8 @@ def running_capability_gateway(*, backend_type=Backend, mcp_servers=None, exclus
             with (temp / 'server.log').open('w+', encoding='utf-8') as log:
                 process = subprocess.Popen([sys.executable, str(GATEWAY_ROOT / 'gateway.py')],
                                            env=env, stdout=log, stderr=subprocess.STDOUT)
-                deadline = time.monotonic() + 15
+                # A busy Windows runner needed more than 15 seconds. An early exit still fails at once.
+                deadline = time.monotonic() + 45
                 while True:
                     if process.poll() is not None:
                         log.seek(0)

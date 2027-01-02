@@ -13,7 +13,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -28,7 +33,9 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 import kotlin.math.abs
@@ -43,6 +50,32 @@ internal fun proSliderColor(surface: Color): Color =
 
 internal fun ultraPurple(surface: Color): Color =
     if (surface.luminance() < 0.35f) Color(0xFFD8B4FE) else Color(0xFF6D28B0)
+
+/** Only the open slider panel adopts this border. The unfocused composer stays theme-neutral. */
+internal fun horizonSliderOutlineColor(effort: IntelligenceEffort, normal: Color, surface: Color): Color = when (effort) {
+    IntelligenceEffort.PRO -> if (surface.luminance() < .35f) Color(0xFF4476BE) else ProNavy
+    IntelligenceEffort.ULTRA -> if (surface.luminance() < .35f) Color(0xFFA77ADA) else Color(0xFF6D28B0)
+    else -> normal
+}
+
+@Composable
+internal fun Modifier.horizonSliderOutline(effort: IntelligenceEffort, normal: Color, surface: Color, radius: Dp, motion: Boolean): Modifier {
+    val color = animateColorAsState(
+        horizonSliderOutlineColor(effort, normal, surface),
+        tween(if (motion) 650 else 0),
+        label = "Horizon slider outline"
+    )
+    return drawWithCache {
+        val stroke = 1.dp.toPx()
+        val inset = stroke / 2f
+        val corner = CornerRadius((radius.toPx() - inset).coerceAtLeast(0f))
+        val bounds = Size((size.width - stroke).coerceAtLeast(0f), (size.height - stroke).coerceAtLeast(0f))
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(color.value, Offset(inset, inset), bounds, corner, style = Stroke(stroke))
+        }
+    }
+}
 
 @Composable
 internal fun ultraSliderColor(effort: IntelligenceEffort, normal: Color, surface: Color): Color {

@@ -70,7 +70,6 @@ internal fun CombinedWaitPreview(wait: PreviewWait, observed: Boolean, otherLive
         live = active,
         clock = rememberPreviewClock(live = active, visible = visible, motion = motion),
         modifier = Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty },
-        identity = "combined-wait",
         motion = motion
     )
 }
@@ -84,7 +83,8 @@ internal fun PreviewTaskGroups(
     opening: PreviewSummary? = null,
     history: Boolean = false,
     summaryModifier: Modifier = Modifier,
-    background: Color = previewCanvas(appBaseBackground())
+    background: Color = previewCanvas(appBaseBackground()),
+    modeClock: PreviewClock? = null
 ) {
     if (groups.isEmpty()) return
     // Paragraphs switch immediately with their canvas. Only the task labels animate.
@@ -93,44 +93,40 @@ internal fun PreviewTaskGroups(
         val controller = LocalPreviewTimeline.current
         SideEffect { controller?.publish(groups) }
         PreviewSourcesEffect(controller, groups, toolEvents)
-        // Parallel profiles keep their own status, but only the latest live line carries the sweep.
+        // Ultra animates each active agent. Other feeds highlight only the latest live task.
         val activeIndex = if (history) -1 else groups.indexOfLast { it.live }
         // An older summary can still be visible after the active line scrolls out of view.
         var visible by remember(groups.getOrNull(activeIndex)?.id) { mutableStateOf(true) }
         val motion = animate && !history && visible && rememberPreviewMotionAllowed()
-        val clock = rememberPreviewClock(live = activeIndex >= 0, visible = visible, motion = motion)
+        val clock = modeClock ?: rememberPreviewClock(live = activeIndex >= 0, visible = visible, motion = motion)
         val trackVisibility = if (activeIndex >= 0 && animate) {
             Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
         } else {
             Modifier
         }
 
-        // The line ledger distinguishes incoming paragraphs from restored history.
-        val initialSummaries = remember { groups.mapNotNull { it.summary?.id }.toSet() }
         Column(
-            modifier.fillMaxWidth().testTag("preview_task_feed"),
+            modifier.fillMaxWidth().then(trackVisibility).testTag("preview_task_feed"),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             groups.forEachIndexed { index, group ->
                 key(group.id) {
                     val live = !history && group.live
                     if (index == 0 && opening != null) {
-                        PreviewSummaryParagraph(opening, summaryModifier, summaryInk, incoming = false, history = history)
+                        PreviewSummaryParagraph(opening, summaryModifier, summaryInk, history, motion)
                     }
                     PreviewTaskRow(
                         text = if (history) group.headline else previewHeadline(group),
                         operation = group.operation,
                         live = live,
                         clock = clock,
-                        identity = group.id,
-                        modifier = if (index == activeIndex) trackVisibility else Modifier,
                         motion = motion,
-                        active = index == activeIndex,
+                        active = live && (index == activeIndex || group.id.startsWith("ultra:") || group.id.startsWith("web-acquisition:${group.runId}:")),
                         background = background,
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )
                     group.summary?.let { summary ->
-                        PreviewSummaryParagraph(summary, summaryModifier, summaryInk, incoming = !history && summary.id !in initialSummaries, history = history)
+                        PreviewSummaryParagraph(summary, summaryModifier, summaryInk, history, motion)
                     }
                 }
             }
@@ -149,13 +145,17 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
         delay(remaining.coerceAtLeast(0) * 1000)
         waiting = true
     }
-    return if (waiting && current != null) "Waiting for tool results · ${current.text}" else group.headline
+    return if (waiting && current != null && !group.id.startsWith("ultra:")) {
+        "Waiting for tool results · ${current.text}"
+    } else {
+        group.headline
+    }
 }
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
-private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, incoming: Boolean, history: Boolean) {
-    val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = incoming)
+private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, history: Boolean, motion: Boolean) {
+    val reveal = rememberPreviewReveal(summary.text, motion)
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
@@ -164,9 +164,11 @@ private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = reportLayout,
+        onTextLayout = {
+            reveal?.layout = it
+        },
         modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
-            .testTag("preview_task_summary")
+            .then(reveal?.mask ?: Modifier).testTag("preview_task_summary")
             .semantics { if (!history) liveRegion = LiveRegionMode.Polite }
     )
 }

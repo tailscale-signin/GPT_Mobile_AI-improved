@@ -916,7 +916,7 @@ internal fun SearchBackendDialog(
         val features by settingViewModel.featureSettings.collectAsStateWithLifecycle()
         val behavior = features.profileBehavior[settingViewModel.platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
         val platform by settingViewModel.platformState.collectAsStateWithLifecycle()
-        val builtInAllowed = features.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)
+        val builtInAllowed = features.savedToolPluginState(ToolPluginId.WEB_ACCESS)
         val onlineAllowed = platform?.let { !it.disableAllTools && !it.disableRemoteTools } == true
         val canSelectBuiltIn = builtInAllowed && onlineAllowed
         val savedBuiltIn = features.isToolPluginSelected(settingViewModel.platformUid, ToolPluginId.WEB_SEARCH)
@@ -961,7 +961,7 @@ internal fun SearchBackendDialog(
                         description = when {
                             !builtInAllowed -> "Paused in Plugins & Tools. Your saved choice is shown."
                             !onlineAllowed -> "Online tools are paused for this profile. Saved choice shown."
-                            else -> "Allow this profile to send searches to DuckDuckGo."
+                            else -> "Shared across profiles. Each profile must allow online tools."
                         },
                         enabled = canSelectBuiltIn,
                         isChecked = builtIn,

@@ -72,6 +72,8 @@ data class AgentRunLimits(
     val githubTaskRequest: String? = null,
     /** GitHub retains its full authorized inventory but advertises fitting schemas per round. */
     val githubMode: Boolean = false,
+    /** What the model sees of one GitHub result before it needs a saved page. */
+    val githubFirstPageBytes: Int = 8 * 1024,
     /** Optional objective for reading a saved batch; this is not an end-to-end recovery target. */
     val checkpointRestoreObjective: CheckpointRestoreObjective? = null,
     val combined: CombinedExecutionContext? = null,
@@ -166,7 +168,7 @@ class AgentRunner(
         requiredSavedPageDigests: Map<String, String?> = emptyMap(),
         retainedControl: ReplayControl? = null
     ): ReplayProjection = withContext(replayDispatcher) {
-        val allocation = 1024L * 1024 + limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144) * 24L + maxReplayTokens.coerceIn(0, 262_144) * 12L
+        val allocation = ToolReplayAllocation.estimate(exchanges, maxReplayTokens, maxResultTokens, limits.githubTask, requiredSavedPageDigests, retainedControl)
         dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("tool_replay", estimatedAllocationBytes = allocation) {
             ToolReplayPreparation.prepare(
                 exchanges = exchanges,
@@ -2892,7 +2894,15 @@ class AgentRunner(
             val searches = executableCalls.zip(executedResults).filter { it.first.name == "web_search" }.map { it.second }
             if (SearchAllowanceFinalization.pauseAggregate(searches)) blockedReadScopes += "web_search"
         }
-        val spent = spentTools(executableToolByName) + blockedReadScopes.filter { it == "web_search" }
+        val refusedReaders = if (restoringBatch || limits.combined != null || limits.researchAcquisition) {
+            emptySet()
+        } else {
+            SearchAllowanceFinalization.refusedReaders(executableCalls.map { it.name }.zip(executedResults), toolByName + executableToolByName)
+        }
+        blockedReadScopes += refusedReaders.map { "$SPENT_READER$it" }
+        val spent = spentTools(executableToolByName) +
+            blockedReadScopes.filter { it == "web_search" } +
+            blockedReadScopes.filter { it.startsWith(SPENT_READER) }.map { it.removePrefix(SPENT_READER) }
         if (spent.isNotEmpty()) {
             executableToolByName = executableToolByName - spent
             exposedDefinitions = exposedDefinitions.filterNot { it.name in spent }
@@ -2972,20 +2982,31 @@ class AgentRunner(
         } else {
             initialTools
         }
+        val independent = limits.githubTask &&
+            !restoringBatch &&
+            remainingCalls >= calls.size &&
+            decisionCalls.singleOrNull()?.let { independentQuestionReads(calls, it, roundTools) } == true
         val toolsForBatch = when {
+            independent -> roundTools
             decisionCalls.isNotEmpty() -> roundTools.filterKeys { it in questionNames }
             unproductiveDiscoveryRounds >= 2 && roundDefinitions.none { it.name == ProgressiveToolCatalog.NAME } -> roundTools - ProgressiveToolCatalog.NAME
             else -> roundTools
         }
-        val decisionDeferredIds = if (decisionCalls.isEmpty()) emptySet() else calls.filter { it.name in roundTools && it.name !in questionNames }.mapTo(hashSetOf()) { it.callId }
+        val decisionDeferredIds = if (decisionCalls.isEmpty() || independent) emptySet() else calls.filter { it.name in roundTools && it.name !in questionNames }.mapTo(hashSetOf()) { it.callId }
         val batchAllowance = when {
             decisionCalls.any { it.callId in restoredCompleted } -> 0
+            independent -> calls.size
             decisionCalls.isNotEmpty() -> minOf(1, remainingCalls)
             else -> remainingCalls
         }
-        // Keep this batch decision-only even if a saved answer is available.
-        val dependencyCalls = decisionCalls.ifEmpty { calls }
-        val dependencyPlan = planIntelligentBatch(dependencyCalls, toolsForBatch).map { node ->
+        // A waiting local decision does not supply data to these pinned reads.
+        // Preserve dependencies between the reads and never add new work on replay.
+        val dependencyNodes = if (independent) {
+            planIntelligentBatch(decisionCalls, toolsForBatch) + planIntelligentBatch(calls.drop(1), toolsForBatch)
+        } else {
+            planIntelligentBatch(decisionCalls.ifEmpty { calls }, toolsForBatch)
+        }
+        val dependencyPlan = dependencyNodes.map { node ->
             if (node.call.callId in restoredCompleted) node.copy(dependencies = emptySet(), failureDependencies = emptySet()) else node
         }
         val reusableReads = if (limits.githubTask) {
@@ -4972,6 +4993,7 @@ class AgentRunner(
     companion object {
         private const val MAX_SAME_TOOL_CALLS_PER_RUN = 24
         private const val MAX_CONSECUTIVE_TOOL_FAILURES = 3
+        private const val SPENT_READER = "spent-reader:"
 
         /** The investigation guard reports a stall after this many rounds without new evidence. */
         private const val STALLED_ROUNDS = 4

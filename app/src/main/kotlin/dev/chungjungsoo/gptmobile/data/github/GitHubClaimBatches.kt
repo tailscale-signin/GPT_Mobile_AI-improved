@@ -35,7 +35,7 @@ internal object GitHubClaimBatches {
         return GitHubEvidenceBook.digest("github.claim-intent.v1|" + request.maxClaims + "|" + ids + "|" + intent)
     }
 
-    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "CRITERION_MAPPING", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
     internal val invalidKinds = setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED")
 
     /** Encode arbitrary GitHub values as JSON text so strict providers can constrain every field. */
@@ -71,7 +71,14 @@ internal object GitHubClaimBatches {
             "subject" to nullableString,
             "operation" to nullableString
         )
-        val coverage = record("requirement_id" to string, "claim_indexes" to arrayOfItems(schemaType("integer")))
+        // Never offer indexes outside this batch, especially after a smaller
+        // repair request. The actual returned count is still validated locally.
+        val index = if (cardinalitySupported) {
+            JsonObject(schemaType("integer") + ("enum" to JsonArray((0 until maxClaims).map(::JsonPrimitive))))
+        } else {
+            schemaType("integer")
+        }
+        val coverage = record("requirement_id" to string, "claim_indexes" to arrayOfItems(index))
         val group = record("role" to string, "receipt_ids" to arrayOfItems(string))
         val acceptance = record("requirement_id" to string, "groups" to arrayOfItems(group))
         return buildJsonObject {
@@ -163,9 +170,9 @@ internal object GitHubClaimBatches {
         val parsed = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as JsonObject
         val reason = when (stage?.takeIf(validationStages::contains)) {
             "CLAIM_LIST", "CLAIM_COUNT" -> "The claims field must be a nonempty array with at most ${request.maxClaims} records."
-            "CLAIM_RECORD" -> "Each fact or excerpt needs its exact receipt_id, JSON pointer and JSON-encoded value_json. Inferences need valid sources; not_measured needs a subject."
+            "CLAIM_RECORD" -> "For fact, excerpt or ci_observation copy the receipt_id, a pointer beginning with / and value_json containing the exact JSON literal as text. Use 1 to 8 source records for an inference. For missing evidence use not_measured with a subject of 1 to 160 characters."
             "REQUIREMENT_MAP", "REQUIREMENT_IDS" -> "Use only the supplied requirement IDs, once per mapping. requirement_claims contains requirement_id and claim_indexes records."
-            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Map only a claim that answers that requirement."
+            "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Renumber after removing claims. For one claim the only valid index is 0. With three claims the only valid indexes are 0, 1 and 2. Map only a claim that answers that requirement."
             "RECOMMENDATION_MAPPING" -> "The original findings are retained. Return only a kind=recommendation claim with actionable text and exact sources, mapped to the recommendation requirement. If unsupported, map a not_measured claim instead."
             "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS" -> "acceptance contains requirement_id and groups records; each group has a role and an array of exact receipt IDs. Omit unsupported mappings."
             "QUESTIONS" -> "questions must be an array of strings; use an empty array when no question is needed."
@@ -181,6 +188,7 @@ internal object GitHubClaimBatches {
         onValidationStage("CLAIM_COUNT")
         require(request.maxClaims in 1..MAX_CLAIMS && entries.size in 1..minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2))
         val overflow = entries.size > request.maxClaims
+        val lastAttempt = isCorrection(request)
         onValidationStage("CLAIM_RECORD")
         val kept = linkedMapOf<Int, JsonObject>()
         entries.forEachIndexed { index, entry ->
@@ -189,17 +197,18 @@ internal object GitHubClaimBatches {
                 if (overflow) validateOverflowSources(claim, request)
                 kept[index] = claim
             } catch (failure: IllegalArgumentException) {
-                if (entries.size == 1 || overflow) throw failure
+                // Before the correction a long answer is split only when it is fully valid. Afterwards nobody
+                // can repair it, so one unusable record no longer discards the others.
+                if (entries.size == 1 || overflow && !lastAttempt) throw failure
             }
         }
         require(kept.isNotEmpty()) { "No valid claim records" }
         val claims = JsonArray(kept.values.toList())
         val newIndexes = kept.keys.withIndex().associate { it.value to it.index }
         onValidationStage("REQUIREMENT_MAP")
-        val lastAttempt = isCorrection(request)
-        // A mapping without one usable claim is no progress, so it still fails like any malformed response.
-        val coverage = usableCoverage(answer["requirement_claims"], request, entries.indices)
-            .takeIf { usable -> lastAttempt && usable.values.any { (it as JsonArray).isNotEmpty() } }
+        // The claims passed on their own. After the correction, wrong mappings leave their criteria open, even when
+        // every row is wrong. The answer then shows its checked facts instead of losing all of them.
+        val coverage = usableCoverage(answer["requirement_claims"], request, entries.indices).takeIf { lastAttempt }
             ?: (answer["requirement_claims"] as? JsonArray)?.let { rows ->
                 entryMap(rows, "requirement_id") { it.getValue("claim_indexes") }
             }
@@ -216,9 +225,7 @@ internal object GitHubClaimBatches {
             usableAcceptance(answer["acceptance"], request)
         } else {
             (answer["acceptance"] as? JsonArray)?.let { rows ->
-                entryMap(rows, "requirement_id") { entry ->
-                    entryMap(requireNotNull(entry["groups"] as? JsonArray), "role") { it.getValue("receipt_ids") }
-                }
+                GitHubAcceptanceRows.normalize(rows, request.requirementIds, MAX_ACCEPTANCE_RECEIPTS)
             } ?: objectField(answer, "acceptance")
         }
         require(request.requirementIds.containsAll(acceptance.keys))
@@ -321,6 +328,150 @@ internal object GitHubClaimBatches {
         return ids.map { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: return null }
     }
 
+    /** An explicit not_measured mapping is not an omission. Never infer missing links locally. */
+    fun missingCriterionTarget(validated: JsonObject, request: Request): String? =
+        missingCriteria(validated, request).keys.firstOrNull()
+
+    /** Only reserve a correction for observations actually offered for this requirement. */
+    private fun missingCriteria(validated: JsonObject, request: Request): Map<String, Set<String>> {
+        if (request.maxClaims < 2 || request.requirementIds.isEmpty()) return emptyMap()
+        val claims = validated["claims"] as? JsonArray ?: return emptyMap()
+        val room = (minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2) - claims.size) / 2
+        if (claims.isEmpty() || room < 1) return emptyMap()
+        val coverage = validated["requirement_claims"] as? JsonObject ?: return emptyMap()
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject ?: return emptyMap()
+        if ("format_correction" in payload) return emptyMap()
+        val catalog = (payload["catalog"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .groupBy { it.string("receipt_id") }
+        val reservations = (payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .groupBy { it.string("requirement_id") }
+        val targets = linkedMapOf<String, Set<String>>()
+        for (requirement in (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+            val id = requirement.string("id")
+            if (id.isBlank() || id !in request.requirementIds || (coverage[id] as? JsonArray)?.isNotEmpty() == true) continue
+            val eligible = reservations[id].orEmpty()
+                .flatMap { (it["evidence_slots"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+                .mapNotNull { slot ->
+                    val receipt = slot.string("receipt_id")
+                    val row = catalog[receipt]?.singleOrNull() ?: return@mapNotNull null
+                    receipt.takeIf {
+                        receipt.isNotBlank() &&
+                            slot["availability"] == JsonPrimitive("SELECTED_OBSERVATION_NOT_VERIFIED") &&
+                            row["trusted"] == JsonPrimitive(true) &&
+                            row["success"] != JsonPrimitive(false) &&
+                            row["verification_eligible"] != JsonPrimitive(false) &&
+                            ((row["facts"] as? JsonObject)?.isNotEmpty() == true || (row["excerpts"] as? JsonObject)?.isNotEmpty() == true)
+                    }
+                }.toSet()
+            if (eligible.isNotEmpty()) targets[id] = eligible
+            if (targets.size >= minOf(REQUIREMENTS_PER_BATCH, room)) break
+        }
+        return targets
+    }
+
+    /** One durable repair for the batch. Older reservations retain their original single target. */
+    fun withMissingCriterionCorrection(
+        request: Request,
+        findings: JsonObject,
+        allowMultiple: Boolean = true,
+        legacyCatalog: Boolean = false
+    ): Request {
+        val eligible = missingCriteria(findings, request)
+        require(eligible.isNotEmpty())
+        val targets = if (allowMultiple) eligible.keys else setOf(eligible.keys.first())
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as JsonObject
+        val requirements = (payload.getValue("requirements") as JsonArray).filterIsInstance<JsonObject>()
+            .filter { it.string("id") in targets }
+        val text = requirements.map { it.string("text") }
+        val remaining = minOf(MAX_RETAINED_CLAIMS, request.maxClaims * 2) - (findings.getValue("claims") as JsonArray).size
+        // Leave room for a valid provider overflow, which may contain twice the advertised count.
+        val limit = minOf(maxOf(2, targets.size), request.maxClaims, remaining / 2)
+        val narrowed = buildJsonObject {
+            payload.forEach { (key, value) -> put(key, value) }
+            put("requirements", JsonArray(requirements))
+            put(
+                "criterion_evidence",
+                JsonArray(
+                    (payload["criterion_evidence"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                        .filter { it.string("requirement_id") in targets }
+                )
+            )
+            (payload["candidate"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
+                put("candidate", GitHubCandidateBlocks.select(it.content, text, 1200))
+            }
+            put("claim_limit", limit)
+            put("claim_selection", GitHubVerificationCatalog.claimSelection(text))
+            if (targets.size == 1) {
+                put("format_correction", "The other criterion findings are retained. Address only the supplied missing criterion using exact catalog observations; map only its claims and acceptance groups. If evidence is insufficient, return an explicit not_measured claim. Do not repeat the entire report.")
+            } else {
+                val offered = eligible.values.flatten().toSet()
+                val catalog = payload.getValue("catalog") as JsonArray
+                if (!legacyCatalog) {
+                    // The selected revisions and comparison endpoints remain authoritative on retries.
+                    // Keep only compact mandatory facts for rows outside the target evidence slots.
+                    val mandatory = GitHubVerificationCatalog.mandatory(catalog, payload["review_state"] as? JsonObject)
+                        .associateBy { it.string("receipt_id") }
+                    val selected = catalog.filterIsInstance<JsonObject>().mapNotNull { row ->
+                        val id = row.string("receipt_id")
+                        if (id in offered) row else mandatory[id]
+                    }
+                    put("catalog", JsonArray(selected))
+                    (payload["retained_receipts"] as? JsonPrimitive)?.intOrNull?.let { retained ->
+                        put("omitted_from_context", (retained - selected.size).coerceAtLeast(0))
+                    }
+                } else {
+                    // Only for replay of an exact saved pre-upgrade identity, including its original omission count.
+                    put("catalog", JsonArray(catalog.filterIsInstance<JsonObject>().filter { it.string("receipt_id") in offered }))
+                }
+                put("format_correction", "Keep prior findings. For each supplied ID, map only exact observations from its own evidence slots or an explicit not_measured claim. Reuse a claim index only when it answers both criteria.")
+            }
+        }
+        return Request(narrowed.toString(), targets, limit)
+    }
+
+    /** Validate each mapping independently. One incorrect receipt must not discard a valid neighbour. */
+    fun supplementMissingCriterion(original: JsonObject, correction: JsonObject, request: Request, narrowed: Request): JsonObject {
+        val targets = missingCriteria(original, request)
+        val mappings = correction["requirement_claims"] as? JsonObject ?: return original
+        val newClaims = correction["claims"] as? JsonArray ?: return original
+        val combined = (original.getValue("claims") as JsonArray).toMutableList()
+        val coverage = (original.getValue("requirement_claims") as JsonObject).toMutableMap()
+        val acceptance = (original.getValue("acceptance") as JsonObject).toMutableMap()
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(narrowed.payload) as JsonObject
+        val catalog = (payload.getValue("catalog") as JsonArray).filterIsInstance<JsonObject>().associateBy { it.string("receipt_id") }
+        for (target in narrowed.requirementIds) {
+            val allowed = targets[target] ?: continue
+            val indexes = mappings[target] as? JsonArray ?: continue
+            if (indexes.isEmpty()) continue
+            val additions = try {
+                indexes.distinct().map { index ->
+                    val position = requireNotNull((index as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull)
+                    val claim = requireNotNull(newClaims.getOrNull(position) as? JsonObject)
+                    validateCatalogSources(claim, catalog, allowed)
+                    claim
+                }
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            combined.addAll(additions.filterNot { it in combined }.distinct())
+            coverage[target] = JsonArray(additions.map { JsonPrimitive(combined.indexOf(it)) }.distinct())
+            val proposed = (correction["acceptance"] as? JsonObject)?.get(target) as? JsonObject ?: continue
+            if (additions.none { it.string("kind") == "not_measured" } &&
+                proposed.values.all { ids -> ids is JsonArray && ids.all { it is JsonPrimitive && it.isString && it.content in allowed } }
+            ) {
+                acceptance[target] = JsonObject(proposed + (acceptance[target] as? JsonObject).orEmpty())
+            }
+        }
+        val result = JsonObject(
+            original + mapOf(
+                "claims" to JsonArray(combined),
+                "requirement_claims" to JsonObject(coverage),
+                "acceptance" to JsonObject(acceptance)
+            )
+        )
+        return runCatching { validate(result, request) }.getOrDefault(original)
+    }
+
     /** A valid fact about a file is not itself advice. Never synthesize a claim locally. */
     fun needsRecommendationCorrection(validated: JsonObject, request: Request): Boolean = recommendationTarget(validated, request) != null
 
@@ -378,13 +529,40 @@ internal object GitHubClaimBatches {
     private fun validateOverflowSources(claim: JsonObject, request: Request) {
         val payload = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject }.getOrNull()
         val catalog = (payload?.get("catalog") as? JsonArray)?.filterIsInstance<JsonObject>() ?: return
-        val rows = catalog.associateBy { it.string("receipt_id") }
+        validateCatalogSources(claim, catalog.associateBy { it.string("receipt_id") })
+    }
+
+    private fun validateCatalogSources(claim: JsonObject, rows: Map<String, JsonObject>, allowed: Set<String>? = null) {
         val sources = if (claim.string("kind") in setOf("fact", "excerpt", "ci_observation")) listOf(claim) else (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         for (source in sources) {
-            val row = requireNotNull(rows[source.string("receipt_id")]) { "Overflow references unavailable receipt" }
+            val receipt = source.string("receipt_id")
+            require(allowed == null || receipt in allowed)
+            val row = requireNotNull(rows[receipt]) { "Overflow references unavailable receipt" }
             val pointer = source.string("pointer")
             val observed = (row["facts"] as? JsonObject)?.get(pointer) ?: ((row["excerpts"] as? JsonObject)?.get(pointer) as? JsonObject)?.get("value")
             require(observed != null && observed == source["value"]) { "Overflow source is not an exact catalog observation" }
+        }
+    }
+
+    /**
+     * A schema-valid extraction may still have open criteria. After the evidence
+     * context changes, revisit those batches instead of retaining their previous
+     * lack of proof. This is only a scheduling hint; acceptance remains separate.
+     */
+    fun hasCriterionGaps(batch: JsonObject, requirementIds: Set<String>): Boolean {
+        val claims = batch["claims"] as? JsonArray ?: return true
+        if (claims.isEmpty() || claims.any { (it as? JsonObject)?.get("kind") == JsonPrimitive("not_measured") }) return true
+        val mappings = batch["requirement_claims"] as? JsonObject ?: return true
+        val acceptance = batch["acceptance"] as? JsonObject
+        return requirementIds.any { id ->
+            val indexes = mappings[id] as? JsonArray
+            val mappedClaim = !indexes.isNullOrEmpty() &&
+                indexes.all { raw ->
+                    (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in claims.indices } == true
+                }
+            val groups = acceptance?.get(id) as? JsonObject
+            val mappedReceipts = groups?.values?.any { it is JsonArray && it.isNotEmpty() } == true
+            !mappedClaim && !mappedReceipts
         }
     }
 

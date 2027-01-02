@@ -52,4 +52,13 @@ class GitHubDecisionResumeQueueTest {
         assertFalse(gitHubDecisionMatchesHandoff(20, "continue-run", 10, "continue-run", 30))
         assertFalse(gitHubDecisionMatchesHandoff(20, null, 10, "continue-run", 20))
     }
+
+    @Test fun replacementRunAndDifferentRevisionCannotConsumeAnAnswer() {
+        val head = "a".repeat(40)
+        assertTrue(gitHubDecisionOwnsReply("run", "run", head, head))
+        assertFalse(gitHubDecisionOwnsReply("run", "other", head, head))
+        assertFalse(gitHubDecisionOwnsReply("run", null, head, head))
+        assertFalse(gitHubDecisionOwnsReply("run", "run", head, "b".repeat(40)))
+        assertTrue(gitHubDecisionOwnsReply(null, "legacy", null, head))
+    }
 }

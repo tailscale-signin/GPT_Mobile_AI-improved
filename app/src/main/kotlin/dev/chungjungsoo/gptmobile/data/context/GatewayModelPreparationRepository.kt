@@ -91,6 +91,7 @@ class GatewayModelPreparationRepository internal constructor(
         validateSelection: suspend () -> Unit,
         allowLoad: Boolean = true,
         onRejected: suspend () -> Unit = {},
+        requireGateway: Boolean = false,
         onState: (GatewayModelPreparationState?) -> Unit = {}
     ): GatewayModelPreparationState? {
         if (!profile.enabled || profile.compatibleType != ClientType.LLAMA || profile.model.isBlank()) return null.also(onState)
@@ -165,6 +166,7 @@ class GatewayModelPreparationRepository internal constructor(
                 }?.let { return@withLock it.also(onState) }
                 publish(GatewayModelPreparationPhase.CHECKING, "Checking the selected model on the gateway…")
                 var observation: ReasoningCapabilityObservation? = null
+                var awaitingPreflight = false
                 try {
                     if (!entry.restored) {
                         val saved = operations?.read(identity, profile.model)
@@ -191,21 +193,42 @@ class GatewayModelPreparationRepository internal constructor(
                     suspend fun persist(receiptState: String? = null) {
                         operations?.write(SavedGatewayModelPreparation(configurationRevision = identity, model = profile.model, operationId = requireNotNull(entry.operationId), updatedAtMillis = now().coerceAtLeast(0), receiptState = receiptState))
                     }
+                    fun recoverablePreflight(): Boolean = requireGateway && allowLoad && !entry.unresolved && entry.operationId == null && observedOperationId == null
+                    awaitingPreflight = recoverablePreflight()
                     withTimeoutOrNull(120_000L) {
                         validate()
-                        val capabilities = discover(profile) ?: return@withTimeoutOrNull null.also {
-                            entry.state = null
-                            onState(null)
+                        val capabilities = discover(profile) ?: run {
+                            if (requireGateway) {
+                                if (recoverablePreflight()) failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                                if (!allowLoad) failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                                return@withTimeoutOrNull publish(
+                                    GatewayModelPreparationPhase.BLOCKED,
+                                    "Waiting for the original Gateway to confirm the selected model. Your message is saved."
+                                )
+                            }
+                            return@withTimeoutOrNull null.also {
+                                entry.state = null
+                                onState(null)
+                            }
                         }
                         validate()
                         repeat(2) preparation@{ preparationPass ->
                             observation = observeWithRecovery()
+                            awaitingPreflight = false
                             if (observation?.routeVerified == true) {
                                 resolved()
                                 return@withTimeoutOrNull publishReady(profile, observation!!, ::publish)
                             }
-                            if (!allowLoad) return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "This exact model is not ready yet. The saved message and existing load identity are kept.", observation)
+                            if (!allowLoad) {
+                                if (requireGateway && observation?.safeReasonCode in TRANSIENT_PROBE_FAILURES) {
+                                    failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                                }
+                                return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "This exact model is not ready yet. The saved message and existing load identity are kept.", observation)
+                            }
                             if (observation?.safeReasonCode !in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING") && !entry.unresolved) {
+                                if (recoverablePreflight() && observation?.safeReasonCode in TRANSIENT_PROBE_FAILURES) {
+                                    failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                                }
                                 return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, observation?.detailMessage ?: "The gateway could not verify this exact model. Check the profile and connection, then recheck.", observation)
                             }
                             val reconcileOperation = entry.unresolved && entry.operationId != null && capabilities.supportsFeature("model_preparation_v1")
@@ -284,7 +307,19 @@ class GatewayModelPreparationRepository internal constructor(
                             return@withTimeoutOrNull publish(GatewayModelPreparationPhase.BLOCKED, "The gateway has not confirmed this model ready yet. Recheck to continue checking the existing load; your draft is kept.", observation)
                         }
                         publish(GatewayModelPreparationPhase.BLOCKED, "The model changed state again during preparation. Recheck this exact model; your draft is kept.", observation)
-                    } ?: if (entry.state == null) null else publish(GatewayModelPreparationPhase.BLOCKED, "Model preparation is taking longer than expected. Recheck the existing load; your draft is kept.", observation)
+                    } ?: if (entry.state == null) {
+                        null
+                    } else if (requireGateway && !allowLoad) {
+                        failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                        transportCode = "NETWORK_TIMEOUT"
+                        publish(GatewayModelPreparationPhase.BLOCKED, "Waiting to confirm the existing model load. Your message is saved.", observation)
+                    } else if (awaitingPreflight && recoverablePreflight()) {
+                        failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                        transportCode = "NETWORK_TIMEOUT"
+                        publish(GatewayModelPreparationPhase.BLOCKED, "Waiting for the original Gateway to reconnect. Your message is saved.", observation)
+                    } else {
+                        publish(GatewayModelPreparationPhase.BLOCKED, "Model preparation is taking longer than expected. Recheck the existing load; your draft is kept.", observation)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: GatewayModelPreparationStorageException) {
@@ -292,7 +327,13 @@ class GatewayModelPreparationRepository internal constructor(
                     publish(GatewayModelPreparationPhase.BLOCKED, "The model load could not be saved or restored. Check device storage and recheck; your draft and any existing gateway operation are kept.", observation)
                 } catch (failure: Exception) {
                     failureCode = "MODEL_PREPARATION_CONNECTION_FAILED"
-                    transportCode = dev.chungjungsoo.gptmobile.data.network.networkFailureKind(failure).code
+                    val transport = dev.chungjungsoo.gptmobile.data.network.networkFailureKind(failure)
+                    transportCode = transport.code
+                    if (requireGateway && !allowLoad && transport.retryable) {
+                        failureCode = "MODEL_PREPARATION_READ_ONLY_UNAVAILABLE"
+                    } else if (awaitingPreflight && !entry.unresolved && entry.operationId == null && observedOperationId == null && transport.retryable) {
+                        failureCode = "MODEL_PREPARATION_PREFLIGHT_UNAVAILABLE"
+                    }
                     publish(GatewayModelPreparationPhase.BLOCKED, "The gateway connection could not be checked. Reconnect and recheck this exact model; your draft is kept.", observation)
                 }
             }

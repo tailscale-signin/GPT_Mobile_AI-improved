@@ -57,7 +57,7 @@ class MemoryDurabilityInstrumentedTest {
             val query = "Why SQLite for the database?"
             val access = AssistMemoryAccess.resolve(stored, selected = true, phone = false, permitted = true)
             assertEquals(AssistMemoryAccess.SHARED, access)
-            assertEquals(6, IntelligenceEffort.entries.size)
+            assertEquals(7, IntelligenceEffort.entries.size)
             for (selected in IntelligenceEffort.entries) {
                 val actual = AssistMemoryGrant.effort(selected, IntelligenceEffort.INSTANT, ultraEnabled = true)
                 assertEquals(selected, actual)

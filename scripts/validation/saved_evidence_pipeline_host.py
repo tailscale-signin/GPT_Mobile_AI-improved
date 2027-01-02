@@ -53,10 +53,17 @@ def port(name, text, scope):
 header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.json.*\n'
 for name in ['agent/AgentContracts', 'agent/IntelligenceEffort', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'agent/ProviderToolReplay', 'agent/ToolContractFingerprint', 'agent/CompiledToolContract', 'agent/GitHubActionSchema', 'context/ToolSchemaDocumentation', 'agent/GitHubInvocationReceipt', 'agent/ToolReplayEnvelopeBudget', 'agent/SavedViewRecoveryBatch', 'github/GitHubPatchEvidence', 'agent/ModelCredentialProjection', 'agent/GitHubSavedEvidence', 'agent/GitHubSavedReadProgress', 'agent/GitHubSavedPageRange', 'agent/GitHubCiReadProgress', 'agent/GitHubSavedPageRecoveryMemory', 'agent/GitHubReplayRecovery', 'agent/SavedPageReading', 'agent/SavedPageReadingIntegrity', 'agent/SavedPageDeterministicNotes', 'agent/ToolResultDeliveryProof', 'agent/GitHubInvestigationProgress', 'agent/tool/GitHubResultViews', 'agent/tool/GitHubSourcePages', 'agent/tool/GitHubSavedEvidenceQuery', 'agent/tool/GitHubSavedFragments', 'agent/tool/SavedJsonTextWindow', 'agent/tool/SavedQueryMatchWindow']:
     whole(base + name + '.kt')
-for name in ['agent/ResponseDetail', 'github/GitHubRequestMaterial', 'agent/GitHubDeliveredPage', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery']:
+for name in ['agent/GitHubChecklistReadProgress', 'agent/GitHubReadPrerequisiteProgress', 'agent/GitHubGraphReadProgress', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'agent/GitHubDeliveredPage', 'github/GitHubReviewObservation', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery']:
     whole(base + name + '.kt')
+whole(base + 'agent/GitHubCiPageContinuation.kt')
+whole(base + 'agent/GitHubRemotePageRecovery.kt')
+whole(base + 'github/GitHubPullFileInventory.kt')
+whole(base + 'github/GitHubCiLogIdentity.kt')
+whole(test + 'agent/GitHubCiPageContinuationTest.kt')
 whole(test + 'agent/tool/GitHubResultViewsContinuationTest.kt')
-for name in ['GitHubSavedEvidencePipelineTest', 'GitHubSavedReadProgressTest']:
+whole(test + 'agent/tool/GitHubSavedEvidenceQueryTest.kt')
+whole(test + 'github/GitHubLatestPullSelectionTest.kt')
+for name in ['GitHubSavedEvidencePipelineTest', 'GitHubSavedReadProgressTest', 'GitHubIssueInventoryProgressTest']:
     whole(test + 'agent/' + name + '.kt')
 
 boundary_path = 'scripts/validation/intelligence_execution_host.py'
@@ -68,9 +75,10 @@ receipt['boundary_source_sha256'] = sha((root / boundary_path).read_bytes())
 for name, code in ports.items():
     if name.startswith('Unused'):
         if name == 'UnusedAgentDtos.kt':
+            code += 'class ProgressDeadlineOutcome\n'
             code = code.replace('class ProviderToolInvocation\n', '').replace('class ProviderWireEvidence\n', '')
         if name == 'UnusedNetworkDtos.kt':
-            code += 'class ProviderReportedCharge\n'
+            code += 'class ProviderReportedCharge\nclass ProviderLimitDecision\n'
         port(name, code, 'Unused provider/Android DTO shape; no fixture invokes its behavior')
 
 path = base + 'context/ReasoningPolicy.kt'
@@ -91,6 +99,25 @@ sliced(path, header('github') + code[code.index('internal object GitHubIssueMana
 path = base + 'github/GitHubCollaboration.kt'
 code = (root / path).read_text()
 sliced(path, header('github') + code[code.index('internal object GitHubCollaboration'):code.index('    suspend fun execute(')] + '}\n')
+path = base + 'github/GitHubReviewComparison.kt'
+code = (root / path).read_text()
+selection = code[code.index('    internal fun latestOpenPullNumber('):code.index('    private enum class PullSelector')]
+text_field = next(line for line in code.splitlines() if 'private fun JsonObject.text(key: String)' in line)
+sliced(path, header('github') + 'internal object GitHubReviewComparison {\n' + selection + text_field + '\n}\n')
+path = base + 'photos/PhotoGroup.kt'
+code = (root / path).read_text()
+sliced(path, header('photos') + 'import kotlinx.serialization.Serializable\nimport kotlinx.serialization.Transient\n' + code[code.index('@Serializable\ndata class PhotoGroup'):code.index('/** Correlate only')])
+path = base + 'github/GitHubSearchArguments.kt'
+code = (root / path).read_text()
+sliced(path, header('github') + 'internal object GitHubSearchArguments {\n' + next(line for line in code.splitlines() if 'const val DEFAULT_NEW_BLOBS ' in line) + '\n}\n')
+path = base + 'agent/GitHubContinuationMemory.kt'
+code = (root / path).read_text()
+start = code.index('    fun payload(result: AgentToolResult)')
+sliced(path, header('agent') + 'internal object GitHubContinuationMemory {\n' + code[start:code.index('\n    }', start) + 6] + '''
+ fun project(exchanges: List<AgentToolExchange>, memory: JsonObject?): List<AgentToolExchange> = error("Continuation notes projection outside fixture")
+ fun isRequiredAnnotation(value: JsonObject): Boolean = error("Continuation annotations outside fixture")
+}
+''')
 path = base + 'github/GitHubExecutionJournal.kt'
 code = (root / path).read_text()
 sliced(path, header('github') + 'internal object GitHubExecutionJournal {\n' + code[code.index('        internal fun canonical('):code.index('        private fun JsonObject.text')] + '}\n')
@@ -118,6 +145,7 @@ methods = code[code.index('    private const val MIN_RESULT_TOKENS'):code.index(
 methods += code[code.index('    internal fun callMetadataTokens('):code.index('    /** Stable identity', code.index('    internal fun callMetadataTokens('))] if '    /** Stable identity' in code[code.index('    internal fun callMetadataTokens('):] else code[code.index('    internal fun callMetadataTokens('):code.index('    internal fun duplicateFingerprint(')]
 sliced(path, header('agent') + 'import kotlinx.serialization.encodeToString\ninternal object ToolExchangeCompactor {\n' + methods + '}\n')
 whole(base + 'agent/ToolObservationRetention.kt')
+whole(base + 'agent/ReplayContentEncoding.kt')
 
 path = base + 'github/GitHubCiFixture.kt'
 code = (root / path).read_text()
@@ -148,7 +176,7 @@ internal object GitHubTransportRecovery { val codes = emptySet<String>() }
 internal object GitHubOrganizationDiscovery { const val SCHEMA = "github.organization-repositories.v1"; const val ACTION = "organization_repositories" }
 internal object GitHubInspection { val issueSearchQualifier: Regex get() = error("Search schema outside CI fixture") }
 internal object GitHubCodeResearch { fun matches(task: String): Boolean = error("Broad task routing outside fixture") }
-internal object GitHubTestChecklist { fun integration(task: String): Boolean = error("Self-test routing outside fixture") }
+internal object GitHubTestChecklist { fun integration(task: String): Boolean = task == "Test all GitHub tools" }
 internal object GitHubStatusRequest { fun matches(task: String): Boolean = error("Routing outside fixture"); fun requiredOperations(task: String): Set<String> = error("Routing outside fixture") }
 internal object GitHubRepositoryLifecycle { fun intent(task: String): String? = error("Lifecycle routing outside fixture") }
 internal object GitHubOwnedFixtures { const val PLAN = "owned-content-fixtures" }
@@ -157,39 +185,28 @@ internal object GitHubBoundedCheckWait { const val MAX_SECONDS = 30 }
 internal object RepositoryGraphOperationCatalog { data class Operation(val replayableRead: Boolean); fun find(action: String): Operation? = error("Graph replay outside CI fixture") }
 internal object GitHubExecutionContinuation { fun requiresExhaustiveSearch(task: String, args: JsonObject): Boolean = error("Search traversal outside CI fixture") }
 internal object GitHubSearchFrontier {
+ fun worthContinuing(frontier: JsonObject?, pagesRead: Int, pagesLeft: Int): Boolean = error("Search traversal outside fixture")
  fun continuation(name: String, arguments: JsonObject, receipt: JsonObject?): JsonObject? = error("Search frontier outside CI fixture")
  fun capture(name: String, arguments: JsonObject, data: JsonObject, calls: List<JsonObject>): JsonObject? = error("Search frontier outside CI fixture")
 }
 internal object GitHubRepositorySession { fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes) }
 internal object GitHubTargetPolicy { fun isReadAction(action: String): Boolean = error("Non-native replan outside fixture") }
-''', 'Optional display summary omitted; unrelated search/PR/lifecycle/graph routing fail fast. No fixture port supplies identity, ranges or continuation recipes.')
+''', 'Explicit self-test intent fixture only. Unrelated search/PR/lifecycle routes fail fast. No fixture port supplies identity, ranges or continuation recipes.')
 port('PrivacyBoundary.kt', header('privacy') + 'internal object PrivacyModeStore { fun active() = false }\n', 'Non-private fixtures only, no Android preference store')
 port('AgentBoundary.kt', header('agent') + '''
 internal class ToolBatchCheckpoint {
  suspend fun readingSourceBodies(calls: Map<String, ProviderEvent.ToolCall>, bodies: Map<String, String?>): Map<String, ToolResultContent> = error("Disk journal outside fixture")
 }
-internal object GitHubRemotePageRecovery {
- fun expiredRestart(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote restart outside local-page fixture")
- fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote correction outside local-page fixture")
-}
 internal object RepositoryToolHint { val readOperations: Set<String> get() = error("Broad routing outside fixture") }
 internal object ProgressiveToolCatalog { const val NAME = "discover_available_tools" }
 internal class GitHubChecklistDiscoveryProgress(task: String) { fun advances(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean = error("Catalog paging outside fixture") }
-internal class GitHubChecklistReadProgress(task: String) { fun advances(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean { check(call.name.startsWith("github_ci")); return false } }
-internal class GitHubGraphReadProgress { fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean? { check(call.name.startsWith("github_ci")); return null } }
-internal class GitHubReadPrerequisiteProgress(task: String) { fun advances(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean { check(call.name.startsWith("github_ci")); return false } }
-internal class GitHubPartialReadProgress { fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean { check(call.name.startsWith("github_ci")); return false } }
+internal class GitHubPartialReadProgress { fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean { check(!result.isError || call.name.startsWith("github_ci")); return false } }
 internal object GitHubCiInvestigationRecovery { fun isAutomaticRead(call: ProviderEvent.ToolCall) = call.callId.startsWith("ci-investigation-read-") }
-internal object GitHubContinuationMemory {
- fun payload(result: AgentToolResult): JsonObject? = error("Issue/repository summary outside CI fixture")
- fun project(exchanges: List<AgentToolExchange>, memory: JsonObject?): List<AgentToolExchange> = error("Continuation notes projection outside fixture")
- fun isRequiredAnnotation(value: JsonObject): Boolean = error("Continuation annotations outside fixture")
-}
 internal object GatewayOutcomeRecovery { fun requiresReconciliation(message: String, code: String?): Boolean = error("Gateway outcomes outside native-page fixture") }
 internal object ContextTokenEstimate { fun estimate(value: String) = ReplayUtf8.estimate(value) }
 internal fun toolRepeatKey(call: ProviderEvent.ToolCall): String = error("CI fixtures must use actual semantic ledger")
 internal fun truncateUtf8(value: String, maxBytes: Int): String = error("Generic text truncation outside native-page fixture")
-''', 'Non-CI progress and full replay fitting are outside fixture; CI semantic and exact saved-body owners compile whole')
+''', 'Checklist task routing, error-only remote page recovery and full replay fitting are outside fixture. CI and issue observation keys compile whole.')
 port('MemoryBoundary.kt', header('diagnostics') + '''
 interface IntelligenceMemoryOwner { fun releaseOptionalMemory(): Long }
 object IntelligenceMemoryPressure { fun register(owner: IntelligenceMemoryOwner) {} }
@@ -214,7 +231,7 @@ compiled = subprocess.run(['java', '-Xmx700m', '-cp', cp, 'org.jetbrains.kotlin.
 receipt['compile_exit'] = compiled.returncode
 print(compiled.stdout + compiled.stderr)
 if not compiled.returncode:
-    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidencePipelineTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsContinuationTest'], capture_output=True, text=True)
+    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', 'dev.chungjungsoo.gptmobile.data.agent.GitHubCiPageContinuationTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidencePipelineTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsContinuationTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedEvidenceQueryTest', 'dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullSelectionTest'], capture_output=True, text=True)
     (a.out / 'junit.log').write_text(tested.stdout + tested.stderr)
     receipt['test_exit'] = tested.returncode
     print(tested.stdout + tested.stderr)

@@ -66,32 +66,31 @@ class GitHubAgentLoopReliabilityTest {
     private fun pull(number: Int, created: String, updated: String?, head: String, base: String = "main") =
         """{"number":$number,"state":"open","created_at":"$created",${updated?.let { "\"updated_at\":\"$it\"," }.orEmpty()}"head":{"ref":"$head"},"base":{"ref":"$base"}}"""
 
-    private fun latest(build: String, vararg rows: String): Int? {
+    private fun latest(vararg rows: String): Int? {
         val result = json("""{"pull_requests":[${rows.joinToString(",")}],"has_more":false}""")
-        return GitHubReviewComparison.latestOpenPullNumber(result, result["pull_requests"] as JsonArray, build)
+        return GitHubReviewComparison.latestOpenPullNumber(result, result["pull_requests"] as JsonArray)
     }
 
-    @Test fun latestPrPrefersTheBranchOfTheRunningAppOverANewerUnrelatedPr() {
+    @Test fun explicitLatestPrUsesCreationOrderIndependentlyOfTheRunningBuild() {
         val app = "feature/nexus-android-chat-restore-ux"
         val kokoro = pull(4341, "2026-12-28T05:33:34Z", "2026-12-28T08:42:43Z", "fix/kokoro-pinned-voice-assets")
         val photo = pull(4336, "2026-12-28T03:45:44Z", "2026-12-28T09:38:30Z", "fix/photo-intent-private-batch-safety", app)
         val main = pull(4296, "2026-12-26T16:43:49Z", "2026-12-28T15:36:52Z", app)
-        // The recorded task chose #4341, a voice fix that lacks the code of the installed app.
-        assertEquals(4296, latest(app, kokoro, photo, main))
-        // A PR stacked on the app's branch contains it, so a newer one takes its place.
+        // Installed source remains a diagnostic baseline; it cannot replace an explicit latest target.
+        assertEquals(4341, latest(kokoro, photo, main))
         val stacked = pull(4351, "2026-12-28T16:33:00Z", "2026-12-28T16:36:45Z", "feature/chat-plugin-setup", app)
-        assertEquals(4351, latest(app, stacked, kokoro, photo, main))
+        assertEquals(4351, latest(stacked, kokoro, photo, main))
         val unrelated = pull(4400, "2026-12-28T17:00:00Z", "2026-12-28T18:00:00Z", "docs/readme")
-        assertEquals(4351, latest(app, unrelated, stacked, kokoro, photo, main))
-        assertEquals(4296, latest(app, kokoro, pull(4296, "2026-12-26T16:43:49Z", null, app), stacked))
+        assertEquals(4400, latest(unrelated, stacked, kokoro, photo, main))
+        assertEquals(4351, latest(kokoro, pull(4296, "2026-12-26T16:43:49Z", null, app), stacked))
     }
 
     @Test fun otherRepositoriesKeepTheCreationOrder() {
         val first = pull(1, "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", "a")
         val second = pull(2, "2026-01-02T00:00:00Z", "2026-01-05T00:00:00Z", "b")
-        assertEquals(2, latest("", first, second))
-        assertEquals(2, latest("missing", first, second))
-        assertNull(latest("", first, pull(3, "2026-01-01T00:00:00Z", null, "c")))
+        assertEquals(2, latest(first, second))
+        assertEquals(2, latest(second, first))
+        assertNull(latest(first, pull(3, "2026-01-01T00:00:00Z", null, "c")))
     }
 
     @Test fun issueReportsComeBeforeTheirLinksAndKeepTheirIdentity() {

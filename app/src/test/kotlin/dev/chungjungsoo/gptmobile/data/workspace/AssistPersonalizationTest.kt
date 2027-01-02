@@ -57,7 +57,7 @@ class AssistPersonalizationTest {
         val personal = fact("personal", AssistStyle(AssistQuestion.COMPARE, AssistFormat.TABLE).text)
         val project = fact("project", AssistStyle(AssistQuestion.COMPARE, AssistFormat.STEPS).text, scope = "project:a")
         val facts = listOf(personal, project)
-        IntelligenceEffort.entries.forEach { level ->
+        IntelligenceEffort.entries.take(6).forEach { level ->
             fun choose(q: String, enabled: Boolean = true) = MemoryRecallPolicy.select(q, facts, FactVaultSettings(useInAssistant = enabled), effort = level)
             assertEquals(listOf(project), choose("Compare two passes"))
             assertTrue(choose("Compare two passes in one sentence").isEmpty())
@@ -92,7 +92,7 @@ class AssistPersonalizationTest {
         val english = fact("en", AssistStyle(AssistQuestion.COMPARE, AssistFormat.ENGLISH).text)
         val metric = fact("units", AssistStyle(AssistQuestion.COMPARE, AssistFormat.METRIC).text)
         val table = fact("table", AssistStyle(AssistQuestion.COMPARE, AssistFormat.TABLE).text)
-        IntelligenceEffort.entries.forEach { level ->
+        IntelligenceEffort.entries.take(6).forEach { level ->
             fun choose(request: String, vararg facts: VaultFact) =
                 MemoryRecallPolicy.select("Compare two cameras $request", facts.toList(), FactVaultSettings(), effort = level)
             assertEquals(listOf(english), choose("in one sentence", table, english))

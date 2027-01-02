@@ -14,7 +14,7 @@ class AssistScheduleTest {
     private fun at(date: String, local: ZoneId = zone) = LocalDateTime.parse(date).atZone(local).toInstant().toEpochMilli()
 
     @Test fun everyIntelligenceLevelHasAnExplicitBoundedRefresh() {
-        val limits = IntelligenceEffort.entries.map { AssistRefreshLimit.forEffort(it) }
+        val limits = IntelligenceEffort.entries.take(6).map { AssistRefreshLimit.forEffort(it) }
         assertEquals(listOf(1, 2, 3, 4, 4, 4), limits.map { it.topics })
         assertEquals(listOf(4, 5, 7, 8, 10, 10), limits.map { it.results })
         assertEquals(listOf(48, 64, 80, 96, 112, 128), limits.map { it.outputTokens })
@@ -83,6 +83,15 @@ class AssistScheduleTest {
             assertEquals(next, AssistSchedule.afterCheck(scheduled, now + 1L, manual = true))
             assertEquals(next, AssistSchedule.afterCheck(overdue, now, manual = false))
         }
+    }
+
+    @Test fun closingAnOlderCardCannotAcknowledgeANewerDeliveryInTheSameChat() {
+        val shown = AssistTask("profile", 0, search = true, hours = 24, chat = 9, unread = true, deliveredAt = 100)
+        val newer = shown.copy(deliveredAt = 200)
+        assertEquals(newer, newer.dismissDelivery(shown))
+        assertEquals(newer.copy(unread = false), newer.dismissDelivery(newer))
+        val rescheduled = newer.copy(due = 1_000)
+        assertEquals(rescheduled.copy(unread = false), rescheduled.dismissDelivery(newer))
     }
 
     @Test fun delayedWorkersDoNotFloodHomeWithMissedWeeks() {

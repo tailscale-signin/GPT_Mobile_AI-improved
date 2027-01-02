@@ -57,7 +57,7 @@ class DebugOffRestoreInstrumentedTest {
         val job = SupervisorJob()
         try {
             val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(job + Dispatchers.IO)) {
-                File(context.filesDir, "settings.preferences_pb")
+                File(context.filesDir, "datastore/settings.preferences_pb")
             }
             val settings = SettingRepositoryImpl(
                 SettingDataSourceImpl(store),

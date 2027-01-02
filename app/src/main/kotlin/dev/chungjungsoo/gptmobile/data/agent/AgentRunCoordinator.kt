@@ -114,7 +114,8 @@ data class ActiveAgentRun(
     val acceptedIntelligenceEffort: IntelligenceEffort? = null,
     val intelligenceForecast: IntelligenceLatencyForecast? = null,
     val intelligenceControl: IntelligenceRunControlSnapshot? = null,
-    val researchRootWorkId: String? = null
+    val researchRootWorkId: String? = null,
+    val gatewayActiveAgents: Set<Int> = emptySet()
 )
 
 data class AgentRunNotice(

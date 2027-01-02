@@ -103,6 +103,8 @@ def main():
         'agent/tool/ResearchReaderOutcome.kt', 'agent/tool/PassageSelection.kt',
         'agent/tool/ResearchAcquisitionPlan.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
         'agent/tool/SearchServiceHealth.kt', 'agent/tool/ProResearchPresentation.kt',
+        'research/SearchPerformanceBook.kt', 'research/SearchPerformanceLearning.kt', 'research/SearchPerformanceRetention.kt',
+        'privacy/ConversationPrivacyContext.kt',
         'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt',
         'model/WebSearchOptions.kt', 'repository/WebTurnBindings.kt',
         'agent/ObservedExecutionOutcome.kt', 'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
@@ -114,7 +116,7 @@ def main():
     if args.suite in ('acquisition', 'all'):
         owners += [
             'agent/tool/MultiEngineSearchTool.kt',
-            'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/BraveSearchParameters.kt',
+            'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/WebSearchEffortParameters.kt', 'agent/tool/BraveSearchParameters.kt',
             'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchSelection.kt', 'agent/tool/SearchCandidate.kt',
             'agent/tool/SearchAttemptWindow.kt', 'agent/tool/SearchEngineShare.kt', 'agent/tool/SearchRace.kt',
             'agent/tool/SearchFailureNotice.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
@@ -154,6 +156,8 @@ def main():
             receipt['whole_files'][path] = digest((root / path).read_bytes())
 
     declarations = {
+        'PrivacyModeStore.kt': header('privacy') + 'internal object PrivacyModeStore {\n' +
+            selected('privacy/PrivacyModeStore.kt', '        fun active(): Boolean', '\n') + '}\n',
         'GatewayEffort.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n' +
             selected('network/gateway/GatewayExclusivePolicy.kt', 'internal fun IntelligenceEffort?.gatewayExclusiveLevel()', 'internal const val GATEWAY_WEB_ULTRA'),
         'GatewaySession.kt': header('network.gateway') +
@@ -210,6 +214,13 @@ data class ModelDelegationSettings(
         (source / name).write_text(body)
 
     ports = {
+        'PerformanceStoragePort.kt': header('github') + '''
+class GitHubRepositoryStateStore {
+    suspend fun read(scope: String, key: String): JsonObject? = error("Encrypted preference persistence outside crawler fixture")
+    suspend fun write(scope: String, key: String, value: JsonObject): Unit = error("Encrypted preference persistence outside crawler fixture")
+    suspend fun remove(scope: String, key: String): Unit = error("Encrypted preference persistence outside crawler fixture")
+}
+''',
         'AgentPorts.kt': header('agent') + '''
 internal class ResearchAcquisitionContext(val root: Any? = null) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ResearchAcquisitionContext>

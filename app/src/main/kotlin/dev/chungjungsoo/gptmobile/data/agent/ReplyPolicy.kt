@@ -33,7 +33,7 @@ internal class ReplyPolicy private constructor(vararg priorities: ReplyFocus) {
         fun forEffort(effort: IntelligenceEffort?): ReplyPolicy = when (effort) {
             IntelligenceEffort.INSTANT -> instant
             IntelligenceEffort.FAST -> fast
-            IntelligenceEffort.BALANCED, null -> high
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED, null -> high
             IntelligenceEffort.DEEP -> extraHigh
             IntelligenceEffort.PRO -> pro
             IntelligenceEffort.ULTRA -> ultra

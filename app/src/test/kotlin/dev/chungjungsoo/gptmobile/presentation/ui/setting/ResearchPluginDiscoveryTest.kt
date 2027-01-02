@@ -35,10 +35,10 @@ class ResearchPluginDiscoveryTest {
     }
 
     @Test
-    fun rootShortcutRespectsWebPauseAndProfileOptInAcrossToggleChanges() {
+    fun rootShortcutRespectsWebPauseAndSharedOptInAcrossToggleChanges() {
         val active = AppFeatureSettings().withToolPluginEnabled(research.id, true)
         assertTrue(NewChatType.RESEARCH in availableNewChatTypes(active))
-        assertFalse(active.isToolPluginEnabledForProfile("a", research.id))
+        assertTrue(active.isToolPluginEnabledForProfile("a", research.id))
         val granted = active.withProfileToolPluginEnabled("a", research.id, true)
         val paused = granted.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false)
         assertTrue(research.pausedByWebAccess(paused))
@@ -48,10 +48,11 @@ class ResearchPluginDiscoveryTest {
         val resumed = paused.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, true)
         assertFalse(research.pausedByWebAccess(resumed))
         assertTrue(resumed.isToolPluginEnabledForProfile("a", research.id))
-        assertFalse(resumed.isToolPluginEnabledForProfile("b", research.id))
+        assertTrue(resumed.isToolPluginEnabledForProfile("b", research.id))
         assertEquals(1, availableNewChatTypes(resumed).count { it == NewChatType.RESEARCH })
         val disabled = resumed.withToolPluginEnabled(research.id, false)
         assertFalse(NewChatType.RESEARCH in availableNewChatTypes(disabled))
         assertFalse(disabled.isToolPluginEnabledForProfile("a", research.id))
+        assertFalse(disabled.isToolPluginEnabledForProfile("b", research.id))
     }
 }

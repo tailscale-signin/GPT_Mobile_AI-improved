@@ -516,7 +516,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
         self.assertEqual(['6144', '8192', '6144', '4096', '6144'], re.findall(r'-Xmx(\d+)m', audit))
-        for required in ('timeout-minutes: 265', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
+        for required in ('timeout-minutes: 300', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
     def test_distribution_apk_build_preserves_native_and_size_gates_after_staged_compilation(self):
@@ -668,7 +668,7 @@ class PipelineTest(unittest.TestCase):
                 step, = [s for s in steps if s.startswith('name: ' + title + '\n')]
                 limit = int(re.search(r'timeout-minutes: (\d+)', step).group(1))
                 guard = int(re.search(r'--timeout-seconds (\d+) --', step).group(1))
-                self.assertEqual(55, limit)
+                self.assertEqual(72, limit)
                 self.assertEqual(limit * 60 - 120, guard)
                 self.assertIn(':app:testDebugUnitTest', step)
                 self.assertNotIn('--tests', step)
@@ -731,7 +731,7 @@ class PipelineTest(unittest.TestCase):
         self.assertIn('timeout-minutes: 90', package)
         self.assertIn('--timeout-seconds 5160', package)
         self.assertIn('ForkJoinPool.common.parallelism=2', package)
-        self.assertIn('    timeout-minutes: 210', workflow)
+        self.assertIn('    timeout-minutes: 230', workflow)
         compile_index = next(i for i, step in enumerate(steps) if step.startswith('name: Compile minified GenieX production sources\n'))
         self.assertLess(compile_index, positions[0])
         self.assertIn('--runtime geniex --variant nativeSmoke --phase compile', steps[compile_index])

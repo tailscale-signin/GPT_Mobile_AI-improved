@@ -51,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -83,6 +82,16 @@ import kotlinx.serialization.json.booleanOrNull
 /** Gateway setup and owner controls stay in Settings; engineering runs automatically when ready. */
 @Composable
 internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileUid: String? = null, initialPairingLink: String? = null, model: GatewayControlViewModel = hiltViewModel()) {
+    if (initialPairingLink != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Connect your PC") },
+            text = { Text("Enable Open Network mode on Windows Gateway, then add its address here.") },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+        )
+        return
+    }
+
     val profiles by model.profiles.collectAsStateWithLifecycle()
     val states by model.states.collectAsStateWithLifecycle()
     val automatic by model.automatic.collectAsStateWithLifecycle()
@@ -109,6 +118,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         }
     }
     val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
+    val sharedConnections by model.sharedConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     val codePrompt by model.codePrompt.collectAsStateWithLifecycle()
@@ -171,7 +181,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         Text("Gateway", style = MaterialTheme.typography.headlineSmall)
                         Text(
                             when {
-                                waiting -> "Pairing…"
+                                waiting -> "Checking connection…"
                                 busy -> "Checking connection…"
                                 profile != null && connected == profile.uid -> "Connected · ${profile.name}"
                                 profile != null -> profile.name
@@ -200,14 +210,6 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         else -> null
                     }
                     if (notice != null) GatewayConnectionNotice(notice)
-                    if (pending != null && profile != null && readingFirstSettings) {
-                        GatewayApprovedOfflinePanel(profile, busy, retry = { model.refresh(profile, forceNetwork = true) }, leave = { model.leaveApprovedPc(profile) })
-                        return@content
-                    }
-                    if (waiting && profile != null && state != null) {
-                        GatewayApprovalPanel(profile, state, busy) { model.cancelPairing(profile, state.deviceFingerprint) }
-                        return@content
-                    }
                     if (profiles.isNotEmpty() && !addConnection && initialPairingLink == null && profile == null) {
                         GatewaySavedConnections(profiles, busy) { pc ->
                             selected = pc.uid
@@ -248,7 +250,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                     }
                     if (profile == null) {
                         if (initialPairingLink == null) {
-                            GatewaySetupHeading("Pair your PC", "Open Windows Gateway on the same private Wi-Fi. Select your PC here, then approve the request on Windows.")
+                            GatewaySetupHeading("Connect your PC", "Open Windows Gateway in Open Network mode on your trusted network. Select your PC or enter its address.")
                             if (automatic != null) {
                                 NearbyGatewayPicker(automatic == true, busy) { pc, useCode ->
                                     permissionDenied = false
@@ -271,7 +273,14 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                     val unpaired = state?.phase == GatewayControlPhase.UNPAIRED && initialPairingLink == null
                     val admission = direct[profileKey]?.takeIf { unpaired }
                     val overview = overviews[profileKey]?.takeIf { unpaired }
-                    GatewayPcSummary(profile, state, admission != null)
+                    val shared = profileKey in sharedConnections
+                    GatewayPcSummary(profile, state, admission != null, shared = shared)
+                    if (shared && initialPairingLink == null) {
+                        Text("Connected through the trusted network. Chat and Image Studio can use this PC without a key or pairing.")
+                        GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
+                        TextButton(onClick = { model.refresh(profile, forceNetwork = true) }, enabled = !busy) { Text("Refresh connection") }
+                        return@content
+                    }
                     if (state == null && initialPairingLink == null) {
                         TextButton(onClick = { model.refresh(profile, forceNetwork = true) }, enabled = !busy) { Text("Check connection") }
                         return@content
@@ -321,9 +330,6 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
             }
         }
     }
-    codePrompt?.let { prompt ->
-        GatewayPairingCodeDialog(prompt, busy, error, model::dismissPairingCode) { code -> model.submitPairingCode(prompt, code) }
-    }
 }
 
 private val sharedSettingLabels = listOf(
@@ -362,8 +368,6 @@ private fun GatewayNetworkOverview(overview: JsonObject) {
 
 @Composable
 private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayControlState, busy: Boolean, model: GatewayControlViewModel, initialPairingLink: String? = null) {
-    var pairLink by remember(profile.uid, initialPairingLink) { mutableStateOf(initialPairingLink.orEmpty()) }
-    var showPairing by remember(profile.uid, initialPairingLink) { mutableStateOf(initialPairingLink != null && !state.writable) }
     var engineeringConfirmation by remember(profile.uid) { mutableStateOf(false) }
     var revokeConfirmation by remember(profile.uid) { mutableStateOf(false) }
     val snapshot = state.snapshot
@@ -376,40 +380,8 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
             draftRevision = null
         }
     }
-    LaunchedEffect(state.writable) {
-        if (state.writable) {
-            showPairing = false
-            pairLink = ""
-        }
-    }
     val live = state.writable && !busy
-    if (!showPairing && state.phase in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED)) {
-        TextButton(onClick = { showPairing = true }, enabled = !busy) { Text("Use an invitation link") }
-    }
-    if (showPairing) {
-        Text("Paste the invitation from the PC’s device access settings.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
-            pairLink,
-            { if (it.length <= 4096) pairLink = it },
-            label = { Text("Connection link") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth().testTag("gateway_pairing_link"),
-            enabled = !busy
-        )
-        val preview = remember(pairLink) { runCatching { GatewayPairingLink.parse(pairLink, System.currentTimeMillis() / 1000) }.getOrNull() }
-        preview?.let {
-            Text(it.endpoint, style = MaterialTheme.typography.bodySmall)
-        }
-        Row {
-            OutlinedButton(onClick = {
-                val submitted = pairLink
-                pairLink = ""
-                showPairing = false
-                model.pair(profile, submitted)
-            }, enabled = preview != null && !busy) { Text("Connect") }
-        }
-    }
-    if (state.phase == GatewayControlPhase.STALE && !showPairing) {
+    if (state.phase == GatewayControlPhase.STALE) {
         TextButton(onClick = { model.refresh(profile) }) { Text("Reconnect") }
     }
     if (snapshot != null && state.phase !in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.PAIRING)) {
@@ -880,17 +852,18 @@ internal fun gatewayDownloadNotice(report: JsonObject, packageId: String, testOn
 }
 
 @Composable
-private fun GatewayMarketplaceCard(
+internal fun GatewayMarketplaceCard(
     profile: PlatformV2,
     snapshot: GatewayControlSnapshot,
     model: GatewayControlViewModel,
     writable: Boolean,
-    busy: Boolean
+    busy: Boolean,
+    downloadsOnly: Boolean = false
 ) {
     val lifecycle = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var browsing by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(downloadsOnly) }
     var catalog by remember { mutableStateOf<JsonObject?>(null) }
     var loading by remember { mutableStateOf(false) }
     var reconcile by remember { mutableStateOf(false) }
@@ -938,7 +911,7 @@ private fun GatewayMarketplaceCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Gateway Marketplace", style = MaterialTheme.typography.titleLarge)
             Text("Install on ${profile.name}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-            if (snapshot.offersPlugins) {
+            if (!downloadsOnly && snapshot.offersPlugins) {
                 Text("Choose a starter pack or try an individual tool. These plugins are already bundled with Gateway.", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton({ browsing = true }, enabled = live, modifier = Modifier.testTag("gateway_browse_plugins")) { Text("Browse plugins and packs") }
                 if (browsing) GatewayPluginMarket(profile, snapshot, model, writable) { browsing = false }
@@ -946,7 +919,7 @@ private fun GatewayMarketplaceCard(
             }
             Text("Web & PDF", style = MaterialTheme.typography.titleMedium)
             Text("Docker Desktop downloads and tests each selection on the PC. Sizes are approximate.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { expanded = !expanded }, enabled = live || expanded) { Text(if (expanded) "Hide downloads" else "Browse downloads") }
+            if (!downloadsOnly) TextButton(onClick = { expanded = !expanded }, enabled = live || expanded) { Text(if (expanded) "Hide downloads" else "Browse downloads") }
             if (expanded) {
                 if (installing || loading && catalog == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (writable) notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }

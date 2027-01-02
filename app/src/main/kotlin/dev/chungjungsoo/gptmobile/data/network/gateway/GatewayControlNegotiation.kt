@@ -79,7 +79,16 @@ internal class GatewayControlNegotiation(
         val capability = try {
             val attempt = cache.getOrLoad(identity, forceRefresh = resume != null || pinned) {
                 try {
-                    readCapabilitiesWithRecovery(route, permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), pinned)?.also {
+                    val probeConfig = permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection)
+                    val rememberedUnsupported = GatewaySurfacePolicy.shared.rememberedStatus(
+                        GatewaySurfacePolicy.identity(probeConfig),
+                        GatewaySurfacePolicy.Surface.CAPABILITIES
+                    )
+                    // A previously identified Gateway may have restarted or upgraded.
+                    // Recheck a cached unsupported endpoint when the negotiation cache expires.
+                    val recheck = rememberedUnsupported != null &&
+                        (knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || pinned || resume != null)
+                    readCapabilitiesWithRecovery(route, probeConfig, pinned || recheck)?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
                     }?.let { CapabilityAttempt(capabilities = it) }
                 } catch (failure: GatewayCapabilityDiscoveryException) {
@@ -95,7 +104,13 @@ internal class GatewayControlNegotiation(
         }
         // Discovery can observe gateway identity even when its capability endpoint rejects the request.
         if (capability == null && (config.gatewayExclusiveLevel != null || resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
-            throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.",
+                httpStatus = GatewaySurfacePolicy.shared.rememberedStatus(
+                    GatewaySurfacePolicy.identity(permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection)),
+                    GatewaySurfacePolicy.Surface.CAPABILITIES
+                )
+            )
         }
         if (photoCount > 0 &&
             (
@@ -158,16 +173,34 @@ internal class GatewayControlNegotiation(
         }
         val marketplace = verifiedTurn?.marketplace
         // Negotiate once before creating the durable command. Never retry an admitted POST at another level.
-        val level = if (config.gatewayExclusiveLevel == "ultra" &&
-            (photoCount > 0 || capability?.supportsFeature(GATEWAY_WEB_ULTRA) != true)
+        val level = if (config.gatewayExclusiveLevel == "medium" &&
+            config.requestedIntelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST &&
+            photoCount == 0 &&
+            capability?.supportsFeature("exclusive_fast_v1") == true
+        ) {
+            "fast"
+        } else if (config.gatewayExclusiveLevel == "ultra" &&
+            (photoCount > 0 || capability?.supportsFeature(GATEWAY_WEB_ULTRA) != true && capability?.supportsFeature("gateway_reasoning_v2") != true)
         ) {
             "pro"
+        } else if (config.gatewayExclusiveLevel == "fast" &&
+            capability?.supportsFeature("gateway_reasoning_v2") != true &&
+            capability?.supportsFeature("exclusive_fast_v1") != true
+        ) {
+            "medium" // Legacy gateways use this name for their lowest nonzero level.
         } else {
             config.gatewayExclusiveLevel
         }
+        val webFilters = if (verifiedTurn != null && capability?.supportsFeature("web_performance_v1") == true) {
+            (verifiedTurn.webFilters ?: GatewayWebFilters()).copy(
+                retainPerformance = dev.chungjungsoo.gptmobile.data.research.searchPerformanceRetentionAllowed()
+            )
+        } else {
+            verifiedTurn?.webFilters
+        }
         return permitted.copy(
             gatewayExclusiveLevel = level,
-            gatewayWebFilters = verifiedTurn?.webFilters?.negotiated(capability?.webFilterCapabilities.orEmpty()),
+            gatewayWebFilters = webFilters?.negotiated(capability?.webFilterCapabilities.orEmpty()),
             gatewayPhotoCount = photoCount,
             gatewayMarketplace = marketplace,
             gatewayMarketplaceCallLimit = exclusive?.marketplaceCallLimit?.takeIf { marketplace != null },

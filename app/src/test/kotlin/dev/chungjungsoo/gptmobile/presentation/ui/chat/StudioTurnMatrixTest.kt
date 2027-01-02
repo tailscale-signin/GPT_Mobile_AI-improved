@@ -38,7 +38,7 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         @Parameterized.Parameters(name = "{0} / {1}")
         fun cases(): List<Array<String>> = StudioSurface.entries.flatMap { mode ->
             IntelligenceEffort.entries.map { effort -> arrayOf(mode.name, effort.name) }
-        }.also { assertEquals(54, it.size) }
+        }.also { assertEquals(63, it.size) }
     }
 
     @Test fun freeProfileHonorsChatEffortAndPrivateDeviceOnlyRouting() {
@@ -57,7 +57,27 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         val model = if (offline) StudioModel(StudioRoute.DEVICE, "local", "Local") else renderer
         assertEquals(if (offline) null else renderer.key, form.key)
         assertEquals(model.route, form.route)
-        assertEquals(StudioQuality.entries[effort.ordinal], form.quality)
+        val expectedQuality = when (effort) {
+            IntelligenceEffort.INSTANT -> StudioQuality.INSTANT
+            IntelligenceEffort.FAST -> StudioQuality.FAST
+            IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> StudioQuality.BALANCED
+            IntelligenceEffort.DEEP -> StudioQuality.ADVANCED
+            IntelligenceEffort.PRO -> StudioQuality.PRO
+            IntelligenceEffort.ULTRA -> StudioQuality.ULTRA
+        }
+        assertEquals(expectedQuality, form.quality)
+        val mesh = MeshDraft(options = MeshOptions(seed = 91, pbr = false))
+        val meshOptions = turn.meshQuality(mesh).options
+        assertEquals(91, meshOptions.seed)
+        assertFalse(meshOptions.pbr)
+        assertEquals(
+            when (effort) {
+                IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 3000
+                IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> 20000
+                IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 100000
+            },
+            meshOptions.faces
+        )
         assertEquals("A stone gate", form.prompt)
         StudioPolicy.validate(form.request(model), offline)
         draft.configure(form.copy(quality = StudioQuality.FAST))

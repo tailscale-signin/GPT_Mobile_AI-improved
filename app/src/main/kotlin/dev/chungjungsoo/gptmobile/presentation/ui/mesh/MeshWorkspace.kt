@@ -287,7 +287,7 @@ internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: (
             engine?.cloud == false -> "Refresh Gateway"
             else -> "Check Gateway"
         },
-        caption = if (generate) "Local PC · One photo · TRELLIS.2" else "Local PC · Blender",
+        caption = if (generate) "Local PC · One photo · 3D models" else "Local PC · Blender",
         selected = engine?.cloud == false,
         remote = false,
         onClick = gateway

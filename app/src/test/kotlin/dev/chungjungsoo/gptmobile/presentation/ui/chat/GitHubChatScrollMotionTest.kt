@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.foundation.MutatePriority
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -51,13 +50,6 @@ class GitHubChatScrollMotionTest {
     private fun position(state: LazyListState) =
         "item=${state.firstVisibleItemIndex}, offset=${state.firstVisibleItemScrollOffset}, forward=${state.canScrollForward}, scrolling=${state.isScrollInProgress}, clock=${compose.mainClock.currentTime}"
 
-    @Test fun ordinaryCombinedAndGatewayChatsShareMeasuredFollowWithoutPromptPinning() {
-        assertEquals(GitHubScrollMode.FOLLOW_BOTTOM, universalChatScrollMode(false, GitHubScrollMode.PIN_PROMPT, true))
-        assertEquals(GitHubScrollMode.USER_HISTORY, universalChatScrollMode(false, GitHubScrollMode.FOLLOW_BOTTOM, false))
-        assertEquals(GitHubScrollMode.PIN_PROMPT, universalChatScrollMode(true, GitHubScrollMode.PIN_PROMPT, true))
-        assertEquals(GitHubScrollMode.USER_HISTORY, universalChatScrollMode(true, GitHubScrollMode.USER_HISTORY, true))
-    }
-
     @Test fun changedIntentStopsAnActivePromptAnimationAndOnlyANewRequestReanchors() {
         lateinit var state: LazyListState
         var request by mutableIntStateOf(0)
@@ -98,7 +90,7 @@ class GitHubChatScrollMotionTest {
         }
     }
 
-    @Test fun previewGrowthUsesTheFullSmoothFollowDuration() {
+    @Test fun growthGlidesIntoViewInsteadOfJumping() {
         lateinit var state: LazyListState
         var height by mutableStateOf(600.dp)
         compose.setContent {
@@ -108,7 +100,7 @@ class GitHubChatScrollMotionTest {
                     item { Spacer(Modifier.height(height)) }
                     item { Spacer(Modifier.height(1.dp)) }
                 }
-                ChatBottomAutoScroller(state, isEnabled = true, githubMotion = true)
+                FollowLatest(state)
             }
         }
         compose.waitForIdle()
@@ -118,7 +110,7 @@ class GitHubChatScrollMotionTest {
         advanceFrames(300)
         compose.runOnIdle {
             assertTrue(state.firstVisibleItemScrollOffset > initial)
-            assertTrue("Follow should still be moving before 1500ms", state.canScrollForward)
+            assertTrue("A screenful must not arrive at once", state.canScrollForward)
         }
         advanceFrames(1400)
         compose.runOnIdle { assertFalse("Follow should reach the measured footer", state.canScrollForward) }
@@ -135,7 +127,7 @@ class GitHubChatScrollMotionTest {
                     item(key = "response") { Spacer(Modifier.height(height)) }
                     item(key = "chat-bottom-anchor") { Spacer(Modifier.height(1.dp)) }
                 }
-                ChatBottomAutoScroller(state, isEnabled = following, githubMotion = true)
+                FollowLatest(state, following)
             }
         }
         compose.waitForIdle()
@@ -176,23 +168,12 @@ class GitHubChatScrollMotionTest {
         compose.setContent {
             state = rememberLazyListState()
             scope = rememberCoroutineScope()
-            val dragging by state.interactionSource.collectIsDraggedAsState()
             Box(Modifier.size(320.dp, 300.dp)) {
                 LazyColumn(state = state, contentPadding = PaddingValues(top = 20.dp, bottom = 60.dp)) {
                     item { Spacer(Modifier.height(600.dp)) }
                     item(key = "chat-bottom-anchor") { Spacer(Modifier.height(1.dp)) }
                 }
-                ChatBottomAutoScroller(
-                    state,
-                    isEnabled = shouldAutoScrollToBottom(
-                        isFollowing = following,
-                        isUserDragging = dragging,
-                        isScrollInProgress = state.isScrollInProgress,
-                        isScrollingAway = state.lastScrolledBackward,
-                        followIntentIsExplicit = true
-                    ),
-                    githubMotion = true
-                )
+                FollowLatest(state, following)
             }
         }
         compose.waitForIdle()
@@ -232,11 +213,7 @@ class GitHubChatScrollMotionTest {
         }
     }
 
-    @Test fun viewportChangesKeepTheGitHubFooterAtTheBottomOnlyWhileFollowing() = assertViewportChangesRespectFollowIntent(githubMotion = true)
-
-    @Test fun viewportChangesKeepTheOrdinaryChatFooterAtTheBottomOnlyWhileFollowing() = assertViewportChangesRespectFollowIntent(githubMotion = false)
-
-    private fun assertViewportChangesRespectFollowIntent(githubMotion: Boolean) {
+    @Test fun viewportChangesKeepTheFooterAtTheBottomOnlyWhileFollowing() {
         lateinit var state: LazyListState
         lateinit var scope: CoroutineScope
         var bottomPadding by mutableStateOf(60.dp)
@@ -250,7 +227,7 @@ class GitHubChatScrollMotionTest {
                     item { Spacer(Modifier.height(600.dp)) }
                     item(key = "chat-bottom-anchor") { Spacer(Modifier.height(1.dp)) }
                 }
-                ChatBottomAutoScroller(state, isEnabled = following, githubMotion = githubMotion)
+                FollowLatest(state, following)
             }
         }
         compose.waitForIdle()

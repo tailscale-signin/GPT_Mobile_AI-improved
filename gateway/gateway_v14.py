@@ -196,8 +196,12 @@ def image_authorized(principal):
     return principal != 'network:shared' and principal_can_chat(config, principal, runtime.device_store)
 
 
-install_image_routes(app, runtime, image_authorized)
-install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or image_authorized(principal))
+if config.mode == 'open_network' and os.getenv('GATEWAY_DESKTOP_ROOT'):
+    from desktop.gateway_plugins import install_offline_tools
+    install_offline_tools(app, config, os.environ['GATEWAY_DESKTOP_ROOT'], runtime.gateway_conversations.gateway_id)
+install_image_routes(app, runtime, lambda principal: (config.mode == "open_network" and principal.startswith("network:image:")) or image_authorized(principal))
+install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or
+    (config.mode == 'open_network' and principal.startswith('network:mesh:')) or image_authorized(principal))
 install_unreal_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or (
     principal.startswith('paired:') and image_authorized(principal)))
 from v14.maintenance import install_maintenance
@@ -465,7 +469,7 @@ def capabilities(model=""):
                                     mutation_identity_preconditions_v1=True,
                                     retrieval_local_only=True,
                                     copilot_cloud_tasks_v1=gateway_id is not None,
-                                    ordinary_conversation_retention_v1=True, durable_benchmarks_v1=gateway_id is not None, **{key: gateway_id is not None for key in FEATURES})})
+                                    ordinary_conversation_retention_v1=True, gateway_reasoning_v2=gateway_id is not None, durable_benchmarks_v1=gateway_id is not None, **{key: gateway_id is not None for key in FEATURES})})
     result['accepted_request_headers'].extend(['X-Gateway-Profile-ID', 'X-Gateway-Profile-Name-Base64', 'X-Gateway-Conversation-Retention', *MUTATION_IDENTITY_HEADERS])
     result['endpoints'].update(identity='/gateway/identity', job_catalog='/gateway/job-catalog', conversations='/gateway/conversations', conversation_messages='/gateway/conversations/{conversation_id}/messages', command='/gateway/commands/{command_id}', model_prepare='/gateway/models/prepare', conversation_metadata='/gateway/conversations/{conversation_id}/metadata', saved_messages='/gateway/saved-messages', message_bookmark='/gateway/conversations/{conversation_id}/bookmarks/{message_id}', benchmarks='/gateway/benchmarks')
     result['endpoints'].update(copilot_capabilities='/gateway/engineering/copilot/capabilities', copilot_tasks='/gateway/engineering/copilot/tasks', copilot_task='/gateway/engineering/copilot/tasks/{task_id}')
@@ -541,7 +545,11 @@ async def ready(model: str = "", required_tools: str = ""):
             result['ready'] = False
             result['reasonCode'] = 'REQUIRED_TOOLS_UNAVAILABLE'
             result['retryable'] = result.get('retryable', False) or result['taskReadiness']['retryable']
-    return JSONResponse(result, status_code=200 if result['ready'] else 503)
+    # HTTP readiness describes the Gateway. The body separately reports
+    # inference readiness, including missing or sleeping selected models.
+    # Explicit tool requirements remain part of the requested readiness check.
+    tools_ready = not required or result.get('taskReadiness', {}).get('ready') is True
+    return JSONResponse(result, status_code=200 if result.get('gatewayReady') and tools_ready else 503)
 
 
 @app.get('/models')

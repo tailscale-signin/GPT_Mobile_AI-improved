@@ -55,7 +55,12 @@ data class AssistPreferences(
     val voiceQuietStart: Int = 22,
     val voiceQuietEnd: Int = 8,
     val voiceMuted: List<String> = emptyList(),
-    val voicePopups: Boolean = true
+    val voicePopups: Boolean = true,
+    val studioUpdates: Boolean = false,
+    val githubUpdates: Boolean = false,
+    val gpuMemoryGB: Int = 0,
+    val searchConnection: String = "",
+    val videoUpdates: Boolean = false
 )
 
 @Serializable
@@ -77,7 +82,10 @@ data class AssistFollow(
     val recentHeadlines: List<String> = emptyList(),
     val snoozedUntil: Long = 0L,
     val boosted: Boolean = false,
-    val retryAt: Long = 0L
+    val retryAt: Long = 0L,
+    val intervalHours: Int = 168,
+    val scheduledAt: Long = 0L,
+    val failures: Int = 0
 ) {
     val learned: Boolean get() = sourceChat > 0 && !pinned
     val finished: Boolean get() = !pinned && finals.size >= limit
@@ -103,7 +111,12 @@ data class AssistHighlight(
     val publishedDate: String = "",
     val aiWritten: Boolean = false,
     val checkedAt: Long = 0L,
-    val replyRevision: String = ""
+    val replyRevision: String = "",
+    val previousTitle: String = "",
+    val previousDetail: String = "",
+    val previousUrl: String = "",
+    val previousDate: String = "",
+    val savedOnly: Boolean = false
 ) {
     val deliveryKey: String get() = deliveryId.ifBlank { id }
 }
@@ -123,5 +136,12 @@ data class AssistFeedState(
     val patterns: List<AssistPatternEvent> = emptyList(),
     val declinedPatterns: Set<String> = emptySet(),
     val preferredInterest: String = "",
-    val voiceHistory: List<VoiceHighlightReceipt> = emptyList()
+    val voiceHistory: List<VoiceHighlightReceipt> = emptyList(),
+    val requested: List<String> = emptyList(),
+    val activity: List<AssistCheck> = emptyList(),
+    val bookmarks: List<String> = emptyList(),
+    val localRetryAt: Long = 0L,
+    val localFailures: Int = 0,
+    val automaticResumeAt: Long = 0L,
+    val pendingAlerts: List<AssistAlert> = emptyList()
 )

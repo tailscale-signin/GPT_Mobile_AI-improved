@@ -28,7 +28,7 @@ internal class InstantAnswerBudget(private val now: () -> Long = System::nanoTim
     }
 
     companion object {
-        const val INSTRUCTION = "\nFor this short Instant answer, lead with the answer or a needed clarification. Finish within about 120 to 200 words or fewer. Skip optional exhaustive research, URLs and post-answer suggestions. No tools are attached. Do not imply live verification. Close any optional visual and all Markdown. Preserve explicit user requirements."
+        const val INSTRUCTION = "\nFor this short Instant answer, lead with the answer or a needed clarification. For ordinary questions, answer in one to three short sentences, normally under 60 words. Put the decisive fact first; stop as soon as the request is satisfied. Skip optional background, exhaustive research, URLs, headings and post-answer suggestions. No tools are attached. Do not imply live verification. Close any optional visual and all Markdown. Preserve explicit user requirements."
         private val more = Regex("""(?i)\b(?:detailed|comprehensive|complete|entire|every|all|essay|chapter|report|research|sources?|citations?|code|implement|write|story|continue|expand|rewrite|previous|above|attached|file|long|verbatim|step.by.step|latest|today|current)\b|[`\n]""")
         private val standalone = Regex("""(?i)^(?:(?:give me |tell me |explain |describe |summarize )?(?:a |the )?history of |what (?:is|was|are) |who (?:is|was) )[\p{L}\p{N} ,'’-]{2,160}[?.!]?$""")
         private val referential = Regex("""(?i)\b(?:that|it|this|these|they|them|their|those|my|our|its|his|her|he|she|same)\b""")
@@ -38,6 +38,19 @@ internal class InstantAnswerBudget(private val now: () -> Long = System::nanoTim
         fun reserveReasoning(effort: IntelligenceEffort, request: String, profileReasoning: Boolean, hasReasoningPreference: Boolean): Boolean =
             effort == IntelligenceEffort.INSTANT &&
                 (simple(request) || (profileReasoning || hasReasoningPreference) && IntelligenceExecutionPolicy.briefLookup(request.trim()))
+
+        /** A short visible answer does not imply a short total completion on shared-token routes.
+         * Keep the latency hint on the visible portion and stay inside the original admission. */
+        fun writerTokens(admitted: Int, compactLookup: Boolean, slowLookup: Boolean, sharedCompletion: Boolean): Int {
+            val visible = when {
+                !compactLookup -> 512
+                slowLookup -> 192
+                else -> 256
+            }
+            val ceiling = IntelligenceEffort.INSTANT.budget.output
+            val reserve = if (sharedCompletion) ceiling / 2 else 0
+            return minOf(admitted.takeIf { it > 0 } ?: ceiling, ceiling, visible + reserve)
+        }
 
         fun simple(request: String): Boolean = request.length in 3..320 &&
             !more.containsMatchIn(request) &&

@@ -305,6 +305,18 @@ class GatewayEngineeringSubmissionTest {
         }
     }
 
+    @Test fun ultraDisabledWhilePendingBlocksTheFirstPost() = runTest {
+        rejectedAdmission("PENDING", "REJECTED:403", expectedUnknown = false, team = true, ultraEnabled = false)
+    }
+
+    @Test fun gatewayLosingTeamSupportCannotSilentlyDowngradeASavedRequest() = runTest {
+        rejectedAdmission("PENDING", "REJECTED:403", expectedUnknown = false, team = true, protocol = 0)
+    }
+
+    @Test fun supportedUltraDispatchKeepsItsRequestAndOriginalAdmission() = runTest {
+        rejectedAdmission("PENDING", "REJECTED:409", expectedUnknown = false, team = true)
+    }
+
     @Test fun rejectedFirstAdmissionIsNotObservedAsUnconfirmedRunningWork() = runTest {
         rejectedAdmission("PENDING", "REJECTED:409", expectedUnknown = false)
     }
@@ -673,8 +685,24 @@ class GatewayEngineeringSubmissionTest {
         return GatewayEngineeringBinding(originalGateway.uid, originalGateway.apiUrl, GatewayEngineeringRequest("owner/repo", "work", "main", "Inspect", selected.model, chatId = 8, requestId = "command", profileId = selected.uid, executionBindingId = admission.bindingId, taskScope = "read"), principalId = "owner", executionSelection = selection, executionAdmission = admission, gatewayId = "gateway")
     }
 
-    private suspend fun rejectedAdmission(initial: String, expectedState: String, expectedUnknown: Boolean, selectionChanged: Boolean = false, bindingRejected: Boolean = false) {
-        val binding = retainedBinding()
+    private suspend fun rejectedAdmission(
+        initial: String,
+        expectedState: String,
+        expectedUnknown: Boolean,
+        selectionChanged: Boolean = false,
+        bindingRejected: Boolean = false,
+        team: Boolean = false,
+        ultraEnabled: Boolean = true,
+        protocol: Int = 1
+    ) {
+        val saved = retainedBinding()
+        val binding = if (team) saved.copy(request = saved.request.copy(engineeringTeamProtocol = 1)) else saved
+        if (team) {
+            coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(
+                githubProfileOverrides = mapOf(selected.uid to GitHubChatProfileOverride(githubTools = true)),
+                ultraIntelligenceEnabled = ultraEnabled
+            )
+        }
         val selection = requireNotNull(binding.executionSelection)
         val admission = requireNotNull(binding.executionAdmission)
         var admissionState = initial
@@ -683,7 +711,7 @@ class GatewayEngineeringSubmissionTest {
         coEvery { store.admissionState("command") } answers { admissionState }
         coEvery { store.markAdmission("command", any()) } answers { admissionState = secondArg() }
         coEvery { client.principal(any(), requireReady = false, forceRefresh = any()) } returns "owner"
-        coEvery { client.capabilities(any(), any()) } returns capability
+        coEvery { client.capabilities(any(), any()) } returns capability.copy(engineeringTeamProtocol = if (team) protocol else 0)
         coEvery { history.command(any(), "command") } returns null
         coEvery { history.observeCommand(any(), "command") } returns null
         coEvery { client.bindingCapabilities(any(), selection, admission.bindingId) } returns admission
@@ -702,7 +730,7 @@ class GatewayEngineeringSubmissionTest {
         }
         assertEquals(expectedState, admissionState)
         repository.observe("command")
-        coVerify(exactly = if (selectionChanged || bindingRejected) 0 else 1) { client.create(any(), any()) }
+        coVerify(exactly = if (selectionChanged || bindingRejected || team && (!ultraEnabled || protocol != 1)) 0 else 1) { client.create(any(), any()) }
         coVerify(exactly = 1) { history.command(any(), "command") }
         coVerify(exactly = if (expectedUnknown || bindingRejected) 1 else 0) { history.observeCommand(any(), "command") }
     }

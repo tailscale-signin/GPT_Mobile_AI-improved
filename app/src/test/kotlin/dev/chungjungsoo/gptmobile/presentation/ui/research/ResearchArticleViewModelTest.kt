@@ -122,7 +122,7 @@ class ResearchArticleViewModelTest {
     private val examiner = dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(uid = "examiner", name = "Selected Examiner", model = "known")
     private fun installConsentState(): () -> AppFeatureSettings {
         var saved = AppFeatureSettings().withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH, true).withProfileToolPluginEnabled(examiner.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH, true)
-        saved = saved.copy(profileBehavior = saved.profileBehavior + (examiner.uid to saved.profileBehavior.getValue(examiner.uid).copy(academicSourcesAllowed = false)))
+        saved = saved.copy(profileBehavior = saved.profileBehavior + (examiner.uid to dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings(academicSourcesAllowed = false)))
         coEvery { settings.fetchPlatformV2s() } returns listOf(examiner)
         coEvery { settings.getFeatureSettings() } coAnswers { saved }
         coEvery { settings.mutateFeatureSettings(any()) } coAnswers { firstArg<(AppFeatureSettings) -> AppFeatureSettings>().invoke(saved).also { saved = it } }

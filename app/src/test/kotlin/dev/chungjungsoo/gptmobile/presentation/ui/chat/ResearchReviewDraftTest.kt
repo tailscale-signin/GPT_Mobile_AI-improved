@@ -21,7 +21,7 @@ class ResearchReviewDraftTest {
     private val draft = ResearchReviewDraft(question)
 
     @Test fun eachEffortScopeAndFormatPreservesEditedQuestionIdentityAndDeadline() {
-        val targets = listOf(2, 5, 10, 30, 100, 100)
+        val targets = listOf(2, 5, 10, 30, 100, 100, 8)
         val limits = ResearchIntelligenceSettings(wallDeadlineSeconds = 1200)
         assertEquals(targets.size, IntelligenceEffort.entries.size)
         IntelligenceEffort.entries.forEachIndexed { i, level ->

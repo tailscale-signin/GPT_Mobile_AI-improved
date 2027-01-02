@@ -27,6 +27,49 @@ import org.junit.Test
 class OpenRouterTurnReasoningTest {
     private val advertised = OpenRouterCatalogLimits.Limits(32768, 8192, reasoningControlAdvertised = true, reasoningEfforts = setOf("minimal", "low", "medium", "high", "xhigh"))
 
+    @Test fun catalogAliasSerializesInstantAndShortReviewControlsAfterPrivacyPreferencesAreMerged() {
+        val alias = "~fixture/flash-latest"
+        val endpoint = "https://openrouter.ai/api/v1"
+        OpenRouterCatalogLimits.remember(
+            listOf(
+                OpenRouterModelItem(
+                    alias,
+                    supportedParameters = listOf("reasoning"),
+                    reasoning = OpenRouterReasoningCapabilities(mandatory = false, supportedEfforts = listOf("none", "low", "high", "max"))
+                )
+            )
+        )
+        val preferences = OpenRouterProviderRouting(allowFallbacks = false, zdr = true, dataCollection = "deny")
+        for (effort in IntelligenceEffort.orderedLevels) {
+            val primary = RequestConstraints(
+                intelligenceEffort = effort,
+                reasoningModeOverride = ReasoningMode.AUTO,
+                profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.LEGACY_PROFILE),
+                allowTools = false,
+                maxOutputTokens = 4096
+            )
+            val constraints = if (effort == IntelligenceEffort.INSTANT) primary else primary.forRole("intelligence-review").copy(maxOutputTokens = 2048)
+            val route = OpenRouterTurnRouting.resolve(preferences, alias, endpoint, constraints, emptyList(), null)
+            val control = OpenRouterTurnReasoning.request(true, constraints, route.reasoningLimits(endpoint, alias, null), route.fallbackModels.isNotEmpty())
+            val wire = Json.encodeToString(
+                ChatCompletionRequest.serializer(),
+                ChatCompletionRequest(alias, listOf(ChatMessage(Role.USER)), provider = route.provider, maxTokens = constraints.maxOutputTokens, reasoning = control)
+            )
+            val receipt = ReasoningControlReceipt.fromPayload(
+                wire,
+                ProviderRequestConfig(endpoint, null, providerType = "OPENROUTER", selectedModel = alias, requestedIntelligenceEffort = effort, requestRole = constraints.requestRole ?: "primary")
+            )
+            assertEquals(effort.name, "reasoning.effort=none", receipt.transmittedControl)
+            assertEquals("AVAILABLE", receipt.decision?.catalogStatus)
+            assertEquals(JsonNull, receipt.evidence()["effective_reasoning"])
+            assertEquals(true, route.provider.zdr)
+            assertEquals("deny", route.provider.dataCollection)
+            assertEquals(false, route.provider.allowFallbacks)
+            assertNull(route.provider.sort)
+            assertEquals(JsonPrimitive(alias), (Json.parseToJsonElement(wire) as JsonObject)["model"])
+        }
+    }
+
     @Test fun sortedSingleModelSerializesSliderAtEveryLevelAndKeepsTheAcceptedPolicy() {
         val model = "fixture/slider"
         val endpoint = "https://openrouter.ai/api/v1"
@@ -35,9 +78,10 @@ class OpenRouterTurnReasoningTest {
         val connection = OpenRouterProviderRouting(zdr = true, dataCollection = "deny")
         val policy = OpenRouterPolicy.resolve(connection, overrides)
         val choices = listOf("minimal", "low", "medium", "high", "xhigh", "max")
+        val expected = listOf("minimal", "low", "medium", "medium", "high", "xhigh", "max")
         val capability = OpenRouterReasoningCapabilities(supportedEfforts = choices, mandatory = true)
         OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem(model, supportedParameters = listOf("reasoning"), reasoning = capability)))
-        for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
+        for ((index, effort) in IntelligenceEffort.orderedLevels.withIndex()) {
             val constraints = RequestConstraints(
                 intelligenceEffort = effort,
                 maxOutputTokens = 4096,
@@ -58,7 +102,7 @@ class OpenRouterTurnReasoningTest {
             val wire = Json.encodeToString(ChatCompletionRequest.serializer(), request)
             val config = ProviderRequestConfig(endpoint, null, providerType = "OPENROUTER", selectedModel = model, requestedIntelligenceEffort = effort, reasoningCapabilityRouting = profile)
             val receipt = ReasoningControlReceipt.fromPayload(wire, config)
-            assertEquals(effort.name, "reasoning.effort=${choices[index]}", receipt.transmittedControl)
+            assertEquals(effort.name, "reasoning.effort=${expected[index]}", receipt.transmittedControl)
             assertEquals("AVAILABLE", receipt.decision?.catalogStatus)
             assertEquals(JsonNull, receipt.evidence()["effective_reasoning"])
             assertEquals(policy, route.provider)
@@ -106,7 +150,7 @@ class OpenRouterTurnReasoningTest {
         val google = advertised.copy(reasoningEfforts = setOf("low", "high"), reasoningMandatory = true)
         val optional = advertised.copy(reasoningEfforts = setOf("none", "low", "high"), reasoningMandatory = false)
         val binary = advertised.copy(reasoningEfforts = emptySet(), reasoningObjectAdvertised = true, reasoningMandatory = false)
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val selected = RequestConstraints(intelligenceEffort = effort, reasoningModeOverride = ReasoningMode.AUTO)
             val primary = selected.copy(maxOutputTokens = 1024)
             val review = selected.forRole("intelligence-review").copy(maxOutputTokens = 2048)
@@ -126,10 +170,10 @@ class OpenRouterTurnReasoningTest {
         }
     }
 
-    @Test fun explicitOnAndFollowSliderSelectFiveSupportedIntensitiesEvenAfterLegacyOff() {
+    @Test fun explicitOnAndFollowSliderMapAllSevenLevelsEvenAfterLegacyOff() {
         for (mode in listOf(ReasoningMode.AUTO, ReasoningMode.ON)) {
             for (legacy in listOf(false, true)) {
-                val controls = IntelligenceEffort.entries.map { effort ->
+                val controls = IntelligenceEffort.orderedLevels.map { effort ->
                     val constraints = RequestConstraints(
                         intelligenceEffort = effort,
                         reasoningModeOverride = mode,
@@ -137,7 +181,7 @@ class OpenRouterTurnReasoningTest {
                     )
                     OpenRouterTurnReasoning.request(legacy, constraints, advertised, false)?.effort
                 }
-                assertEquals(listOf("minimal", "low", "medium", "high", "xhigh", "xhigh"), controls)
+                assertEquals(listOf("minimal", "low", "medium", "medium", "high", "xhigh", "xhigh"), controls)
             }
         }
     }
@@ -163,12 +207,23 @@ class OpenRouterTurnReasoningTest {
         assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-review"), advertised, false)?.effort)
         assertEquals("high", OpenRouterTurnReasoning.request(false, on.copy(intelligenceEffort = IntelligenceEffort.DEEP).forRole("intelligence-review"), advertised, false)?.effort)
         assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(true, selected.forRole("intelligence-review"), advertised, false))
-        assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-repair"), advertised, false)?.effort)
+        val repair = on.forRole("intelligence-repair")
+        assertEquals("xhigh", OpenRouterTurnReasoning.request(false, repair, advertised, false)?.effort)
+        assertEquals("xhigh", OpenRouterTurnReasoning.request(false, repair.copy(maxOutputTokens = 4096), advertised, false)?.effort)
+        assertEquals("low", OpenRouterTurnReasoning.request(false, repair.copy(maxOutputTokens = 2048), advertised, false)?.effort)
+    }
+
+    @Test fun instantDisablesOptionalReasoningEvenWithAlwaysOn() {
+        val instant = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT, reasoningModeOverride = ReasoningMode.ON)
+        val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet(), reasoningMandatory = false)
+        assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(true, instant, binary, false))
+        val optional = advertised.copy(reasoningEfforts = setOf("none", "low"))
+        assertEquals("none", OpenRouterTurnReasoning.request(true, instant, optional, false)?.effort)
     }
 
     @Test fun binaryOnlyRoutesEnableDeepAndProReviewWithoutInventingIntensity() {
         val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet())
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val constraints = RequestConstraints(
                 intelligenceEffort = effort,
                 reasoningModeOverride = ReasoningMode.AUTO,
@@ -178,7 +233,7 @@ class OpenRouterTurnReasoningTest {
             // A High or Fast check has a small allowance that hidden thinking can use up before its verdict.
             val expected = when (effort) {
                 IntelligenceEffort.INSTANT -> null
-                IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> OpenRouterReasoning(enabled = false)
+                IntelligenceEffort.FAST, IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> OpenRouterReasoning(enabled = false)
                 else -> OpenRouterReasoning(enabled = true)
             }
             assertEquals(expected, OpenRouterTurnReasoning.request(false, review, binary, false))
@@ -204,6 +259,23 @@ class OpenRouterTurnReasoningTest {
         // The writer keeps its full setting, and an explicit choice by the user always wins.
         assertEquals("xhigh", OpenRouterTurnReasoning.request(false, automatic.forRole("primary"), advertised, false)?.effort)
         assertEquals(OpenRouterReasoning(enabled = true), OpenRouterTurnReasoning.request(false, helper.copy(reasoningModeOverride = ReasoningMode.ON), binary, false))
+    }
+
+    @Test fun explicitProfileOnIsPreservedBeforeTheDispatcherCopiesItIntoTheOverride() {
+        val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet(), reasoningMandatory = false)
+        val selected = RequestConstraints(
+            intelligenceEffort = IntelligenceEffort.FAST,
+            profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.ON, ReasoningPreferenceOrigin.USER)
+        )
+        val review = selected.forRole("intelligence-review").copy(maxOutputTokens = 1024)
+        val helper = selected.copy(intelligenceEffort = IntelligenceEffort.ULTRA).forRole("ultra-advisor-challenge")
+        for (request in listOf(review, helper)) {
+            assertEquals(OpenRouterReasoning(enabled = true), OpenRouterTurnReasoning.request(false, request, binary, false))
+            assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(false, request.copy(reasoningModeOverride = ReasoningMode.OFF), binary, false))
+            assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(false, request.copy(allowReasoning = false), binary, false))
+            assertNull(OpenRouterTurnReasoning.request(false, request, binary, true))
+        }
+        assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(false, selected.copy(intelligenceEffort = IntelligenceEffort.INSTANT), binary, false))
     }
 
     @Test fun serializedReceiptsRetainPermissionSourceAndNeverClaimEffectiveReasoning() {

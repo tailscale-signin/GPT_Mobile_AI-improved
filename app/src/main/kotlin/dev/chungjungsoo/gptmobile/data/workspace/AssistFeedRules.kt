@@ -33,6 +33,18 @@ internal fun AssistFollow.eligible(p: AssistPreferences, now: Long): Boolean =
         (!learned || learningAllowed(p)) &&
         !expired(now)
 
+internal fun AssistFeedState.voiceRefreshBlocker(now: Long): String? {
+    val p = preferences
+    if (!p.publicChecks) return "Enable public checks in Virtual Assist to get new stories."
+    if (p.nearby && p.area.isNotBlank() && (p.stores || p.deals)) return null
+    if (follows.any { it.eligible(p, now) }) return null
+    return if (follows.isEmpty()) {
+        "Open Topics you follow in Virtual Assist and add a topic or team."
+    } else {
+        "No active topics. Resume a paused topic or add a new one in Topics you follow."
+    }
+}
+
 internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFeedState {
     val retainBriefing = value.profile.isNotBlank() &&
         value.profileModel.isNotBlank() &&
@@ -62,6 +74,8 @@ internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFe
         configured = true,
         preferences = p,
         follows = if (p.learning) follows else follows.map { it.copy(interest = emptyList()) },
+        localRetryAt = if (resetLocal) 0 else localRetryAt,
+        localFailures = if (resetLocal) 0 else localFailures,
         lastLocal = if (resetLocal) 0 else lastLocal,
         highlights = highlights.filter {
             when (it.kind) {
@@ -105,12 +119,18 @@ internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): Assi
         if (learning && it.id in permitted) it else it.copy(interest = emptyList())
     }.sortedByDescending { it.feedPriority(now, learning, current.preferredInterest) }
     val scores = ranked.associate { it.id to it.feedPriority(now, learning, current.preferredInterest) }
+    val allowed = current.highlights.mapNotNull(AssistStories::cleanCached).filter {
+        it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
+    }
+    val (archive, active) = allowed.partition { it.savedOnly }
+    val ordered = active.sortedWith(
+        compareBy<AssistHighlight> { it.kind == "deal" }
+            .thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at }.thenByDescending { it.checkedAt }
+    )
     return current.copy(
         follows = ranked,
         voiceHistory = VoiceHighlights.retained(current, now, learning),
-        highlights = current.highlights.mapNotNull(AssistStories::cleanCached).filter {
-            it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
-        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at }).let(AssistStories::distinct)
+        highlights = AssistStories.distinct(ordered) + archive
     )
 }
 

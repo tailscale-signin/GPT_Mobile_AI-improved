@@ -4,6 +4,7 @@ import importlib.util
 import io
 from pathlib import Path
 import re
+import tarfile
 import tempfile
 import unittest
 import json
@@ -212,6 +213,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'privacy-profile-selection-instrumentation.txt': 'presentation/ui/home/PrivacyProfileSelectionInstrumentedTest',
         'bubble-actions-instrumentation.txt': 'presentation/ui/chat/BubbleActionMenuInstrumentedTest',
         'response-actions-instrumentation.txt': 'presentation/ui/chat/ResponseActionsInstrumentedTest',
+        'editorial-photo-instrumentation.txt': 'presentation/ui/chat/EditorialPhotoInstrumentedTest',
         'highlight-editor-instrumentation.txt': 'presentation/ui/chat/HighlightEditorInstrumentedTest',
         'highlight-isolation-instrumentation.txt': 'presentation/ui/chat/HighlightIsolationInstrumentedTest',
         'voice-highlight-instrumentation.txt': 'presentation/ui/chat/VoiceHighlightInstrumentedTest',
@@ -224,6 +226,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'research-options-instrumentation.txt': 'presentation/ui/chat/ResearchRunOptionsInstrumentedTest',
         'research-windows-instrumentation.txt': 'presentation/ui/chat/ResearchWindowsInstrumentedTest',
         'chat-reply-interaction-instrumentation.txt': 'presentation/ui/chat/ChatReplyInteractionInstrumentedTest',
+        'horizon-visual-instrumentation.txt': 'presentation/ui/chat/HorizonVisualInstrumentedTest',
         'github-prompt-motion-instrumentation.txt': 'presentation/ui/chat/GitHubPromptMotionInstrumentedTest',
         'composer-controls-instrumentation.txt': 'presentation/ui/chat/ComposerControlsInstrumentedTest',
         'memory-durability-instrumentation.txt': 'data/memory/MemoryDurabilityInstrumentedTest',
@@ -281,7 +284,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 self.assertTrue(declared)
                 self.assertEqual(len(required), len(set(required)), 'Duplicate required receipt')
                 self.assertCountEqual(declared, required)
-                if name == 'research-chart-instrumentation.txt':
+                if name in ('research-chart-instrumentation.txt', 'editorial-photo-instrumentation.txt'):
                     self.assertIn(f'-e class {test_class} ', (self.root / 'scripts/run_release0950_acceptance.sh').read_text())
 
     @staticmethod
@@ -320,6 +323,63 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                             with self.assertRaises(ValueError):
                                 exec(self.validator, namespace)
                             (folder / filename).write_text(self.packets(test_class, expected))
+
+
+class HorizonVisualArtifactTest(unittest.TestCase):
+    STATES = (
+        'pro-idle', 'pro-generating', 'pro-generating-later', 'pro-completed',
+        'ultra-generating', 'ultra-generating-later', 'ultra-completed', 'ultra-completed-later',
+        'ultra-lifecycle-running', 'ultra-lifecycle-stopped', 'ultra-lifecycle-resumed',
+    )
+
+    def setUp(self):
+        root = Path(__file__).resolve().parents[2]
+        runner = (root / 'scripts/run_release0950_acceptance.sh').read_text()
+        validator = runner.split("python3 - <<'CHECK'\n", 1)[1].rsplit('\nCHECK', 1)[0]
+        selected = [node for node in ast.parse(validator).body if isinstance(node, ast.With)
+                    and "'horizon-visual.tar'" in ast.unparse(node.items[0].context_expr)]
+        self.assertEqual(1, len(selected), 'Native Horizon captures must be required')
+        self.validator = compile(ast.Module(body=selected, type_ignores=[]), '<actual-horizon-artifacts>', 'exec')
+
+    def write_archive(self, folder, omitted=None, corrupt=None, symlink=None):
+        with tarfile.open(folder / 'horizon-visual.tar', 'w') as archive:
+            for state in self.STATES:
+                if state == omitted:
+                    continue
+                member = tarfile.TarInfo(f'horizon/{state}.png')
+                content = b'not a PNG' if state == corrupt else b'\x89PNG\r\n\x1a\nfixture'
+                if state == symlink:
+                    member.type = tarfile.SYMTYPE
+                    member.linkname = 'pro-idle.png'
+                    archive.addfile(member)
+                else:
+                    member.size = len(content)
+                    archive.addfile(member, io.BytesIO(content))
+
+    def check_archive(self, folder):
+        exec(self.validator, {'folder': folder, 'tarfile': tarfile})
+
+    def test_complete_capture_set_passes_but_each_missing_frame_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            self.write_archive(folder)
+            self.check_archive(folder)
+            for state in self.STATES:
+                with self.subTest(missing=state):
+                    self.write_archive(folder, omitted=state)
+                    with self.assertRaises(KeyError):
+                        self.check_archive(folder)
+
+    def test_missing_archive_invalid_image_and_symlink_fail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            with self.assertRaises(FileNotFoundError):
+                self.check_archive(folder)
+            for outcome in ('corrupt', 'symlink'):
+                with self.subTest(outcome=outcome):
+                    self.write_archive(folder, **{outcome: 'ultra-completed-later'})
+                    with self.assertRaises(AssertionError):
+                        self.check_archive(folder)
 
 
 if __name__ == "__main__":

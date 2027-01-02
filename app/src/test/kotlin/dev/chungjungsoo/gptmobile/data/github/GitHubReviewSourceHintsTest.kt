@@ -326,6 +326,70 @@ class GitHubReviewSourceHintsTest {
         assertFalse(JsonPrimitive("tests/AardvarkTest.kt") in selected.take(3))
     }
 
+    @Test fun compactReviewCountsOnlyVerifiedOriginalPathsWithoutRestoringProofFromAnIndex() {
+        val args = json("""{"commit_sha":"$head","ranges":[{"path":"$path","start_line":1,"max_lines":2}]}""")
+        val page = json("""{"commit_sha":"$head","items":[{"path":"$path","commit_sha":"$head","sha":"$blob","expected_blob_sha":"$blob","range_complete":true,"start_line":1,"end_line":2,"total_lines":2,"content":"${"a".repeat(70000)}"}]}""")
+        fun projected(result: JsonObject): JsonObject = GitHubEvidenceProjection.receipt(
+            JsonObject(
+                receipt("github_read", args, result) + buildJsonObject {
+                    put("immutable", true)
+                    put("receipt_id", "ev_${"1".repeat(24)}")
+                    put("source_head_sha", head)
+                    put("result_sha256", GitHubRepositoryStateStore.digest(result.toString()))
+                }
+            )
+        )
+        val row = projected(page)
+        assertTrue(GitHubCriterionAcceptance.observedSourcePaths(row).isEmpty())
+        assertEquals(setOf(path), GitHubEvidenceProjection.reviewPaths(row))
+        for (field in listOf("source_head_sha", "verified_source_digest", "original_receipt_id", "original_result_sha256")) {
+            assertTrue(GitHubEvidenceProjection.reviewPaths(JsonObject(row - field)).isEmpty())
+        }
+        val incomplete = json(page.toString().replace("true", "false"))
+        assertTrue(GitHubEvidenceProjection.reviewPaths(projected(incomplete)).isEmpty())
+    }
+
+    @Test fun offsetCoverageRequiresAnUnbrokenChainAtOneRepositoryRevisionAndBlob() {
+        fun part(offset: Int, sha: String = blob): JsonObject {
+            val args = json("""{"commit_sha":"$head","ranges":[{"path":"$path","start_line":1,"end_line":2,"start_offset":$offset}]}""")
+            val next = if (offset == 0) ""","continuation":{"path":"$path","commit_sha":"$head","start_line":1,"end_line":2,"start_offset":3}""" else ""
+            val result = json("""{"commit_sha":"$head","items":[{"path":"$path","commit_sha":"$head","sha":"$sha","expected_blob_sha":"$sha","range_complete":false,"start_line":1,"end_line":2,"total_lines":2,"start_offset":$offset,"content":"abc","has_more":${offset == 0}$next}]}""")
+            return JsonObject(receipt("github_read", args, result) + mapOf("source_head_sha" to JsonPrimitive(head), "immutable" to JsonPrimitive(true)))
+        }
+        assertEquals(setOf(path), GitHubEvidenceProjection.reviewCoverage(listOf(part(3), part(0))))
+        for (invalid in listOf(part(4), part(2), part(3, base), JsonObject(part(3) + ("binding" to JsonPrimitive("foreign"))))) {
+            assertTrue(GitHubEvidenceProjection.reviewCoverage(listOf(part(0), invalid)).isEmpty())
+        }
+        assertTrue(GitHubEvidenceProjection.reviewCoverage(listOf(part(3))).isEmpty())
+    }
+
+    @Test fun issuedOffsetMustAdvanceTheOriginalWindowAndNeverRepeatAnAttempt() {
+        val args = json("""{"owner":"owner","repo":"repo","commit_sha":"$head","ranges":[{"path":"$path","start_line":11,"max_lines":160}]}""")
+        val range = json("""{"path":"$path","start_line":11,"end_line":170,"start_offset":8192}""")
+        val native = JsonObject(range + ("commit_sha" to JsonPrimitive(head)))
+        val call = json("""{"tool":"github_read__selected","arguments":{"owner":"owner","repo":"repo","commit_sha":"$head","ranges":[$range]}}""")
+        val result = json("""{"commit_sha":"$head","items":[{"path":"$path","commit_sha":"$head","sha":"$blob","expected_blob_sha":"$blob","range_complete":false,"start_line":11,"end_line":170,"start_offset":0,"continuation":$native}]}""")
+        val row = JsonObject(
+            receipt("github_read__selected", args, result) + buildJsonObject {
+                put("immutable", true)
+                put("source_head_sha", head)
+                put("retained_result_complete", true)
+                put("retained_remote_continuations", Json.parseToJsonElement("""[{"pointer":"/items/0/continuation","native":$native,"call":$call}]"""))
+            }
+        )
+        fun ready(source: JsonObject, pages: List<JsonObject> = listOf(call), extra: Map<String, JsonObject> = emptyMap()) =
+            GitHubReviewSourceQueue.issuedSuffixes(mapOf("source" to source) + extra, pages, "owner/repo", "selected", base, head)
+        assertEquals(listOf(call), ready(row))
+        assertTrue(ready(row, emptyList()).isEmpty())
+        assertTrue(ready(row, extra = mapOf("failed" to call)).isEmpty())
+        assertTrue(ready(JsonObject(row + ("repository_role" to JsonPrimitive("READ_SOURCE")))).isEmpty())
+        assertTrue(ready(JsonObject(row + ("binding" to JsonPrimitive("other")))).isEmpty())
+        assertTrue(ready(JsonObject(row + ("source_head_sha" to JsonPrimitive(base)))).isEmpty())
+        assertTrue(ready(json(row.toString().replace("8192", "0")), listOf(json(call.toString().replace("8192", "0")))).isEmpty())
+        assertTrue(ready(json(row.toString().replace("false", "true"))).isEmpty())
+        assertTrue(ready(row, listOf(json(call.toString().replace("selected", "other")))).isEmpty())
+    }
+
     @Test fun attemptedWindowDoesNotClaimCaptureOrDeliveryAndDoesNotReplay() {
         val first = plan(mapOf("search" to search()))
         val call = first.recipes.first { it.getValue("arguments").jsonObject["commit_sha"] == JsonPrimitive(head) }

@@ -4,6 +4,46 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# Exact Git source identity for the provider diagnostics change in c33c123c.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"c2a2cda834cb6ab9bd766fdaba30a93065611370",$''']
+
+# Image verification receipts in e8da848a: Git blob ID, dependency names and pinned Gradle checksum.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"6b589da77a64c5b31929f508c1c55111bec01b08",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/instant-ultra-2027-01-01/runners/photo_trace_host\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*\x27mockk-agent-jvm-1\.14\.11\.jar\x27, \x27mockk-agent-api-jvm-1\.14\.11\.jar\x27, \x27byte-buddy-1\.18\.2\.jar\x27,$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/instant-ultra-2027-01-01/photo-trace-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk-agent-api-jvm-1\.14\.11\.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",$''']
+
+# A verified source blob ID and a fixed benchmark preview ID recur in merge diffs.
+# Match the complete declarations only, using the generic-key rule that reported them.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":"85b8ac27d89c12f2ba149e5c026ed710c19f7aaa",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/tests/test_intelligence_delivery_benchmark\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*key = "abcdefgh1234"$''']
+
 # OpenRouter response header fix in 27794e5c. Match only the verified source blob declaration.
 [[rules.allowlists]]
 condition = "AND"
@@ -1495,3 +1535,23 @@ condition = "AND"
 paths = ['''^app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest\.kt$''']
 regexTarget = "line"
 regexes = ['''^\s*            """"description":"sk[_]live_example0000"""",$''']
+
+# Reviewed test fixture: this historical commit used a deterministic non-secret
+# identifier in a credential-shaped variable. Keep the historical scan active
+# everywhere else and scope this exception to the exact commit, path, and line.
+[[rules.allowlists]]
+condition = "AND"
+commits = ['''8c36655cb3ed00637090308856c62b6e5cf2012d''']
+paths = ['''^scripts/tests/test_intelligence_delivery_benchmark\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*key = "abcdefgh1234"\s*$''']
+
+# Exact historical false-positive: deterministic test fixture identifier.
+# Global scope is still narrowed by commit, path, and complete source line.
+[[allowlists]]
+description = "Reviewed non-secret benchmark fixture in historical commit"
+condition = "AND"
+commits = ['''8c36655cb3ed00637090308856c62b6e5cf2012d''']
+paths = ['''^scripts/tests/test_intelligence_delivery_benchmark\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*key = "abcdefgh1234"\s*$''']

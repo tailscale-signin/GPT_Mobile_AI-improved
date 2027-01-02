@@ -34,6 +34,7 @@ internal class StudioProviders(private val context: Context) {
         EntryPointAccessors.fromApplication(context.applicationContext, StudioProviderDependencies::class.java)
     }
     private val discovery = Semaphore(2)
+    private val imageCatalogCache = StudioImageCatalogCache(File(context.noBackupFilesDir, "studio-image-catalog"))
 
     private fun deviceModel(): StudioModel? {
         if (!RuntimePlugin.IMAGES.available && !RuntimePlugin.IMAGES.companionInstalled) return null
@@ -51,9 +52,14 @@ internal class StudioProviders(private val context: Context) {
         profile: PlatformV2?,
         route: StudioRoute,
         beforePost: () -> Unit = {},
-        authorize: suspend () -> Unit = {}
+        authorize: suspend () -> Unit = {},
+        directImageGateway: Boolean = false
     ): StudioTransport {
         PrivacyModeStore.requireUnprotectedTransport()
+        if (directImageGateway) {
+            require(route == StudioRoute.GATEWAY && profile != null)
+            return StudioTransport(dependencies.imageNetwork()(), null, profile, route, null, authorize, beforePost, directStudio = true)
+        }
         val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
         val identity = control?.identity(requireNotNull(profile).engineeringConfig())
         return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize, beforePost)
@@ -85,8 +91,7 @@ internal class StudioProviders(private val context: Context) {
                     async {
                         discovery.withPermit {
                             try {
-                                val client = transport(profile, StudioRoute.GATEWAY)
-                                if (!client.pairedGateway) return@withPermit emptyList()
+                                val client = transport(profile, StudioRoute.GATEWAY, directImageGateway = true)
                                 val response = client.json("$STUDIO_GATEWAY/models")
                                 bridgeModels(bridged, response, client.authority, profile.uid, profile.name)
                             } catch (error: CancellationException) {
@@ -119,10 +124,12 @@ internal class StudioProviders(private val context: Context) {
                 async {
                     discovery.withPermit {
                         try {
-                            val client = transport(profile, route)
+                            val client = transport(profile, route, directImageGateway = route == StudioRoute.GATEWAY)
                             val options = when (route) {
                                 StudioRoute.DEVICE, StudioRoute.FREE, StudioRoute.HORDE -> error("Select a profile route.")
-                                StudioRoute.GATEWAY -> gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
+                                StudioRoute.GATEWAY -> {
+                                    gatewayImageModels(client.json("$STUDIO_GATEWAY/models"), profile.uid)
+                                }
                                 StudioRoute.GEMINI -> client.json("/models?pageSize=1000").listAt("models")
                                     .mapNotNull { geminiImageModel(it.textAt("name").orEmpty(), profile.uid) }
                                     .distinctBy { it.id }
@@ -135,7 +142,37 @@ internal class StudioProviders(private val context: Context) {
                                             2
                                         }
                                     }
-                                StudioRoute.OPENROUTER -> client.routerModels(profile.uid, profile.model, policy(profile))
+                                StudioRoute.OPENROUTER -> {
+                                    val routePolicy = policy(profile)
+                                    try {
+                                        var dedicatedFailed = false
+                                        var generalFailed = false
+                                        val discovered = client.routerModels(profile.uid, profile.model, routePolicy) { dedicated, general ->
+                                            dedicatedFailed = dedicated
+                                            generalFailed = general
+                                        }
+                                        currentCoroutineContext().ensureActive()
+                                        PrivacyModeStore.requireUnprotectedTransport()
+                                        if (!dedicatedFailed && !generalFailed) {
+                                            imageCatalogCache.save(client.authority, discovered)
+                                            discovered
+                                        } else {
+                                            // Keep the complete snapshot's original age. Failed catalog entries
+                                            // remain visible for browsing, but cannot authorize a render.
+                                            val stale = imageCatalogCache.stale(client.authority).filter {
+                                                (if (it.chatImage) generalFailed else dedicatedFailed) &&
+                                                    discovered.none { fresh -> fresh.id == it.id }
+                                            }
+                                            (discovered + stale).distinctBy { it.key }
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        currentCoroutineContext().ensureActive()
+                                        PrivacyModeStore.requireUnprotectedTransport()
+                                        imageCatalogCache.stale(client.authority).ifEmpty { throw failure }
+                                    }
+                                }
                             }
                             Result.success(
                                 options.map {
@@ -149,6 +186,38 @@ internal class StudioProviders(private val context: Context) {
                             throw cancelled
                         } catch (error: Exception) {
                             Result.failure(error)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (results.isNotEmpty() && results.all { it.isFailure }) throw checkNotNull(results.first().exceptionOrNull())
+        results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.key }
+    }
+
+    suspend fun lookupImageModel(profiles: List<PlatformV2>, id: String): List<StudioModel> = withContext(Dispatchers.IO) {
+        require(routerModelId.matches(id))
+        PrivacyModeStore.requireUnprotectedTransport()
+        val eligible = profiles.filter { studioProfileMatches(it, StudioRoute.OPENROUTER) && profiles.count { p -> p.uid == it.uid } == 1 }
+        val results = coroutineScope {
+            eligible.map { profile ->
+                async {
+                    discovery.withPermit {
+                        try {
+                            val client = transport(profile, StudioRoute.OPENROUTER)
+                            val models = client.lookupRouterImageModel(id, profile.uid, policy(profile))
+                            Result.success(
+                                models.map {
+                                    it.copy(
+                                        authority = client.authority,
+                                        label = if (eligible.size > 1) "${it.label} · ${profile.name.take(64)}" else it.label
+                                    )
+                                }
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            Result.failure(failure)
                         }
                     }
                 }
@@ -175,8 +244,8 @@ internal class StudioProviders(private val context: Context) {
                 }
             })
         }
-        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize)
-        check(client.authority == model.authority) { "Image profile or Gateway pairing changed. Select the model again." }
+        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize, directImageGateway = model.route == StudioRoute.GATEWAY)
+        check(client.authority == model.authority) { "Image connection changed. Select the model again." }
         return client
     }
 
@@ -209,29 +278,51 @@ internal class StudioProviders(private val context: Context) {
         if (request.model.route == StudioRoute.DEVICE) {
             check(remoteId == null && deviceModel() == request.model) { "Install the on-device image engine and select the imported model again." }
             progress(StudioProgress("Rendering on this phone"))
-            val seed = request.seed ?: Random.nextLong(0, Int.MAX_VALUE.toLong())
             require(request.prompt.length <= 2000) { "Shorten the prompt to 2,000 characters for on-device rendering." }
-            val bitmap = ImageStudioClient.generate(
-                context,
-                request.prompt,
-                request.negative,
-                request.steps ?: 20,
-                seed,
-                request.editStrength(),
-                request.references.firstOrNull()?.let { Uri.fromFile(File(it)) }
-            )
-            val bytes = try {
-                bitmap.toPngBytes()
-            } finally {
-                bitmap.recycle()
+            val repair = request.quality >= StudioQuality.PRO &&
+                request.operation == StudioOperation.CREATE &&
+                request.seed == null &&
+                request.references.isEmpty() &&
+                request.mask == null
+            var seed = request.seed ?: Random.nextLong(0, Int.MAX_VALUE.toLong())
+            for (attempt in 0..1) {
+                currentCoroutineContext().ensureActive()
+                if (attempt == 1) {
+                    beforePost()
+                    check(deviceModel() == request.model) { "Select the imported model again." }
+                    progress(StudioProgress("Empty image · retrying once on this phone"))
+                    seed = (seed + 1) % Int.MAX_VALUE
+                }
+                val bitmap = ImageStudioClient.generate(
+                    context,
+                    request.prompt,
+                    request.negative,
+                    request.steps ?: 20,
+                    seed,
+                    request.editStrength(),
+                    request.references.firstOrNull()?.let { Uri.fromFile(File(it)) }
+                )
+                val bytes = try {
+                    if (repair && bitmap.hasAlpha() && bitmap.config != Bitmap.Config.HARDWARE) {
+                        val empty = fullyTransparent(bitmap.width, bitmap.height) { y, row ->
+                            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+                        }
+                        if (empty && attempt == 0) continue
+                        check(!empty) { "The local model returned two empty images. Try another prompt or model." }
+                    }
+                    bitmap.toPngBytes()
+                } finally {
+                    bitmap.recycle()
+                }
+                return@withContext listOf(StudioOutput(bytes, StudioReceipt(request.model.label, "Android · Stable Diffusion", "CPU", costUsd = 0.0, seed = seed)))
             }
-            return@withContext listOf(StudioOutput(bytes, StudioReceipt(request.model.label, "Android · Stable Diffusion", "CPU", costUsd = 0.0, seed = seed)))
+            error("No local image was returned.")
         }
         val inputs = if (remoteId == null) encodeInputs(request) else StudioInputs()
         if (request.model.route == StudioRoute.FREE) {
             if (freeSource(request.model.provider).onPc) {
                 require(remoteId == null && profile != null && request.model.profileUid == profile.uid)
-                val bridge = transport(profile, StudioRoute.GATEWAY, beforePost, authorize)
+                val bridge = transport(profile, StudioRoute.GATEWAY, beforePost, authorize, directImageGateway = true)
                 return@withContext listOf(bridge.renderCloudBridge(context, request, inputs, jobId, progress))
             }
             return@withContext renderFree(context, request, inputs, remoteId, authorize, beforePost, progress)

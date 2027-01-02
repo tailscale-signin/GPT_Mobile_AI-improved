@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.studio.mesh.MESH_GEO
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.meshExtensions
@@ -75,6 +76,7 @@ internal fun MeshPlan(
                 TextButton(onClick = onSettings, enabled = enabled, modifier = Modifier.testTag("mesh.output.settings")) {
                     Text(
                         when {
+                            engine?.modelId == MESH_GEO -> "Geometry only"
                             engine?.cloud == false -> "${form.options.texture} px"
                             engine == null || engine.pbr -> if (form.options.pbr) "PBR on" else "PBR off"
                             else -> "Settings"
@@ -128,7 +130,7 @@ internal fun MeshPlan(
             }
         }
         if (onSettings == null || presets.none { it.second.faces == form.options.faces }) {
-            Text(form.options.outputSummary(op, engine?.cloud == true, engine?.supportsFaces != false), Modifier.testTag("mesh.plan"), color = colors.primary, style = MaterialTheme.typography.labelLarge)
+            Text(form.options.outputSummary(op, engine?.cloud == true || engine?.modelId == MESH_GEO, engine?.supportsFaces != false), Modifier.testTag("mesh.plan"), color = colors.primary, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

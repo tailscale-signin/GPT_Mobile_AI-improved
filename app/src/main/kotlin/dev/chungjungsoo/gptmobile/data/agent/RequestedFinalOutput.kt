@@ -65,6 +65,9 @@ internal data class RequestedFinalOutput(
         )
         private val jsonInstruction = Regex("(?i)\\b(?:return|output|reply with)\\s+(?:only\\s+)?(?:(?:a|one)\\s+)?(?:(?:valid|raw)\\s+)?JSON(?:\\s+object)?\\s*(?:only\\b|[,.!]|matching this schema:|$)")
         private val scalarInstruction = Regex("""(?i)(?:^|[.!?\n]\s*)(?:return|output|reply with)\s+only\s+(?:the\s+)?(?:confirmation|verification)\s+code\s+from\s+(?:the\s+)?(?:final\s+)?(?:verified\s+)?(?:receipt|evidence|tool result)[.!]?\s*$""")
+        private val conditionalReceiptCode = Regex(
+            """(?i)\b(?:return|output|reply with)\s+only\s+(?:the\s+)?(?:confirmation|verification)\s+code\s+from\s+(?:the\s+)?(?:final\s+)?(?:verified\s+)?(?:receipt|evidence|tool result)\b"""
+        )
         private val tableInstruction = Regex("(?i)\\b(?:return|output|reply with)\\s+only\\s+(?:a\\s+)?(?:Markdown\\s+)?table\\b")
         private val wordRange = Regex("(?i)\\b(?:write|return|output|answer in|in)\\s+(?:a\\s+)?(?:prose\\s+(?:answer\\s+)?)?([0-9]{1,4})\\s*(?:[-–]|to)\\s*([0-9]{1,4})\\s*words\\b")
         private val scalar = Regex("[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,255}")
@@ -98,6 +101,13 @@ internal data class RequestedFinalOutput(
             if (request.length > 65_536) return false
             val instructions = acceptedInstructions(request).second
             return scalarInstruction.findAll(instructions).any { affirmative(instructions, it) }
+        }
+
+        /** A conditional request can allow a prose limitation even when a verified code must stand alone. */
+        fun asksForReceiptCode(request: String): Boolean {
+            if (request.length > 65_536) return false
+            val instructions = acceptedInstructions(request).second
+            return conditionalReceiptCode.findAll(instructions).any { affirmative(instructions, it) }
         }
 
         private fun affirmative(instructions: String, match: MatchResult): Boolean =

@@ -38,13 +38,18 @@ def obj(name, selectors, package='github', imports=''):
     path = base + package.replace('.', '/') + '/' + name + '.kt'
     part(path, name + '.kt', lambda s: header(package) + imports + '\ninternal object ' + name + ' {\n' + '\n'.join(f(s) for f in selectors) + '\n}\n', 'Exact production declarations; unrelated owner functions are excluded.')
 
+for name in ('github/GitHubTurnOutcome', 'github/GitHubCollectionWindow', 'github/GitHubMovingCheckList', 'github/EffectiveBranchPolicy',
+             'github/GitHubSettledAttempt', 'agent/ToolContractFingerprint'):
+    add(base + name + '.kt')
 for name in ['github/GitHubEvidenceOrigin', 'github/GitHubStatusRequest', 'github/GitHubStatusEvidence', 'github/GitHubStatusPolicyEvidence', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery', 'agent/GitHubActionSchema', 'agent/CompiledToolContract', 'agent/ReplayJsonBytes', 'agent/ReplayUtf8', 'context/ToolSchemaDocumentation']:
     add(base + name + '.kt')
 part(base + 'agent/AgentContracts.kt', 'AgentContracts.kt', lambda s: header('agent') + 'sealed interface ProviderEvent {\n' + between(s, '    data class ToolCall(', '    data class ToolResult(') + '}\n' + between(s, 'data class AgentToolWorkflowLink(', 'data class AgentToolResult('), 'Exact tool call and definition DTOs.')
 part(base + 'agent/AgentContractValidation.kt', 'AgentContractVersion.kt', lambda s: header('agent') + between(s, 'data class AgentContractVersion', '/** Shared by direct'), 'Exact contract version DTO.')
 port('UnusedDtoPorts.kt', header('agent') + 'typealias ProviderToolInvocation = Unit\ntypealias ProviderWireEvidence = Unit\n', 'Unused nullable diagnostic DTO fields only. No provider, tool execution or persistence behavior is replaced.')
 obj('ToolArgumentValidator', [lambda s: line(s, 'fun errors(arguments:'), lambda s: s[s.index('    private fun validate('):s.rfind('\n}')]], 'agent')
-obj('GitHubOperationTool', [lambda s: line(s, 'val names ='), lambda s: line(s, 'fun operationName('), lambda s: block(s, 'fun definition(')], 'agent.tool', 'import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily\nimport dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition\nimport dev.chungjungsoo.gptmobile.data.agent.AgentToolWorkflowLink\n')
+obj('GitHubOperationTool', [lambda s: line(s, 'val names ='), lambda s: line(s, 'fun operationName('), lambda s: block(s, 'fun definition('),
+                            lambda s: block(s, 'private fun searchAction('),
+                            lambda s: block(s, 'fun immutableRead('), lambda s: block(s, 'fun nativeArguments(')], 'agent.tool', 'import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily\nimport dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition\nimport dev.chungjungsoo.gptmobile.data.agent.AgentToolWorkflowLink\n')
 obj('GitHubOperationArguments', [lambda s: between(s, '    fun exclusiveSavedViewAlternatives(', '    enum class ReadRule')], 'agent.tool')
 obj('GitHubResultViews', [lambda s: line(s, 'val QUERY_OPERATIONS =')], 'agent.tool')
 obj('GitHubSavedEvidenceQuery', [lambda s: line(s, 'private const val MAX_POINTER_CHARACTERS'), lambda s: block(s, '    fun schema('), lambda s: block(s, '    private fun pointerSchema(')], 'agent.tool')
@@ -53,11 +58,38 @@ obj('GitHubIssueManagement', [lambda s: between(s, '    val nativeActions', '   
 obj('GitHubOwnedFixtures', [lambda s: line(s, 'const val PLAN =')])
 obj('GitHubCiFixture', [lambda s: line(s, 'const val PATH ='), lambda s: line(s, 'const val DEFINITION_SHA256 ='), lambda s: line(s, 'const val DEFINITION_BLOB_SHA ='), lambda s: block(s, 'fun planSchema(')])
 part(base + 'github/GitHubOperationFamily.kt', 'GitHubOperationFamily.kt', lambda s: header('github') + between(s, 'internal fun String.githubOperationFamily', 'internal fun String.isGatewayRepositoryTool'), 'Exact native operation family resolver.')
-obj('GitHubActionIdentity', [lambda s: line(s, 'val prListDefaults =')])
+obj('GitHubActionIdentity', [lambda s: between(s, '    val prListDefaults =', '    fun bind(')])
+obj('GitHubSearchArguments', [lambda s: line(s, 'const val DEFAULT_NEW_BLOBS =')])
+obj('GitHubInspection', [lambda s: line(s, 'val issueSearchQualifier =')])
+obj('GitHubResultProjection', [lambda s: line(s, 'const val CHECK_COLUMNS ='), lambda s: block(s, 'fun checkDetails(')])
 obj('GitHubTransportRecovery', [lambda s: between(s, '    val codes =', '    fun waitBlocker'), lambda s: block(s, '    fun provenNoMutation('), lambda s: block(s, '    fun retryable('), lambda s: block(s, '    fun retryAt('), lambda s: line(s, 'private fun JsonObject.text(')])
 obj('GitHubTaskContinuity', [lambda s: line(s, 'private val workspaceHeader'), lambda s: line(s, 'fun request(text:')])
 obj('GitHubEvidenceBook', [lambda s: line(s, 'fun digest(value: String)')], imports='import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8\n')
-obj('GitHubEvidencePolicy', [lambda s: line(s, 'const val MAX_AGE_MS')])
+# Include the actual status renderer, receipt checks, inventory and coverage logic.
+# Echo every selected scalar into the host view, so a leaked repository is observable.
+# The generic prose renderer and unrelated source excerpts cannot grant verification.
+obj('GitHubEvidencePolicy', [
+    lambda s: between(s, '    const val MAX_AGE_MS', '    private fun historicalReview('),
+    lambda s: between(s, '    fun facts(', '    /** An explicit limitation'),
+    lambda s: between(s, '    fun status(', '    private fun asOf('),
+    lambda s: line(s, 'private fun display(value:'),
+    lambda s: line(s, 'private fun safe(value:'),
+    lambda s: line(s, 'internal fun JsonObject.string(')
+], imports='import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool\n')
+port('StatusDisplayPorts.kt', header('github') + """
+internal fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, includeRemainingWork: Boolean) =
+    ("Status\\n" + answer.toString()) to JsonObject(emptyMap())
+internal object GitHubAnswerPresentation {
+    fun remainingWork(outcome: JsonObject) = outcome["remaining_requirements"].toString()
+}
+internal object GitHubAcceptanceContract {
+    fun json(task: String, criteria: List<String>) = JsonArray(criteria.map(::JsonPrimitive))
+}
+internal object GitHubEvidenceExcerpts {
+    fun collect(receipt: JsonObject): Map<String, JsonObject> = emptyMap()
+    fun pinnedSource(receipt: JsonObject, pointer: String) = false
+}
+""", 'Presentation and contract DTOs only. No excerpt or clock exception. No authorization, outcome or coverage defaults.')
 obj('GitHubRequestCompletion', [lambda s: line(s, 'fun id(requirement:')])
 obj('GitHubAuthorizedCatalog', [lambda s: line(s, 'const val TOOL')])
 obj('GitHubSemanticSummary', [lambda s: between(s, '    internal fun data(', '    private fun JsonObject.text(')])

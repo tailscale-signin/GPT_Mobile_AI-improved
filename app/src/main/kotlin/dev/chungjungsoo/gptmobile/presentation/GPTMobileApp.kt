@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalPlatformActivator
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayNetworkRecoveryMonitor
+import dev.chungjungsoo.gptmobile.data.photos.allowsPhotoReload
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.SecretMigrationError
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +66,8 @@ class GPTMobileApp :
     @Inject lateinit var completeBackup: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager>
 
     @Inject lateinit var conversationDatabase: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2>
+
+    @Inject lateinit var photoNetwork: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.network.NetworkClient>
 
     @Volatile
     var secretMigrationErrors: List<SecretMigrationError> = emptyList()
@@ -122,6 +126,18 @@ class GPTMobileApp :
         }
         dev.chungjungsoo.gptmobile.data.network.FreeAiRequestLimiter.shared.initialize({ java.io.File(noBackupFilesDir, "free-provider-cooldowns.json") }, requireExplicitLoad = true)
         dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.initialize { java.io.File(noBackupFilesDir, "free-provider-failures.json") }
+        dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.shared = dev.chungjungsoo.gptmobile.data.photos.SavedPhotos(
+            noBackupFilesDir,
+            applicationScope,
+            favorites = { conversationDatabase.get().messageDao().favoriteRepliesWithPhotos() },
+            reply = { conversationDatabase.get().messageDao().rawMessage(it) },
+            download = { hit, chatId ->
+                dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport(photoNetwork.get()) {
+                    !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&
+                        startupDependencies().settingRepository().getFeatureSettings().allowsPhotoReload(chatId)
+                }.reload(hit)
+            }
+        )
         if (dev.chungjungsoo.gptmobile.BuildConfig.DEBUG) {
             // Diagnose unexpected UI-thread disk and network blocking in development builds.
             StrictMode.setThreadPolicy(
@@ -293,6 +309,27 @@ class GPTMobileApp :
         }
 
         applicationScope.launch {
+            awaitOptionalStartup()
+            val startup = startupDependencies()
+            val network = dev.chungjungsoo.gptmobile.data.model.WebSearchNetworkContext(this@GPTMobileApp)
+            startup.settingRepository().observeFeatureSettings()
+                .map { it.reuseSearchRequests && it.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH) }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearning.attach(
+                        startup.searchPerformanceState(),
+                        canRetain = { enabled && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() },
+                        networkClass = network::current
+                    )
+                }
+        }
+
+        applicationScope.launch {
+            awaitOptionalStartup()
+            dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.shared?.maintain()
+        }
+
+        applicationScope.launch {
             StartupRecoveryGate.awaitReady()
             while (isActive) {
                 delay(60_000L)
@@ -362,6 +399,7 @@ class GPTMobileApp :
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface StartupDependencies {
+    fun searchPerformanceState(): dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
     fun gatewayEngineeringRepository(): dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
     fun pendingLocalPlatformActivator(): PendingLocalPlatformActivator
     fun localModelRepository(): LocalModelRepository

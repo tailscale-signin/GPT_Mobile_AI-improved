@@ -220,4 +220,53 @@ class AgentRunTerminalDiagnosticsTest {
         assertEquals("REJECTED", result.taskState)
         assertEquals("REJECTED", result.approvalState)
     }
+
+    @Test fun completedOrdinaryDeliveryReportsOutstandingResearchGaps() {
+        val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null)
+        val receipt = intelligenceDelivery("ANSWER_WITH_GAPS")
+        val degraded = terminal.withOrdinaryIntelligenceDelivery(receipt)
+        assertEquals("ANSWER_WITH_GAPS", degraded.reason)
+        assertEquals("RESPONSE_FLOW_COMPLETED", degraded.executionState)
+        assertEquals("PARTIAL", degraded.taskOutcome)
+        assertEquals("UNVERIFIED", degraded.taskVerification)
+        assertEquals("REVIEW_RETAINED_EVIDENCE", degraded.recoveryAction)
+        assertEquals(false, degraded.retryable)
+        assertEquals(terminal, terminal.withOrdinaryIntelligenceDelivery(intelligenceDelivery("ANSWER_EMITTED")))
+        assertEquals(terminal, terminal.withOrdinaryIntelligenceDelivery(receipt.copy(streamCompleted = false)))
+        assertEquals(terminal, terminal.withOrdinaryIntelligenceDelivery(receipt.copy(version = 2)))
+    }
+
+    @Test fun ordinaryUnsettledOperationPreservesReconciliationAndStrongerAcceptance() {
+        val receipt = intelligenceDelivery("RECONCILIATION_REQUIRED")
+        val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null)
+        val unresolved = terminal.withOrdinaryIntelligenceDelivery(receipt)
+        assertEquals("UNKNOWN_OUTCOME", unresolved.taskOutcome)
+        assertEquals("RECONCILE_TOOL_RECEIPTS", unresolved.recoveryAction)
+        assertEquals(false, unresolved.retryable)
+        val verified = terminal.copy(taskVerification = "VERIFIED", taskOutcome = "FULFILLED")
+        assertEquals(verified, verified.withOrdinaryIntelligenceDelivery(receipt))
+        val failed = AgentRunTerminalDiagnostics.from(AgentRunStatus.FAILED, null)
+        assertEquals(failed, failed.withOrdinaryIntelligenceDelivery(receipt))
+    }
+
+    private fun intelligenceDelivery(outcome: String) = AnswerDeliveryReceipt(
+        runId = "run",
+        streamCompleted = true,
+        intelligence = kotlinx.serialization.json.buildJsonObject {
+            put("schema", kotlinx.serialization.json.JsonPrimitive("engine21.delivery.v1"))
+            put("owner", kotlinx.serialization.json.JsonPrimitive("ORDINARY"))
+            put("outcome", kotlinx.serialization.json.JsonPrimitive(outcome))
+            put("acceptance_authority", kotlinx.serialization.json.JsonPrimitive(false))
+        }
+    )
+
+    @Test fun parkedChoiceHasAnActionableStateWithoutBecomingARejectedOperation() {
+        val failure = ProfileFailureRecord("GITHUB_CHOICE_PENDING", false, dispatched = false, phase = "user_decision")
+        val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.BLOCKED, failure)
+        assertEquals("WAITING_FOR_USER", result.executionState)
+        assertEquals("WAITING_FOR_USER", result.taskState)
+        assertEquals("ANSWER_SAVED_CHOICE", result.recoveryAction)
+        assertEquals(false, result.retryable)
+        assertEquals("FAILED", AgentRunTerminalDiagnostics.from(AgentRunStatus.BLOCKED, failure.copy(dispatched = true)).executionState)
+    }
 }

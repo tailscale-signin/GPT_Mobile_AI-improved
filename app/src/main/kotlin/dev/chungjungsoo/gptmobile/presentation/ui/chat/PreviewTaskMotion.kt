@@ -30,13 +30,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -100,15 +101,20 @@ internal class PreviewClock {
 
 /** Runs only while something is live, visible and allowed to move. Pausing keeps the phase. */
 @Composable
-internal fun rememberPreviewClock(live: Boolean, visible: Boolean, motion: Boolean = rememberPreviewMotionAllowed()): PreviewClock {
+internal fun rememberPreviewClock(
+    live: Boolean,
+    visible: Boolean,
+    motion: Boolean = rememberPreviewMotionAllowed(),
+    frameIntervalMillis: Long = 0L
+): PreviewClock {
     val clock = remember { PreviewClock() }
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val running = live && visible && motion && scale > 0f
     SideEffect { clock.animated = running }
     if (running) {
         val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
-        LaunchedEffect(clock, scale, reduced) {
-            clock.run(scale, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L)
+        LaunchedEffect(clock, scale, reduced, frameIntervalMillis) {
+            clock.run(scale, maxOf(frameIntervalMillis, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L))
         }
     }
     return clock
@@ -187,17 +193,26 @@ internal fun previewAccent(accent: Color, text: Color, background: Color): Color
     return (1..10).asSequence().map { lerp(opaque, ink, it / 10f) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: ink
 }
 
-/**
- * Prefer a bright theme highlight. A pale or near-black accent may need a neutral contrast stop
- * to keep the moving band visible on its background.
- */
+/** Keep the theme hue and choose a saturated stop with readable contrast. */
 internal fun previewHighlight(accent: Color, text: Color, background: Color): Color {
-    val target = if (background.luminance() < 0.5f) Color.White else Color.Black
-    val shine = previewAccent(lerp(accent, target, 0.85f), text, background)
-    if (previewColourDistance(accent, shine) >= 0.35f) return shine
-    val shades = if (background.luminance() < 0.18f) CONTRAST_GREY..255 else CONTRAST_GREY downTo 0
-    val neutral = shades.asSequence().map { Color(it, it, it) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: return shine
-    return if (previewColourDistance(accent, neutral) > previewColourDistance(accent, shine)) neutral else shine
+    val high = maxOf(accent.red, accent.green, accent.blue)
+    val low = minOf(accent.red, accent.green, accent.blue)
+    val range = high - low
+    val hue = if (range < 0.03f) {
+        Color(0xFF00D9C7)
+    } else {
+        Color((accent.red - low) / range, (accent.green - low) / range, (accent.blue - low) / range)
+    }
+    // If the hue alone cannot give enough separation, use its nearest saturated neighbour.
+    val neighbours = listOf(Color.Cyan, Color.Magenta, Color.Yellow, Color.Green, Color.Blue, Color.Red)
+        .sortedBy { previewColourDistance(hue, it) }
+    for (candidate in listOf(hue) + neighbours.map { lerp(hue, it, 0.55f) }) {
+        for (index in 0..20) {
+            val stop = if (index <= 10) lerp(candidate, Color.Black, index / 11f) else lerp(candidate, Color.White, (index - 10) / 11f)
+            if (contrastRatio(stop, background) >= MINIMUM_CONTRAST && previewColourDistance(stop, accent) >= 0.35f) return stop
+        }
+    }
+    return previewAccent(hue, text, background)
 }
 
 /** Straight-line distance in sRGB, from 0 for the same colour to about 1.7 for black and white. */
@@ -211,7 +226,7 @@ internal fun previewColourDistance(first: Color, second: Color): Float {
 /**
  * The active text owns the brush. Each frame moves only the colour. All stops stay opaque.
  */
-internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color): Modifier = this
+internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highlight: Color, speed: Long = 1L): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithCache {
         val width = size.width * PREVIEW_GRADIENT_WIDTH
@@ -228,7 +243,7 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
         onDrawWithContent {
             drawContent()
             if (clock.animated) {
-                val phase = previewGradientPhase(clock.millis)
+                val phase = previewGradientPhase(clock.millis * speed)
                 translate(left = size.width * previewGradientOffset(phase, rtl)) {
                     drawRect(brush, size = area, blendMode = BlendMode.SrcAtop)
                 }
@@ -236,16 +251,72 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
         }
     }
 
-/** Only the expanded timeline supplies a clock. The preview icon stays still. */
+/** Reuse the visible preview clock so the icon and text pause together. */
 @Composable
 internal fun PreviewSquares(clock: PreviewClock?, color: Color, modifier: Modifier = Modifier, size: Dp = PREVIEW_ICON_SIZE) {
-    Canvas(modifier.size(size)) {
-        if (clock?.animated == true) {
-            val millis = clock.millis
-            rotate(previewSquareRotation(millis)) { squares(color, previewSquareShift(millis)) { previewSquarePulse(millis, it) } }
-        } else {
-            squares(color, shift = 0f) { 0.7f }
+    val tint = LocalReplyTint.current
+    androidx.compose.foundation.layout.Spacer(
+        modifier.size(size).drawWithCache {
+            val unit = this.size.minDimension
+            val glow = if (tint == ReplyTint.Pro) {
+                Brush.radialGradient(
+                    listOf(Color(0xFF438CFF), Color.Transparent),
+                    center = Offset(this.size.width / 2f, this.size.height / 2f),
+                    radius = (unit * .5f).coerceAtLeast(1f)
+                )
+            } else {
+                null
+            }
+            // Cache the three faces once per size. All orbiters reuse this geometry.
+            val cube = if (tint == ReplyTint.Ultra) OrbitCube(unit) else null
+            onDrawBehind {
+                if (glow != null) {
+                    val strength = if (clock?.animated == true) proGlowStrength(clock.millis) else .65f
+                    drawCircle(glow, unit * .5f, alpha = .15f + .55f * strength)
+                }
+                if (cube != null) {
+                    drawCircle(color, unit * .19f, style = cube.ring)
+                    rotate(previewSquareRotation((clock?.millis ?: 0L) * 3L)) {
+                        repeat(3) { index ->
+                            rotate(index * 120f) {
+                                translate(center.x, center.y - unit * .37f) {
+                                    drawPath(cube.left, color, alpha = .82f)
+                                    drawPath(cube.right, color)
+                                    drawPath(cube.top, color, alpha = .6f)
+                                }
+                            }
+                        }
+                    }
+                } else if (clock?.animated == true) {
+                    val millis = clock.millis
+                    rotate(previewSquareRotation(millis)) { squares(color, previewSquareShift(millis)) { previewSquarePulse(millis, it) } }
+                } else {
+                    squares(color, shift = 0f) { 0.7f }
+                }
+            }
         }
+    )
+}
+
+private class OrbitCube(unit: Float) {
+    private val radius = unit * .115f
+    val ring = Stroke(unit * .06f)
+    val top = Path().apply {
+        moveTo(0f, -radius)
+        lineTo(radius, -radius / 2f)
+        lineTo(0f, 0f)
+        lineTo(-radius, -radius / 2f)
+        close()
+    }
+    val left = side(-radius)
+    val right = side(radius)
+
+    private fun side(x: Float) = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(x, -radius / 2f)
+        lineTo(x, radius / 2f)
+        lineTo(0f, radius)
+        close()
     }
 }
 
@@ -273,7 +344,7 @@ private inline fun DrawScope.squares(color: Color, shift: Float, pulse: (Int) ->
 
 /** Three dots with a constant width, drawn separately from the text so new words never move them apart. */
 @Composable
-internal fun PreviewDots(color: Color, modifier: Modifier = Modifier) {
+internal fun PreviewDots(color: Color, modifier: Modifier = Modifier, clock: PreviewClock? = null) {
     Canvas(modifier.size(width = 16.dp, height = 12.dp)) {
         val radius = 1.4.dp.toPx()
         val step = 5.dp.toPx()
@@ -282,11 +353,10 @@ internal fun PreviewDots(color: Color, modifier: Modifier = Modifier) {
                 color,
                 radius,
                 Offset(radius + 2.dp.toPx() + index * step, size.height - radius - 1.dp.toPx()),
-                alpha = 0.8f
+                alpha = if (clock?.animated == true) 0.25f + 0.75f * previewSquarePulse(clock.millis, index) else 0.8f
             )
         }
     }
 }
 
 private const val MINIMUM_CONTRAST = 4.5
-private const val CONTRAST_GREY = 0x5F

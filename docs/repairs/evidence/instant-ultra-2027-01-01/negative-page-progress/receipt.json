@@ -1,0 +1,46 @@
+{
+  "scope": "Restore only the prior page-window checks in generated code and run the exact regression.",
+  "positive_receipt_sha256": "a05e790db2f58f403b4b9214aa5507929156ad5c7303bd793fd9de89f8189f1a",
+  "prior_ref": "1907edba4d402193218cefb5ad050ad922c89ecf",
+  "prior_owner_sha256": "fc7db42b413bedf35f06b7bd5ffa010642a244f4737aa1a9cb973f3fb2568137",
+  "current_owner_sha256": "42885c0d52031aff6a8a4f1d10fb02c97db91b19917ea08f5a436d33b55752aa",
+  "negative_owner_sha256": "fb88dbff8818f343d9edf41b4c59544fce1e51715a8d67d723b8af4623a32ca5",
+  "runner_sha256": "090ca8ba4e283fff805307d4ce2808f665358dd7c538fdf163d724a475169562",
+  "test_method": "progressDeliveryCannotRestartAnyModesPageAcquisitionDeadline",
+  "test_source_sha256": "8d9b25f63574b4c2072d1bdfd6b740bc16d47ef368149ce80cfc5be8532f94ad",
+  "restored_checks": [
+    "window",
+    "guard"
+  ],
+  "compile_command": [
+    "java",
+    "-Xmx384m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/tmp/instant-ultra-6cfda7d77311/search-host-corrected/tests.jar:/workspace/scratch/194ea21846a8/deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/194ea21846a8/deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/annotations-23.0.0.jar:/workspace/scratch/194ea21846a8/deps/junit-4.13.2.jar:/workspace/scratch/194ea21846a8/deps/hamcrest-core-1.3.jar:/workspace/scratch/194ea21846a8/deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "21",
+    "-Xfriend-paths=/tmp/instant-ultra-6cfda7d77311/search-host-corrected/tests.jar",
+    "-classpath",
+    "/tmp/instant-ultra-6cfda7d77311/search-host-corrected/tests.jar:/workspace/scratch/194ea21846a8/deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/194ea21846a8/deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/annotations-23.0.0.jar:/workspace/scratch/194ea21846a8/deps/junit-4.13.2.jar:/workspace/scratch/194ea21846a8/deps/hamcrest-core-1.3.jar:/workspace/scratch/194ea21846a8/deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-d",
+    "/tmp/instant-ultra-6cfda7d77311/page-progress-negative/negative.jar",
+    "/tmp/instant-ultra-6cfda7d77311/page-progress-negative/source/AppAssistedSearch.kt",
+    "/tmp/instant-ultra-6cfda7d77311/page-progress-negative/source/PageProgressNegativeRunner.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx192m",
+    "-XX:ActiveProcessorCount=2",
+    "-cp",
+    "/tmp/instant-ultra-6cfda7d77311/page-progress-negative/negative.jar:/tmp/instant-ultra-6cfda7d77311/search-host-corrected/tests.jar:/workspace/scratch/194ea21846a8/deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/194ea21846a8/deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/194ea21846a8/deps/annotations-23.0.0.jar:/workspace/scratch/194ea21846a8/deps/junit-4.13.2.jar:/workspace/scratch/194ea21846a8/deps/hamcrest-core-1.3.jar:/workspace/scratch/194ea21846a8/deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "PageProgressNegativeRunnerKt"
+  ],
+  "test_exit": 1,
+  "status": "EXPECTED_REGRESSION_FAILURE"
+}

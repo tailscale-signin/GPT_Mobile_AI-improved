@@ -45,6 +45,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.AdvancedOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.stepLimit
 import kotlin.math.roundToInt
 
 @Composable
@@ -171,6 +172,19 @@ internal fun StudioModelOptions(form: StudioForm, model: StudioModel, editingDef
                 onChange(form.copy(count = it.toInt()))
             }
         }
+        if (!editingDefaults && model.loras.isNotEmpty()) {
+            Text("LoRA", style = title)
+            StudioChoices(listOf("None") + model.loras, form.lora.ifBlank { "None" }) {
+                onChange(form.copy(lora = it.takeUnless { value -> value == "None" }.orEmpty()))
+            }
+        }
+        if (!editingDefaults && model.controlNets.isNotEmpty()) {
+            Text("ControlNet", style = title)
+            StudioChoices(listOf("None") + model.controlNets, form.controlNet.ifBlank { "None" }) {
+                onChange(form.copy(controlNet = it.takeUnless { value -> value == "None" }.orEmpty()))
+            }
+            if (form.controlNet.isNotEmpty()) Text("Add one reference image as the control map.", style = MaterialTheme.typography.bodySmall)
+        }
         if (model.supportsNegative || model.supportsSteps || model.supportsSeed || model.supportsGuidance) {
             if (editingDefaults) {
                 val hasAdvancedDefaults = form.negative.isNotBlank() || form.seed.isNotBlank() || form.steps.isNotBlank() || form.guidance.isNotBlank()
@@ -202,7 +216,7 @@ private fun StudioAdvancedFields(form: StudioForm, model: StudioModel, onChange:
         OutlinedTextField(form.negative, { onChange(form.copy(negative = it.take(2000))) }, Modifier.fillMaxWidth(), label = { Text("Negative prompt") }, maxLines = 3)
     }
     if (model.supportsSeed) NumberField("Seed", form.seed) { onChange(form.copy(seed = it)) }
-    if (model.supportsSteps) NumberField("Steps (1–50)", form.steps) { onChange(form.copy(steps = it.take(2))) }
+    if (model.supportsSteps) NumberField("Steps (1–${model.stepLimit})", form.steps) { onChange(form.copy(steps = it.take(2))) }
     if (model.supportsGuidance) NumberField("Guidance (1–15)", form.guidance, decimal = true) { onChange(form.copy(guidance = it)) }
 }
 

@@ -44,6 +44,33 @@ internal fun parallelBatchRead(call: ProviderEvent.ToolCall, tool: AgentTool?): 
         call.name in setOf("web_search", "read_url", "current_date", "read_file_slice")
 }
 
+/**
+ * Only already requested, independently addressed native source reads can
+ * accompany a local question. All other batches keep the decision barrier.
+ * Admission, per-call permissions, budget and checkpointing still apply.
+ */
+internal fun independentQuestionReads(
+    calls: List<ProviderEvent.ToolCall>,
+    question: ProviderEvent.ToolCall,
+    tools: Map<String, AgentTool>
+): Boolean {
+    if (calls.size !in 2..3 || calls.first() != question || question.name != "github_decide" || "resolution" in question.arguments) return false
+    return calls.drop(1).all { call ->
+        val tool = tools[call.name] ?: return@all false
+        val repository = tool.definition.githubSelectedRepository ?: return@all false
+        val owner = (call.arguments["owner"] as? JsonPrimitive)?.content ?: return@all false
+        val repo = (call.arguments["repo"] as? JsonPrimitive)?.content ?: return@all false
+        repository.equals("$owner/$repo", ignoreCase = true) &&
+            GitHubOperationTool.operationName(call.name) in setOf("github_read", "github_search") &&
+            GitHubOperationTool.immutableRead(call.name, call.arguments) &&
+            parallelBatchRead(call, tool) &&
+            "ref" !in call.arguments &&
+            "evidence_id" !in call.arguments &&
+            tool.definition.dependsOn.isEmpty() &&
+            tool.definition.workflowLinks.none { it.sourceTool == question.name }
+    }
+}
+
 /** Unknown tools and writes are barriers; independent reads on either side retain model order. */
 internal fun planIntelligentBatch(calls: List<ProviderEvent.ToolCall>, tools: Map<String, AgentTool>): List<ToolBatchNode> {
     require(calls.map { it.callId }.distinct().size == calls.size)

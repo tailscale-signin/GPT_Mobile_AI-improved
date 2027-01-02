@@ -35,7 +35,7 @@ from v14.engineering_batch_policy import authorize_request, load_policy as load_
 from v14.engineering_batch_plan import new_plan, claimed as batch_claimed, transition as batch_transition, control_transition as batch_control, summary as batch_summary
 from v14.debug import capture_context_snapshot, execution_diagnostic_context
 from v14.conversations import Conversations, ConversationConflict, short_title
-from v14 import engineering_ci_wake, engineering_intelligence, engineering_pause
+from v14 import engineering_ci_wake, engineering_intelligence, engineering_pause, engineering_team
 
 PHASES = ('PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'MERGE_READY', 'MERGE', 'VERIFY', 'COMPLETED')
 PAUSED = {'MERGE_READY', 'NEEDS_INPUT', 'COMPLETED', 'CANCELLED', 'FAILED', 'CANCELLING'}
@@ -70,7 +70,7 @@ def original_task(previous, request):
     resumed = dict(request, objective=original['objective'], acceptance=original.get('acceptance', []))
     from v14.engineering_intent import retained as retained_intent
     retained_intent(previous)
-    for key in ('adopt_pr', 'sampling_policy', 'memory_mode', 'specialist_roles', 'batch_preferences'):
+    for key in ('adopt_pr', 'sampling_policy', 'memory_mode', 'specialist_roles', 'batch_preferences', 'engineering_team_protocol'):
         if key in request and request[key] != original.get(key):
             raise ConversationConflict('The saved execution settings changed. Submit the revised task explicitly.')
         if key in original:
@@ -132,7 +132,7 @@ def principal_authorized(config, principal, devices):
 
 
 def validate_request(request):
-    allowed = {'github_host', 'repository', 'branch', 'base', 'objective', 'model', 'duration_hours', 'repair_attempts', 'chat_id', 'request_id', 'acceptance', 'profile_id', 'memory_mode', 'context_variant', 'next_action_policy', 'execution_binding_id', 'execution_budget', 'task_scope', 'scope', 'profile_name', 'source_branch', 'source_sha', 'conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair', 'adopt_pr', 'sampling_policy', 'execution_mode', 'batch_policy_version', 'batch_preferences', 'specialist_roles', 'review_scope_paths'}
+    allowed = {'github_host', 'repository', 'branch', 'base', 'objective', 'model', 'duration_hours', 'repair_attempts', 'chat_id', 'request_id', 'acceptance', 'profile_id', 'memory_mode', 'context_variant', 'next_action_policy', 'execution_binding_id', 'execution_budget', 'task_scope', 'scope', 'profile_name', 'source_branch', 'source_sha', 'conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair', 'adopt_pr', 'sampling_policy', 'execution_mode', 'batch_policy_version', 'batch_preferences', 'specialist_roles', 'review_scope_paths', 'engineering_team_protocol'}
     if not isinstance(request, dict) or set(request) - allowed:
         raise ValueError('Unsupported engineering request fields')
     result = dict(request)
@@ -150,6 +150,8 @@ def validate_request(request):
             safe_path(path.removesuffix('/') if isinstance(path, str) else path)
         if len(set(paths)) != len(paths):
             raise ValueError('Duplicate review scope path')
+    if 'engineering_team_protocol' in result and (type(result['engineering_team_protocol']) is not int or result['engineering_team_protocol'] != 1):
+        raise ValueError('Unsupported engineering team protocol')
     if 'specialist_roles' in result:
         from v14.engineering_specialists import ROLES
         roles = result['specialist_roles']
@@ -738,6 +740,12 @@ class EngineeringStore:
             source_binding = continuation_binding(dict(previous, data=dict(data, head_sha=head)))
             selection_binding = continuation_binding(dict(successor, data=dict(successor['data'], head_sha=head)))
             if source_binding == selection_binding:
+                if engineering_team.enabled(previous) and engineering_team.enabled(successor):
+                    # Carry forward only advisory observations. No output, lease, claim or proof.
+                    successor['data']['engineering_team'] = {
+                        key: dict(deepcopy(row), state='PRIOR', handoffs=[], index=0)
+                        for key, row in data.get('engineering_team', {}).items()
+                        if engineering_team.current(previous, row) or row.get('state') == 'PRIOR'}
                 if verification.get('head_sha') == head and verification.get('schema') == 'github.completion.v2':
                     verified = set(verification.get('verified_requirements', []))
                 elif (not verification and prior_hint.get('head_sha') == head
@@ -1370,6 +1378,7 @@ class EngineeringStore:
 
     def save_specialists(self, job, value):
         raw, _ = canonical_json(value, maximum_bytes=128 * 1024)
+        agents = job['data'].get('engineering_team') if engineering_team.enabled(job) else None
         def save(db):
             row = db.execute('SELECT data,state,revision,lease FROM engineering_jobs WHERE id=? AND principal=?', (job['id'], job['principal'])).fetchone()
             epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
@@ -1377,6 +1386,8 @@ class EngineeringStore:
                 raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The investigator checkpoint owner changed.')
             stored = json.loads(row[0])
             stored.setdefault('data', {})['specialists'] = json.loads(raw)
+            if agents is not None:
+                stored['data']['engineering_team'] = agents
             db.execute('UPDATE engineering_jobs SET data=? WHERE id=? AND lease=?', (json.dumps(stored), job['id'], job['_execution_lease']))
         self.tx(save)
         job['data']['specialists'] = json.loads(raw)
@@ -1611,6 +1622,8 @@ class EngineeringService:
         backend.record_request_start = lambda job, rid, role, op: github_intent(store, job, rid, role, op)
         backend.record_evidence = lambda job, payload: self.evidence.append(job, 'github_api', payload)
         backend.recall_memory = self.memory.recall
+        backend.agent_orientation = self.memory.orientation
+        backend.team_capacity = lambda job: engineering_team.specialist_capacity(self.store, job)
         backend.task_context_semantic_scores = self.memory.task_scores
         backend.count_context_tokens = self.count_context_tokens
         backend.recall_graph = self.graph.recall
@@ -1686,6 +1699,8 @@ class EngineeringService:
 
     def job_response(self, job):
         result = public_job(job)
+        if engineering_team.enabled(job):
+            result['engineering_agents'] = engineering_team.live(self.store, job, result['engineering_agents'])
         from v14.engineering_decisions import projection as pending_agent_decisions
         result['pending_agent_decisions'] = pending_agent_decisions(self.store, job)
         result['model_usage'] = self.store.model_usage(job)
@@ -2622,6 +2637,7 @@ class EngineeringService:
             job['milestones'] = sorted(set(job.get('milestones', [])) | {job['state']})
             job['data']['last_completed_stage'] = job['state'].lower()
         try:
+            engineering_team.observe(job, job['state'], phase, output)
             self.memory.capture(job, job['state'], output)
         except Exception as error:
             # Memory failure must not lose a confirmed mutation receipt or replay a write.
@@ -2753,6 +2769,43 @@ class EngineeringService:
         return lifecycle
 
 
+def command_journey_plan(job):
+    """Expose only retained topology, never treat a planned package as verified."""
+    plan = job['data'].get('workspace_task_plan')
+    if not isinstance(plan, dict):
+        return None
+    from v14.workspace_task_plan import current_plan
+    try:
+        current = current_plan(job, plan)
+        return {'head_sha': plan['head_sha'], 'plan_revision': plan.get('revision', 0),
+                'state': 'CURRENT' if current else 'STALE', 'completion_authority': False,
+                'items': [{key: item[key] for key in ('id', 'requirement_ids', 'depends_on', 'paths', 'role')}
+                          for item in plan['items'][:80]]}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def command_journey_worker(job, name, value):
+    from v14.workspace_workers import current_assignment, scheduling_state, repair_candidate
+    assignment = current_assignment(job, value)
+    schedule = scheduling_state(job, name) if name in job['data'].get('workspace_workers', {}) else None
+    if not schedule or schedule['state'] in {'STALE', 'STALE_ASSIGNMENT'}:
+        assignment = None
+    current = schedule and schedule['state'] != 'STALE' and (assignment is not None or not value.get('task_assignment'))
+    recommendation = repair_candidate(job) if assignment else None
+    return {'id': name, 'role': value['role'], 'state': value['state'], 'calls': value['calls'],
+            'budget': value['budget'], 'head_sha': value.get('head_sha'), 'paths': value.get('paths', []),
+            **({'agent_record': engineering_team.worker_summary(value)}
+               if engineering_team.enabled(job) and current else {}),
+            'depends_on': value.get('depends_on', []),
+            'task_assignment': assignment,
+            'assignment_origin': value.get('task_assignment_origin', 'EXPLICIT') if assignment else None,
+            'assignment_state': 'CURRENT' if assignment else 'STALE' if value.get('task_assignment') else 'UNASSIGNED',
+            'requirement_ids': assignment['requirement_ids'] if assignment else [],
+            'scheduling': schedule,
+            'repair_candidate': recommendation if recommendation and recommendation['worker_id'] == name else None}
+
+
 def public_job(job):
     from v14.engineering_check_inventory import public_inventory_receipt
     data = job['data']
@@ -2774,6 +2827,16 @@ def public_job(job):
                           'pr': readiness.get('pr')}
         if inventory is not None:
             ci_observation['inventory'] = inventory
+            # The bounded UI preview is not the full check inventory. Retain
+            # exact accepted-name failures from the complete revision receipt.
+            if inventory['status'] == 'COMPLETE':
+                accepted_names = {name for criterion in job['request'].get('acceptance', [])
+                                  for name in criterion.get('checks', []) if isinstance(name, str)}
+                for key, field in [('rejected_names', 'failed_requirement_checks'),
+                                   ('pending_names', 'pending_requirement_checks')]:
+                    names = readiness['check_inventory'].get(key)
+                    if isinstance(names, list) and all(isinstance(name, str) for name in names):
+                        ci_observation[field] = sorted(accepted_names.intersection(names))[:2048]
             policy = readiness['check_inventory'].get('required_check_policy')
             if isinstance(policy, dict) and policy.get('state') in {
                     'SATISFIED', 'NO_REQUIRED_CHECKS', 'FAILED', 'PENDING', 'UNOBSERVED'}:
@@ -2827,8 +2890,10 @@ def public_job(job):
             'workspace_outputs': [dict(item, revision=(data.get('local_validation') or {}).get('source_sha'),
                                        patch_identity=(data.get('local_validation') or {}).get('patch_identity'), command_index=cmd.get('command_index'))
                                   for cmd in (data.get('local_validation') or {}).get('commands', []) for item in cmd.get('build_outputs', [])][:96],
-            'workspace_workers': [{'id': name, 'role': value['role'], 'state': value['state'],
-                                   'calls': value['calls'], 'budget': value['budget']} for name, value in (data.get('workspace_workers') or {}).items()],
+            **({'engineering_agents': engineering_team.public(job)} if engineering_team.enabled(job) else {}),
+            'workspace_workers': [command_journey_worker(job, name, value)
+                                  for name, value in (data.get('workspace_workers') or {}).items()],
+            'workspace_task_plan': command_journey_plan(job),
             'workspace_tests': [{'name': str(value.get('check_id', ''))[:12], 'check_id': value.get('check_id'), 'status': value.get('status'),
                                  'revision': value.get('source_sha'), 'exit_code': value.get('exit_code')} for value in (data.get('workspace_checks') or {}).values()],
             'workspace_steps': [{'name': step, 'done': i < len((data.get('workflow') or {}).get('completed', []))}

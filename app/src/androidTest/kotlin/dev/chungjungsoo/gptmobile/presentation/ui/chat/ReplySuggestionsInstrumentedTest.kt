@@ -211,7 +211,7 @@ class ReplySuggestionsInstrumentedTest {
         compose.runOnIdle { assertEquals(listOf("End of part 2 of 3.|$prompt"), sent) }
     }
 
-    @Test fun allSixStopsChangeTheLeadingButtonOnOneCompletedAnswer() {
+    @Test fun allSevenStopsRankFollowUpsOnOneCompletedAnswer() {
         answer.value = """
             Enable **WireGuard** in the network settings and choose the tunnel. The status screen will show when the connection is active.
             Next questions:
@@ -220,14 +220,17 @@ class ReplySuggestionsInstrumentedTest {
         effort.value = IntelligenceEffort.INSTANT
         available.value = true
         show("How do I configure WireGuard?")
-        listOf(
+        val labels = listOf(
             "Tunnel Example",
             "Check WireGuard",
+            "Verify WireGuard", // Medium and High both prioritize explanation.
             "Verify WireGuard",
             "WireGuard Alternatives",
             "WireGuard Evidence",
             "WireGuard Assumptions"
-        ).forEachIndexed { stop, label ->
+        )
+        assertEquals(IntelligenceEffort.availableLevels(ultraEnabled = true).size, labels.size)
+        labels.forEachIndexed { stop, label ->
             compose.runOnIdle { effort.value = IntelligenceEffort.fromSlider(stop, ultraEnabled = true) }
             awaitLabel(label)
             compose.runOnIdle { assertEquals(emptyList<String>(), sent) }

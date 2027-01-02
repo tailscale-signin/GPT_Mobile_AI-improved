@@ -28,6 +28,7 @@ from v14.academic import _PinnedHTTPS
 from v14.engineering_crypto import EngineeringCipher
 from v14.research import url_identity
 from v14 import web_filters
+from v14.web_performance import WebPerformance, failure_outcome, key as performance_key, quality, retention_allowed
 from v14.web_crawl_policy import (CrawlControl, OriginPacer, SourceIndex, WebError, crawl_identity,
                                   discovered, limits, request_identity)
 
@@ -562,6 +563,7 @@ class WebIntelligence:
         self.search = search
         self.remote = FirecrawlAdapter()
         self.registry = BackendRegistry()
+        self.performance = WebPerformance(self)
         self.lock = threading.RLock()
         self.health = {}
         self.active = {}
@@ -628,6 +630,37 @@ class WebIntelligence:
         return self.transaction(read)
 
     def read(self, owner, url, deadline, cancelled):
+        permitted = getattr(cancelled, 'learning_allowed', lambda: False)
+        ticket = self.performance.begin(owner, self.performance.page_key(url), permitted)
+        reader_ticket = self.performance.begin(owner, performance_key('reader', 'http'), permitted)
+        level = getattr(cancelled, 'level', None)
+        started = time.monotonic()
+        try:
+            result = self._read(owner, url, deadline, cancelled)
+        except WebError as error:
+            outcome = 'timeout' if error.code == 'CANCELLED' and time.monotonic() >= deadline else failure_outcome(error.code)
+            elapsed = (time.monotonic() - started) * 1000
+            # Extraction failures rate the reader, never the publisher.
+            if error.code not in {'JAVASCRIPT_REQUIRED', 'EXTRACTION_FAILED', 'READER_UNAVAILABLE', 'PDF_UNAVAILABLE'}:
+                self.performance.record(ticket, outcome, elapsed, level=level)
+            self.performance.record(reader_ticket, outcome, elapsed, level=level)
+            raise
+        if not result.get('cacheHit') and not result.get('cached'):
+            body = result.get('text', '').strip()
+            query = getattr(cancelled, 'learning_query', None)
+            elapsed = (time.monotonic() - started) * 1000
+            if not body:
+                outcome = 'empty'
+            elif query and quality(query, {'snippet': body[:20000]}) < 65:
+                outcome = 'irrelevant'
+            else:
+                outcome = 'useful'
+            score = (100 if result.get('complete') else 50) if outcome == 'useful' else 0
+            self.performance.record(ticket, outcome, elapsed, score, level=level)
+            self.performance.record(reader_ticket, outcome, elapsed, score, level=level, reader=result.get('backend'))
+        return result
+
+    def _read(self, owner, url, deadline, cancelled):
         if not web_filters.site_allowed(url, getattr(cancelled, "web_filters", {})):
             raise WebError("WEB_SITE_EXCLUDED")
         # Provider-wide and origin-specific health are separate. Only transient errors affect the circuit.
@@ -784,6 +817,10 @@ class WebIntelligence:
             stopped.level, stopped.max_sources = policy["level"], policy["maxSources"]
             stopped.reserve = reserve
             stopped.web_filters, stopped.job = filters, web_filters.metering()
+            stopped.owner, stopped.service, stopped.deadline = owner, self, deadline
+            stopped.mutex = threading.RLock()
+            stopped.learning_allowed = lambda: (policy['allowCache'] and not options.get('temporary', False)
+                                                and filters.get('retainPerformance', True) and retention_allowed(cancelled))
             try:
                 rows = [r for r in self.search(query, stopped) if web_filters.accept(r, filters)]
                 if stopped():
@@ -1026,7 +1063,10 @@ class WebIntelligence:
                 raise WebError("RESOURCE_BUSY", True)
             try:
                 authorized = getattr(cancelled, "authorized", None)
-                check = (lambda: not authorized()) if background and authorized else cancelled
+                from v14.gateway_automatic import web_enabled
+                check = (lambda: not authorized() or not web_enabled()) if background and authorized else cancelled
+                if check is not cancelled:
+                    check.retain_performance = getattr(cancelled, 'retain_performance', lambda: False)
                 control = CrawlControl(self, owner, job, check)
                 job["state"] = "running"
                 job.pop("benchmark", None)
@@ -1056,6 +1096,8 @@ class WebIntelligence:
             with stop.mutex:
                 job["state"] = "interrupted"
                 job["errorCode"] = "STORAGE_OR_BACKEND_UNAVAILABLE"
+                from v14.web_assignments import finish
+                finish(job, True)
                 self._benchmark(job)
                 stop.checkpoint()
             if not job.get("background"):
@@ -1069,6 +1111,8 @@ class WebIntelligence:
                         job["state"] = ("cancelled" if stop.cancel.is_set() else "interrupted" if stop.cancelled()
                                         else "paused" if stop.pause.is_set() and (job["frontier"] or job.get("query"))
                                         else "partial" if incomplete else "completed")
+                        from v14.web_assignments import finish
+                        finish(job, stop.cancel.is_set() or stop.cancelled())
                         self._benchmark(job)
                         stop.checkpoint()
                 finally:
@@ -1084,12 +1128,19 @@ class WebIntelligence:
         query = job.get("query")
         if not query or stop() or stop.pause.is_set():
             return
+        # Kept only on the live control, never in the performance store.
+        stop.learning_query = query
         job["searchPending"] = True
         stop.checkpoint()
         try:
             if not stop.automatic or self.search is None:
                 raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
-            rows = [r for r in self.search(query, stop) if web_filters.accept(r, stop.web_filters)]
+            from v14.web_assignments import discover
+            rows = [r for r in discover(self.search, query, stop) if web_filters.accept(r, stop.web_filters)]
+            if stop.level == 'instant':
+                rows.sort(key=lambda row: (-quality(query, row), self.performance.rank(
+                    stop.owner, self.performance.page_key(row.get('url', '')), stop.learning_allowed)
+                    if quality(query, row) >= 65 else (1, 1500)))
             found = discovered(rows, job["maxPages"])
             details = {}
             for row in rows[:500]:
@@ -1102,6 +1153,9 @@ class WebIntelligence:
                         entry["providerRanks"].setdefault(provider, rank)
                 if isinstance(row.get("publishedDate"), str):
                     entry.setdefault("publishedDate", row["publishedDate"][:64])
+                approved_assignments = {item['id'] for item in job.get('assignments', [])}
+                if approved_assignments:
+                    entry['assignmentIds'] = [ident for ident in row.get('assignmentIds', []) if ident in approved_assignments]
             job["discoveryDetails"] = details
             if not found:
                 raise WebError("SEARCH_UNAVAILABLE")
@@ -1123,6 +1177,10 @@ class WebIntelligence:
         receipt["cacheHit"] = bool(evidence.get("cacheHit"))
         receipt["foundBy"] = job.get("discovery", {}).get(evidence["url"], [])
         receipt.update(job.get("discoveryDetails", {}).get(evidence["url"], {}))
+        for assignment in job.get('assignments', []):
+            if assignment['id'] in receipt.get('assignmentIds', []):
+                assignment['sourcesRead'] += 1
+                assignment['evidenceIds'].append(evidence['evidenceId'])
         receipt.update(index.classify(evidence))
         job["receipts"].append(receipt)
         job["uniqueSources"] = len(index.groups)
@@ -1231,15 +1289,64 @@ class WebIntelligence:
                                         and web_filters.site_allowed(link, stop.web_filters)
                                         and urllib.parse.urlsplit(key).hostname in job["hosts"]):
                                     job["frontier"].append((link, depth + 1))
+                                    job.setdefault('discoveryDetails', {}).setdefault(link, {
+                                        'assignmentIds': job['receipts'][-1].get('assignmentIds', []),
+                                        'parentSourceId': outcome['evidenceId'], 'depth': depth + 1})
                     job["pending"].remove(url)
                     stop.checkpoint()
         reached = job["uniqueSources"] >= stop.max_sources
         incomplete = (job["failures"] or (job["frontier"] and not reached)
-                      or any(not r.get("complete") for r in job["receipts"]) or not job["receipts"])
+                      or any(not r.get("complete") for r in job["receipts"]) or not job["receipts"]
+                      or any(not a['sourcesRead'] or a['state'] in {'unresolved', 'cancelled'} for a in job.get('assignments', [])))
         return bool(incomplete)
 
 
-def model_result(value):
+def _research_passages(pages, question):
+    """Rank bounded exact spans. Keep positions in original page coordinates."""
+    ignored = {'this', 'that', 'what', 'where', 'which', 'about', 'from', 'with', 'please',
+               'search', 'research', 'give', 'show', 'tell', 'compare', 'have', 'your'}
+    terms = set(re.findall(r"[\w-]{3,64}", question[:4096].casefold())[:128]) - ignored
+    ranked = []
+    for page in pages[:100]:
+        if not isinstance(page, dict):
+            continue
+        text = page.get('text')
+        if not isinstance(text, str) or not text or not terms:
+            ranked.append((0, page, 0))
+            continue
+        best, start = -1, 0
+        # Limit scanning work. Score distinct terms rather than rewarding repetition.
+        end = min(len(text), 65536)
+        for offset in range(0, end, 800):
+            offset = min(offset, max(0, end - 1000))
+            matches = terms.intersection(re.findall(r"[\w-]{3,64}", text[offset:offset+1000].casefold()))
+            if len(matches) > best:
+                best, start = len(matches), offset
+        ranked.append((best, page, start))
+    ranked.sort(key=lambda row: (bool(row[1].get('duplicateOf') or row[1].get('nearDuplicateOf')), -row[0]))
+    seen = set()
+    others = []
+    duplicates = []
+    for _, page, start in ranked:
+        if page.get('duplicateOf') or page.get('nearDuplicateOf'):
+            duplicates.append((page, start))
+            continue
+        host = str(page.get('domain') or page.get('host') or '').casefold()
+        if not host:
+            try:
+                host = urllib.parse.urlsplit(str(page.get('url') or '')).hostname
+            except ValueError:
+                host = None
+        if host and host in seen:
+            others.append((page, start))
+        else:
+            seen.add(host)
+            yield page, start
+    yield from others
+    yield from duplicates
+
+
+def model_result(value, *, question=''):
     """Keep retained identities and bound the model projection even for very large research jobs."""
     if not isinstance(value, dict):
         return value
@@ -1251,13 +1358,18 @@ def model_result(value):
     if not isinstance(value.get("results"), list):
         return result
     rows = []
-    for page in value["results"]:
+    pages = value["results"]
+    # Never reorder discovery-only results or a single explicit range/quote.
+    ranked = question and any(isinstance(p, dict) and p.get("text") for p in pages)
+    for page, start in (_research_passages(pages, question) if ranked else ((p, 0) for p in pages)):
         if not isinstance(page, dict):
             continue
         row = {k: v for k, v in page.items() if k not in ("text", "links", "artifactHash", "imageId")}
         if "text" in page:
-            row["excerpt"] = page["text"][:1000]
-            row["excerptEnd"] = min(len(page["text"]), 1000)
+            row["excerpt"] = page["text"][start:start + 1000]
+            if start:
+                row["excerptStart"] = start
+            row["excerptEnd"] = start + len(row["excerpt"])
         if len(json.dumps(dict(result, results=rows + [row]), ensure_ascii=False)) > 23000:
             break
         rows.append(row)

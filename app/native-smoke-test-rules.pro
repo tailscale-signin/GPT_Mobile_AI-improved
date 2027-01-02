@@ -7,3 +7,4 @@
 
 # Exact Sopro audition entry point in the disposable emulator.
 -keep class dev.chungjungsoo.gptmobile.data.voice.SoproAndroidAuditionSmokeTest { *; }
+-keep class dev.chungjungsoo.gptmobile.data.github.UltraAgentLiveTest { *; }

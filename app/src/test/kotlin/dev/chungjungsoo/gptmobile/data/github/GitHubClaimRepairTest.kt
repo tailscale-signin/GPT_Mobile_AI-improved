@@ -31,6 +31,9 @@ class GitHubClaimRepairTest {
     private val valid = """{"claims":[{"kind":"fact","receipt_id":"receipt","pointer":"/value","value":43}],"requirement_claims":{"r":[0]},"acceptance":{},"questions":[]}"""
     private val invalid = valid.replace("[0]", "[9]")
 
+    // No usable claim is left in this one, so neither attempt can keep anything.
+    private val unusable = valid.replace(""""/value"""", """"value"""")
+
     private fun request(candidate: String = "Unverified candidate"): GitHubClaimBatches.Request = GitHubClaimBatches.Request(
         buildJsonObject {
             put("claim_limit", 8)
@@ -129,6 +132,32 @@ class GitHubClaimRepairTest {
         assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[]}"""), result["requirement_claims"])
     }
 
+    // Phone report #4382: every row pointed outside the list twice, and all checked claims were lost.
+    @Test fun wrongIndexesInEveryRowAfterTheCorrectionStillKeepTheCheckedClaims() = runBlocking {
+        val harness = Harness(request())
+        val result = harness.collect { completed(invalid) }
+        assertEquals(2, harness.prompts.size)
+        assertTrue(harness.prompts.last().getValue("format_correction").jsonPrimitive.content.contains("0, 1 and 2"))
+        assertEquals(JsonPrimitive(43), (result.getValue("claims") as JsonArray).single().jsonObject["value"])
+        assertEquals(Json.parseToJsonElement("""{"r":[]}"""), result["requirement_claims"])
+        assertEquals(JsonPrimitive(false), harness.retained?.get("exhausted"))
+    }
+
+    // Phone report #4380: a long corrected answer with one unusable record.
+    @Test fun aLongCorrectedAnswerDropsOnlyItsUnusableRecord() {
+        val finding = """{"kind":"fact","receipt_id":"receipt","pointer":"/value","value":43}"""
+        val noPointer = """{"kind":"fact","receipt_id":"receipt","pointer":"value","value":43}"""
+        val answer = Json.parseToJsonElement(
+            """{"claims":[${List(8) { finding }.joinToString(",")},$noPointer],"requirement_claims":{"r":[0,8]},"acceptance":{},"questions":[]}"""
+        ).jsonObject
+        val original = request().let { it.copy(payload = JsonObject(Json.parseToJsonElement(it.payload).jsonObject - "catalog").toString()) }
+        assertTrue(runCatching { GitHubClaimBatches.validate(answer, original) }.isFailure)
+        val kept = GitHubClaimBatches.validate(answer, GitHubClaimBatches.withSchemaCorrection(original, "SCHEMA_REJECTED", "CLAIM_RECORD"))
+        assertEquals(JsonPrimitive(43), (kept.getValue("claims") as JsonArray).first().jsonObject["value"])
+        // This criterion also relied on the unusable record, so it stays open.
+        assertEquals(Json.parseToJsonElement("""{"r":[]}"""), kept["requirement_claims"])
+    }
+
     @Test fun adviceOnlyCorrectionPreservesTheOriginalFindingAndReindexesTheAdvice() = runBlocking {
         val harness = Harness(reviewRequest)
         val result = harness.collect { completed(if (it == 1) observationsOnly else adviceOnly) }
@@ -138,6 +167,249 @@ class GitHubClaimRepairTest {
         assertEquals(JsonPrimitive("recommendation"), (result.getValue("claims") as JsonArray).last().jsonObject["kind"])
         assertEquals(Json.parseToJsonElement("""["Keep this question?"]"""), result["questions"])
         assertEquals(result, GitHubClaimBatches.validate(result, reviewRequest))
+    }
+
+    private fun targetedRequest() = GitHubClaimBatches.Request(
+        """{"claim_limit":8,"candidate":"Existing finding and new source result","requirements":[{"id":"a","text":"Report original value"},{"id":"b","text":"Report new value"},{"id":"c","text":"Report unobserved tests"}],"catalog":[{"receipt_id":"receipt","trusted":true,"success":true,"facts":{"/value":43}},{"receipt_id":"new","trusted":true,"success":true,"facts":{"/value":44}}],"criterion_evidence":[{"requirement_id":"b","evidence_slots":[{"receipt_id":"new","availability":"SELECTED_OBSERVATION_NOT_VERIFIED"}]},{"requirement_id":"c","evidence_slots":[{"availability":"UNAVAILABLE_IN_RETAINED_EVIDENCE"}]}]}""",
+        setOf("a", "b", "c")
+    )
+    private val originalTargeted = """{"claims":[$finding],"requirement_claims":{"a":[0]},"questions":["Keep original question"]}"""
+    private val correctedTargeted = """{"claims":[{"kind":"fact","receipt_id":"new","pointer":"/value","value":44}],"requirement_claims":{"b":[0]},"acceptance":{"b":{"verification_receipts":["new"]}}}"""
+
+    // A single verification batch can retain several exact facts without linking them to their criteria.
+    private fun ciGaps() = GitHubClaimBatches.Request(
+        """{"claim_limit":8,"requirements":[{"id":"a","text":"Existing finding"},{"id":"b","text":"Which run?"},{"id":"c","text":"Which job?"},{"id":"d","text":"Which log?"}],
+        "catalog":[{"receipt_id":"receipt","trusted":true,"success":true,"facts":{"/value":43}},
+        {"receipt_id":"run","trusted":true,"success":true,"facts":{"/id":12}},
+        {"receipt_id":"job","trusted":true,"success":true,"facts":{"/id":21}},
+        {"receipt_id":"log","trusted":true,"success":true,"facts":{"/line":72}}],
+        "criterion_evidence":[{"requirement_id":"b","evidence_slots":[{"receipt_id":"run","availability":"SELECTED_OBSERVATION_NOT_VERIFIED"}]},
+        {"requirement_id":"c","evidence_slots":[{"receipt_id":"job","availability":"SELECTED_OBSERVATION_NOT_VERIFIED"}]},
+        {"requirement_id":"d","evidence_slots":[{"receipt_id":"log","availability":"SELECTED_OBSERVATION_NOT_VERIFIED"}]}]}""",
+        setOf("a", "b", "c", "d")
+    )
+    private val runFact = """{"kind":"fact","receipt_id":"run","pointer":"/id","value":12}"""
+    private val jobFact = """{"kind":"fact","receipt_id":"job","pointer":"/id","value":21}"""
+    private val logFact = """{"kind":"fact","receipt_id":"log","pointer":"/line","value":72}"""
+    private val mappedCi = """{"claims":[$jobFact,$runFact,$logFact],"requirement_claims":{"b":[1],"c":[0],"d":[2]},"acceptance":{"b":{"verification_receipts":["run"]},"c":{"verification_receipts":["job"]}}}"""
+
+    @Test fun threeOmittedCiCriteriaShareOneCorrectionAndReuseRetainedFacts() = runBlocking {
+        val harness = Harness(ciGaps())
+        val existing = originalTargeted.replace("[$finding]", "[$finding,$runFact]")
+        val result = harness.collect { completed(if (it == 1) existing else mappedCi) }
+        assertEquals(listOf(8, 3), harness.limits())
+        val prompt = harness.prompts.last()
+        assertEquals(listOf("b", "c", "d"), (prompt.getValue("requirements") as JsonArray).map { it.jsonObject.getValue("id").jsonPrimitive.content })
+        assertEquals(3, (prompt.getValue("criterion_evidence") as JsonArray).size)
+        assertEquals(listOf("run", "job", "log"), (prompt.getValue("catalog") as JsonArray).map { it.jsonObject.getValue("receipt_id").jsonPrimitive.content })
+        assertEquals(Json.parseToJsonElement("[$finding,$runFact,$jobFact,$logFact]"), result["claims"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1],"c":[2],"d":[3]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement("""["Keep original question"]"""), result["questions"])
+        assertEquals(Json.parseToJsonElement(mappedCi).jsonObject["acceptance"], result["acceptance"])
+        assertEquals(result, GitHubClaimBatches.validate(result, ciGaps()))
+    }
+
+    @Test fun multiCriterionRepairKeepsCompactComparisonEndpointsWithoutGrantingEvidenceSlots() = runBlocking {
+        val request = ciGaps().let {
+            it.copy(
+                payload = it.payload.replace(
+                    """"catalog":[""",
+                    """"review_state":{"comparison_receipt_ids":["first","last"]},"retained_receipts":10,"omitted_from_context":4,
+                    "catalog":[{"receipt_id":"first","trusted":true,"facts":{"/base_sha":"base","/page":1,"/unrelated":1}},
+                    {"receipt_id":"last","trusted":true,"facts":{"/head_sha":"head","/page":11}},"""
+                )
+            )
+        }
+        val harness = Harness(request)
+        val unrelated = """{"kind":"fact","receipt_id":"first","pointer":"/page","value":1}"""
+        val result = harness.collect { completed(if (it == 1) originalTargeted else mappedCi.replace(runFact, unrelated)) }
+        assertEquals(listOf(8, 3), harness.limits())
+        val retry = harness.prompts.last()
+        val rows = (retry.getValue("catalog") as JsonArray).map { it.jsonObject }
+        assertEquals(listOf("first", "last", "run", "job", "log"), rows.map { it.getValue("receipt_id").jsonPrimitive.content })
+        assertEquals(Json.parseToJsonElement("""{"/base_sha":"base","/page":1}"""), rows.first()["facts"])
+        assertEquals(Json.parseToJsonElement("""{"/head_sha":"head","/page":11}"""), rows[1]["facts"])
+        assertEquals(JsonPrimitive(5), retry["omitted_from_context"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"c":[1],"d":[2]}"""), result["requirement_claims"])
+
+        // An upgrade must neither discard the interrupted task nor widen an already reserved dispatch.
+        val saved = harness.checkpoints.first { "criterion_correction_sha256" in it && it["attempt_state"] == JsonPrimitive("READY") }
+        val current = GitHubClaimRepair(request, saved).request()
+        assertEquals(retry, Json.parseToJsonElement(current.payload))
+        val priorPayload = JsonObject(retry + mapOf("catalog" to JsonArray(rows.drop(2)), "omitted_from_context" to JsonPrimitive(4)))
+        val prior = current.copy(payload = priorPayload.toString())
+        val legacy = JsonObject(saved + ("criterion_correction_sha256" to JsonPrimitive(GitHubClaimRepair.identity(prior))))
+        val restored = GitHubClaimRepair(request, legacy)
+        assertEquals(prior, restored.request())
+        assertEquals(legacy["criterion_correction_sha256"], restored.checkpoint()["criterion_correction_sha256"])
+    }
+
+    @Test fun sevenPriorClaimsAndFifteenObservationsDoNotForceAnotherFullExtraction() = runBlocking {
+        val prior = (1..7).map { """{"kind":"fact","receipt_id":"extra$it","pointer":"/id","value":$it}""" }
+        val otherRows = (1..11).joinToString(",") { """{"receipt_id":"extra$it","trusted":true,"success":true,"facts":{"/id":$it}}""" }
+        val request = ciGaps().let { it.copy(payload = it.payload.replace(""""catalog":[""", """"catalog":[$otherRows,""")) }
+        val harness = Harness(request)
+        val existing = """{"claims":[${prior.joinToString(",")}],"requirement_claims":{"a":[0,1,2,3,4,5,6]}}"""
+        val result = harness.collect { completed(if (it == 1) existing else mappedCi) }
+        assertEquals(listOf(8, 3), harness.limits())
+        assertEquals(listOf(15, 3), harness.prompts.map { (it.getValue("catalog") as JsonArray).size })
+        assertEquals(10, (result.getValue("claims") as JsonArray).size)
+        assertEquals(Json.parseToJsonElement("""{"a":[0,1,2,3,4,5,6],"b":[7],"c":[8],"d":[9]}"""), result["requirement_claims"])
+        assertFalse(GitHubClaimBatches.hasCriterionGaps(result, request.requirementIds))
+    }
+
+    @Test fun duplicateRevokedAndFailedObservationsDoNotTriggerRepair() = runBlocking {
+        val base = ciGaps()
+        val request = base.copy(
+            payload = base.payload
+                .replace(""""run","trusted":true""", """"run","trusted":true,"verification_eligible":false""")
+                .replace(""""job","trusted":true,"success":true""", """"job","trusted":true,"success":false""")
+                .replace(""""catalog":[""", """"catalog":[{"receipt_id":"log","trusted":false},""")
+        )
+        val harness = Harness(request)
+        val result = harness.collect { completed(originalTargeted) }
+        assertEquals(listOf(8), harness.limits())
+        assertEquals(Json.parseToJsonElement("""{"a":[0]}"""), result["requirement_claims"])
+    }
+
+    @Test fun invalidOrCrossLinkedCorrectionsLeaveOnlyTheirOwnCriteriaOpen() = runBlocking {
+        val harness = Harness(ciGaps())
+        val broken = mappedCi.replace("21", "99").replace(""""d":[2]""", """"d":[1]""")
+        val result = harness.collect { completed(if (it == 1) originalTargeted else broken) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("[$finding,$runFact]"), result["claims"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement("""{"b":{"verification_receipts":["run"]}}"""), result["acceptance"])
+    }
+
+    @Test fun reducedCapacityAndUntrustedReceiptsNarrowTheCorrection() = runBlocking {
+        val request = ciGaps().let { it.copy(payload = it.payload.replace(""""run","trusted":true""", """"run","trusted":false""")) }
+        val harness = Harness(request, initialMaxClaims = 2)
+        val result = harness.collect {
+            completed(if (it == 1) originalTargeted else """{"claims":[$jobFact],"requirement_claims":{"c":[0]}}""")
+        }
+        assertEquals(listOf(2, 1), harness.limits())
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"c":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement("""[{"id":"c","text":"Which job?"}]"""), harness.prompts.last()["requirements"])
+    }
+
+    @Test fun restartPreservesTheExactMultiCriterionReservationAndRejectsChangedScope() = runBlocking {
+        val first = Harness(ciGaps())
+        val stop = CancellationException("save the reserved correction")
+        first.onSaved = { if (it["schema_repairs_reserved"] == JsonPrimitive(1)) throw stop }
+        try {
+            first.collect { completed(originalTargeted) }
+            throw AssertionError("Expected interruption")
+        } catch (cancelled: CancellationException) {
+            assertSame(stop, cancelled)
+        }
+        val saved = requireNotNull(first.retained)
+        val resumed = Harness(ciGaps()).also { it.retained = saved }
+        val result = resumed.collect { completed(mappedCi) }
+        assertEquals(listOf(3), resumed.limits())
+        assertEquals(4, result.getValue("requirement_claims").jsonObject.size)
+        val changed = Harness(ciGaps()).also { it.retained = JsonObject(saved + ("criterion_correction_sha256" to JsonPrimitive("0".repeat(64)))) }
+        assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { changed.collect { error("changed reservation dispatched") } }.code)
+        assertTrue(changed.prompts.isEmpty())
+        val legacy = Harness(ciGaps()).also { it.retained = JsonObject(saved - "criterion_correction_sha256") }
+        legacy.collect { completed("""{"claims":[$runFact],"requirement_claims":{"b":[0]}}""") }
+        assertEquals(listOf(2), legacy.limits())
+        assertEquals(Json.parseToJsonElement("""[{"id":"b","text":"Which run?"}]"""), legacy.prompts.single()["requirements"])
+    }
+
+    @Test fun omittedCriterionWithReservedEvidenceGetsOneNarrowCorrection() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val result = harness.collect { completed(if (it == 1) originalTargeted else correctedTargeted) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(listOf(8, 2), harness.limits())
+        val narrowed = harness.prompts.last()
+        assertEquals(Json.parseToJsonElement("""[{"id":"b","text":"Report new value"}]"""), narrowed["requirements"])
+        assertEquals(1, (narrowed.getValue("criterion_evidence") as JsonArray).size)
+        assertEquals(harness.prompts.first()["catalog"], narrowed["catalog"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement(finding), (result.getValue("claims") as JsonArray).first())
+        assertEquals(Json.parseToJsonElement("""["Keep original question"]"""), result["questions"])
+        assertEquals(Json.parseToJsonElement("""{"b":{"verification_receipts":["new"]}}"""), result["acceptance"])
+        assertEquals(result, GitHubClaimBatches.validate(result, targetedRequest()))
+    }
+
+    @Test fun singleUnmappedCriterionCanUseReservedEvidenceWithoutRepeatingOtherFacts() = runBlocking {
+        val original = targetedRequest()
+        val payload = Json.parseToJsonElement(original.payload).jsonObject
+        val isolated = GitHubClaimBatches.Request(
+            JsonObject(
+                payload + mapOf(
+                    "requirements" to Json.parseToJsonElement("""[{"id":"b","text":"Report new value"}]"""),
+                    "criterion_evidence" to JsonArray(
+                        (payload.getValue("criterion_evidence") as JsonArray).filter {
+                            it.jsonObject["requirement_id"] == JsonPrimitive("b")
+                        }
+                    )
+                )
+            ).toString(),
+            setOf("b")
+        )
+        val harness = Harness(isolated)
+        val unmapped = """{"claims":[$finding],"requirement_claims":{},"questions":["Keep original question"]}"""
+        val result = harness.collect { completed(if (it == 1) unmapped else correctedTargeted) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(listOf(8, 2), harness.limits())
+        assertEquals(Json.parseToJsonElement("""{"b":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement(finding), (result.getValue("claims") as JsonArray).first())
+        assertEquals(Json.parseToJsonElement("""["Keep original question"]"""), result["questions"])
+    }
+
+    @Test fun whollyUnmappedBatchStillNeedsTrustedReservedEvidence() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val unmapped = """{"claims":[$finding],"requirement_claims":{}}"""
+        val result = harness.collect { completed(if (it == 1) unmapped else correctedTargeted) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("""{"b":[1]}"""), result["requirement_claims"])
+
+        val untrusted = targetedRequest().let {
+            it.copy(payload = it.payload.replace("""{"receipt_id":"new","trusted":true""", """{"receipt_id":"new","trusted":false"""))
+        }
+        val blocked = Harness(untrusted)
+        val partial = blocked.collect { completed(unmapped) }
+        assertEquals(1, blocked.prompts.size)
+        assertEquals(JsonObject(emptyMap()), partial["requirement_claims"])
+    }
+
+    @Test fun omittedCriterionCorrectionResumesFromTheSameDurableReservation() = runBlocking {
+        val first = Harness(targetedRequest())
+        val interruption = CancellationException("stop after targeted reservation")
+        first.onSaved = {
+            if (it["schema_repairs_reserved"] == JsonPrimitive(1)) throw interruption
+        }
+        try {
+            first.collect { completed(originalTargeted) }
+            throw AssertionError("Expected interruption")
+        } catch (cancelled: CancellationException) {
+            assertSame(interruption, cancelled)
+        }
+        assertEquals(JsonPrimitive("CRITERION_MAPPING"), first.retained?.get("validation_stage"))
+        val resumed = Harness(targetedRequest()).also { it.retained = first.retained }
+        val result = resumed.collect { completed(correctedTargeted) }
+        assertEquals(1, resumed.prompts.size)
+        assertEquals(listOf(2), resumed.limits())
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+    }
+
+    @Test fun explicitGapsAndUnreservedCriteriaDoNotSpendAnotherCorrection() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val response = """{"claims":[$finding,{"kind":"not_measured","subject":"New value not established"}],"requirement_claims":{"a":[0],"b":[1]}}"""
+        val result = harness.collect { completed(response) }
+        assertEquals(1, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[1]}"""), result["requirement_claims"])
+    }
+
+    @Test fun invalidTargetedValueCannotReplaceOriginalFindingsOrMappings() = runBlocking {
+        val harness = Harness(targetedRequest())
+        val result = harness.collect { completed(if (it == 1) originalTargeted else correctedTargeted.replace("44", "99")) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("[$finding]"), result["claims"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0]}"""), result["requirement_claims"])
+        assertEquals(JsonObject(emptyMap()), result["acceptance"])
     }
 
     @Test fun recommendationRepairResumesWithoutRepeatingOrReplacingOriginalFindings() = runBlocking {
@@ -217,12 +489,12 @@ class GitHubClaimRepairTest {
 
     @Test fun completedSchemaFailuresExhaustOneDurableLadderAndCannotRestartIt() = runBlocking {
         val harness = Harness(request())
-        val failed = failure { harness.collect { completed(invalid) } }
+        val failed = failure { harness.collect { completed(unusable) } }
         assertEquals(listOf(8, 8), harness.limits())
         assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failed.code)
         assertEquals(JsonPrimitive(1), failed.observations?.get("claim_extraction_schema_repairs_reserved"))
         assertEquals(JsonPrimitive(true), harness.retained?.get("exhausted"))
-        assertEquals(JsonPrimitive("CLAIM_INDEXES"), failed.observations?.get("claim_extraction_validation_stage"))
+        assertEquals(JsonPrimitive("CLAIM_RECORD"), failed.observations?.get("claim_extraction_validation_stage"))
         assertFalse(failed.repairAllowed)
 
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
@@ -679,7 +951,7 @@ class GitHubClaimRepairTest {
     @Test fun onlyChangedPayloadOrSchemaBindingCanResetTheRepairAllowance() = runBlocking {
         val original = request()
         val harness = Harness(original)
-        failure { harness.collect { completed(invalid) } }
+        failure { harness.collect { completed(unusable) } }
         val saved = requireNotNull(harness.retained)
         val changed = Harness(request("Changed selected candidate")).also { it.retained = saved }
         changed.collect { completed(valid) }

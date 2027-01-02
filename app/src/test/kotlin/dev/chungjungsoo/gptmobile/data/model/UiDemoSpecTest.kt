@@ -41,12 +41,31 @@ class UiDemoSpecTest {
         assertEquals("example\n", UiDemoProjection.readable("example\n"))
     }
 
+    @Test fun versionTwoExtendsCapacityWithoutRelaxingLegacyAndSafetyLimits() {
+        val original = samples.first()
+        assertNotNull(UiDemoSpec.parse(original.replace("\"version\":1", "\"version\":2")))
+        fun document(version: Int, count: Int): String {
+            val tabs = """{"id":"page","type":"tabs","label":"Page","initial":"A","options":["A","B","C","D","E"]}"""
+            val rows = (1 until count).joinToString(",") {
+                val page = "ABCDE"[it % 5]
+                """{"id":"row$it","type":"text","body":"Sample $it","when":{"source":"page","equals":"$page"}}"""
+            }
+            return """{"version":$version,"type":"nexus-ui","title":"Test","summary":"Test","theme":"mint","elements":[$tabs,$rows],"dialogs":[]}"""
+        }
+        assertNotNull(UiDemoSpec.parse(document(1, 16)))
+        assertNull(UiDemoSpec.parse(document(1, 17)))
+        assertNotNull(UiDemoSpec.parse(document(2, 300)))
+        assertNull(UiDemoSpec.parse(document(2, 301)))
+        assertNull(UiDemoSpec.parse(document(2, 300).replace("\"equals\":\"B\"", "\"equals\":\"A\"")))
+        assertNull(UiDemoSpec.parse(document(2, 50).replace("\"type\":\"text\"", "\"type\":\"script\"")))
+    }
+
     @Test fun invalidContractsAndUnsafeFieldsAreRejected() {
         val valid = samples.first()
         val bad = listOf(
             valid.replaceFirst("{", """{"unknown":1,"""),
             valid.replaceFirst("{", """{"\u0074itle":"duplicate","""),
-            valid.replace("\"version\":1", "\"version\":2"),
+            valid.replace("\"version\":1", "\"version\":3"),
             valid.replace("\"initial\":68", "\"initial\":\"68\""),
             valid.replace("\"initial\":68", "\"initial\":101"),
             valid.replace("\"level\":\"intensity\"", "\"level\":\"spatial\""),

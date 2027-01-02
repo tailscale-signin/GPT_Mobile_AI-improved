@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.EditorialPhotoReview
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
@@ -103,8 +104,8 @@ class FreePhotoTransportTest {
                 }
             }
             assertTrue(GatewayPhotoTransport.supported(session, null))
-            for (effort in IntelligenceEffort.entries + IntelligenceEffort.FAST) {
-                partial = calls == IntelligenceEffort.entries.size
+            for (effort in IntelligenceEffort.entries.take(6) + IntelligenceEffort.FAST) {
+                partial = calls == IntelligenceEffort.entries.take(6).size
                 val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
                 val topics = listOf(PhotoTopic("Mars", "Mars", source = source))
                 val config = PluginExecutionSettings()
@@ -136,7 +137,7 @@ class FreePhotoTransportTest {
             assertNull(revoked.search(FreePhotoSources.request(source, "Mars")))
             val other = FreePhotoSource.entries.first { it != source }
             assertNull(GatewayPhotoTransport(session) { true }.search(FreePhotoSources.request(other, "Mars")))
-            assertEquals(IntelligenceEffort.entries.size + 1, calls)
+            assertEquals(IntelligenceEffort.entries.take(6).size + 1, calls)
         }
     }
 
@@ -245,6 +246,8 @@ class FreePhotoTransportTest {
             "https://commons.wikimedia.org/w/api.php"
         )
         invalid.forEach { assertNull(transport.preview(hit.copy(thumbnail = it))) }
+        // A saved address can be edited in a restored backup, so it passes the same checks.
+        invalid.forEach { assertNull(transport.reload(hit.copy(thumbnail = it))) }
         assertNull(transport.search(PhotoRequest("https://search.brave.com/unknown", FreePhotoSource.BRAVE, "France")))
         assertNull(transport.search(PhotoRequest("https://127.0.0.1/", FreePhotoSource.GOOGLE, "France")))
         assertEquals(accepted, checks)
@@ -365,6 +368,30 @@ class FreePhotoTransportTest {
     }
 
     @Test
+    fun fullHdPreviewRetainsItsFrameAndUsesTheAcceptedDecodeTier() = runBlocking {
+        val original = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().use {
+            original.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+        original.recycle()
+        val saved = requireNotNull(PhotoPreviewSession().admit(hit, bytes))
+        assertEquals(1920, saved.previewWidth)
+        assertEquals(1080, saved.previewHeight)
+        val expected = mapOf(
+            PhotoDetail.THUMBNAIL to PreviewSize(240, 135),
+            PhotoDetail.STANDARD to PreviewSize(480, 270),
+            PhotoDetail.PRO to PreviewSize(1536, 864),
+            PhotoDetail.ULTRA to PreviewSize(1920, 1080)
+        )
+        for ((tier, size) in expected) {
+            val bitmap = requireNotNull(loadPhotoPreview(saved, detail = tier))
+            assertEquals(tier.name, size, PreviewSize(bitmap.width, bitmap.height))
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun oddDimensionsAreRoundedUpWhenChoosingTheSample() = runBlocking {
         val source = Bitmap.createBitmap(1601, 1279, Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream().use {
@@ -391,7 +418,7 @@ class FreePhotoTransportTest {
         assertNull(first.admit(hit, "<html>blocked</html>".encodeToByteArray()))
         assertNull(first.admit(hit, ByteArray(1024 * 1024 + 1)))
         val saved = requireNotNull(first.admit(hit, bytes))
-        assertTrue(saved.thumbnail.isEmpty())
+        assertEquals(hit.thumbnail, saved.thumbnail)
         assertTrue(saved.previewId.isNotEmpty())
         assertEquals(saved.previewId, first.admit(hit.copy(title = "Second title"), bytes)?.previewId)
         assertNotEquals(saved.previewId, PhotoPreviewSession().admit(hit, bytes)?.previewId)
@@ -408,12 +435,15 @@ class FreePhotoTransportTest {
  * GPTMOBILE_LIVE_PHOTOS=1 ./gradlew :app:testDebugUnitTest --tests 'dev.chungjungsoo.gptmobile.data.photos.FreePhotoLiveTest' --rerun-tasks --info
  *
  * One fixed public query and at most two thumbnail attempts per source. No profile, credentials,
- * paid fallback, saved chat or user-supplied input. Only status, counts and dimensions are printed.
+ * paid fallback, saved chat or user-supplied input. Emit only status, counts, dimensions and quality measurements.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FreePhotoLiveTest {
+    private val subject = "Eiffel Tower Paris"
+    private val modes = listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)
+
     @Test
     fun everySourceReturnsADecodablePreview() {
         assumeTrue("Set GPTMOBILE_LIVE_PHOTOS=1 to contact public photo providers", System.getenv("GPTMOBILE_LIVE_PHOTOS") == "1")
@@ -451,13 +481,16 @@ class FreePhotoLiveTest {
                 }
             }
             val failures = mutableListOf<String>()
+            val delivered = modes.associateWith { mutableListOf<PhotoHit>() }
             try {
                 for (source in FreePhotoSource.entries) {
                     events.clear()
                     // One bounded turn per source, sharing the production client and host cooldowns.
                     val transport = FreePhotoTransport(network) { true }
                     val result = try {
-                        withTimeoutOrNull(23_000L) { probe(source, transport, events) } ?: "FAIL timeout"
+                        withTimeoutOrNull(23_000L) {
+                            probe(source, transport, events) { mode, photo -> delivered.getValue(mode).add(photo) }
+                        } ?: "FAIL timeout"
                     } catch (failure: Exception) {
                         currentCoroutineContext().ensureActive()
                         "FAIL ${failure.javaClass.simpleName}"
@@ -469,12 +502,36 @@ class FreePhotoLiveTest {
             } finally {
                 client.close()
             }
+            // Exercise the AI answer's one-photo ranking with the same real files. No extra requests,
+            // substitutions for failed providers, or source URLs in the report.
+            for ((mode, photos) in delivered) {
+                if (photos.isEmpty()) continue
+                val detail = PhotoDetail.forEffort(mode)
+                val group = PhotoGroup(subject, photos.take(detail.candidates(1)))
+                val selected = EditorialPhotoReview.select(listOf(group), 1, detail, ::cachedPhotoQuality).single().photos.single()
+                val engine = FreePhotoSource.entries.single { it.label == selected.provider }
+                val bitmap = requireNotNull(loadPhotoPreview(selected, detail = detail))
+                try {
+                    val score = decodedPhotoQuality(bitmap, portrait = false)
+                    val size = "${bitmap.width}x${bitmap.height}"
+                    val pixels = detail.displayPixels(selected)
+                    System.err.println("Editorial ${mode.name} selected=${engine.name} candidates=${group.photos.size} displayed=$size score=$score pixels=$pixels marked=${PhotoRelevance.likelyMarked(selected)}")
+                    assertEquals(pixels, bitmap.width * bitmap.height)
+                    assertTrue(score > 0 && selected in group.photos)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
             assertTrue(failures.joinToString("\n"), failures.isEmpty())
         }
     }
 
-    private suspend fun probe(source: FreePhotoSource, transport: FreePhotoTransport, events: ConcurrentLinkedQueue<String>): String {
-        val subject = "Eiffel Tower Paris"
+    private suspend fun probe(
+        source: FreePhotoSource,
+        transport: FreePhotoTransport,
+        events: ConcurrentLinkedQueue<String>,
+        record: (IntelligenceEffort, PhotoHit) -> Unit
+    ): String {
         val text = transport.search(FreePhotoSources.request(source, subject))
             ?: return if (events.isEmpty()) "FAIL search skipped before dispatch (check host cooldown or budget)" else "FAIL search"
         val candidates = FreePhotoSources.parse(source, text)
@@ -485,13 +542,51 @@ class FreePhotoLiveTest {
             return "FAIL no eligible results (cards=${cards.size}, alternate previews=$alternate)"
         }
         if (candidates.isEmpty()) return "FAIL no eligible results"
-        for (hit in candidates.take(2)) {
-            val saved = transport.preview(hit) ?: continue
-            val bitmap = loadPhotoPreview(saved) ?: continue
-            val size = "${bitmap.width}x${bitmap.height}"
-            bitmap.recycle()
-            return "PASS ${candidates.size} candidates, preview $size"
+        // Reuse this live response and matching preview bytes so both modes see the same result set.
+        // Each one-photo turn is sequential and may use the remaining slot for a different resolution.
+        val fetched = mutableMapOf<String, PhotoHit?>()
+        val measurements = mutableListOf<String>()
+        var firstSize = ""
+        for (effort in modes) {
+            val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val tier = PhotoDetail.forEffort(effort, budget.rules.conserve)
+            val results = flow<ApiState> {
+                collectFreePhotoResults(
+                    topics = listOf(PhotoTopic(subject, subject, single = true, source = source)),
+                    config = PluginExecutionSettings(searchResults = 1, searchTotalResults = 1),
+                    rules = budget.rules,
+                    budget = budget,
+                    callLimit = budget.dispatches,
+                    permitted = { true },
+                    search = { request -> text.takeIf { request == FreePhotoSources.request(source, subject) } },
+                    preview = { hit ->
+                        val url = hit.thumbnail
+                        if (url !in fetched && fetched.size < 2) fetched[url] = transport.preview(hit)
+                        fetched[url]
+                    }
+                )
+            }.toList().filterIsInstance<ApiState.Success>()
+            val saved = results.mapNotNull { it.photoGroup }.singleOrNull()?.photos?.singleOrNull()
+                ?: return "FAIL ${effort.name} no selected preview"
+            val bitmap = loadPhotoPreview(saved, detail = tier) ?: return "FAIL ${effort.name} decode"
+            try {
+                val w = bitmap.width
+                val h = bitmap.height
+                val score = decodedPhotoQuality(bitmap, portrait = false)
+                val size = "${w}x$h"
+                val native = "${saved.previewWidth}x${saved.previewHeight}"
+                val marked = PhotoRelevance.likelyMarked(saved)
+                val sample = "${effort.name} native=$native displayed=$size score=$score marked=$marked"
+                if (score == 0 || !tier.enhanced || maxOf(w, h) > tier.edge || w.toLong() * h > tier.pixels) {
+                    return "FAIL $sample"
+                }
+                if (firstSize.isEmpty()) firstSize = size
+                record(effort, saved)
+                measurements += sample
+            } finally {
+                bitmap.recycle()
+            }
         }
-        return "FAIL ${candidates.size} candidates, no valid preview"
+        return "PASS ${candidates.size} candidates, preview $firstSize ${measurements.joinToString(" ")}"
     }
 }

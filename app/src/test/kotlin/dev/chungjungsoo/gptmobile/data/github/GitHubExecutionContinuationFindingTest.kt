@@ -12,6 +12,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubExecutionContinuationFindingTest {
+    @Test fun identicalImmutableReadsUseOneLedgerRowWithoutLosingDistinctOrLinkedEvidence() {
+        val sha = "a".repeat(40)
+        val receipt = buildJsonObject {
+            put("tool", "github_read")
+            put("trusted", true)
+            put("success", true)
+            put("immutable", true)
+            put("verification_eligible", true)
+            put("binding", "task")
+            put("repository", "owner/repo")
+            put("epoch", 1)
+            put("source_head_sha", sha)
+            put("result_sha256", "b".repeat(64))
+            put(
+                "arguments",
+                buildJsonObject {
+                    put("commit_sha", sha)
+                    put("path", "src/Parser.kt")
+                }
+            )
+        }
+        val records = linkedMapOf(
+            "old" to receipt,
+            "new" to receipt,
+            "different-result" to JsonObject(receipt + ("result_sha256" to JsonPrimitive("c".repeat(64)))),
+            "different-revision" to JsonObject(receipt + ("source_head_sha" to JsonPrimitive("d".repeat(40)))),
+            "different-binding" to JsonObject(receipt + ("binding" to JsonPrimitive("other"))),
+            "different-epoch" to JsonObject(receipt + ("epoch" to JsonPrimitive(2))),
+            "mutable" to JsonObject(receipt + ("immutable" to JsonPrimitive(false))),
+            "untrusted" to JsonObject(receipt + ("trusted" to JsonPrimitive(false))),
+            "failed" to JsonObject(receipt + ("success" to JsonPrimitive(false)))
+        )
+        val task = "Inspect the parser."
+        fun ledger(verdict: JsonObject? = null): JsonObject {
+            val prompt = GitHubExecutionContinuation.prompt(task, task, records, verdict)
+            return Json.parseToJsonElement(prompt.lineSequence().first { it.startsWith("{\"retained_receipt_count\"") }) as JsonObject
+        }
+        fun ids(ledger: JsonObject) = (ledger["receipts"] as JsonArray).map { (it as JsonObject)["id"] }.toSet()
+        val compact = ledger()
+        assertEquals(JsonPrimitive(9), compact["retained_receipt_count"])
+        assertEquals(JsonPrimitive(8), compact["included_receipt_count"])
+        assertEquals(JsonPrimitive(1), compact["omitted_receipt_count"])
+        assertFalse(JsonPrimitive("old") in ids(compact))
+        assertTrue(JsonPrimitive("new") in ids(compact))
+        assertTrue(ids(compact).containsAll(records.keys.filter { it != "old" }.map(::JsonPrimitive)))
+        val report = Json.parseToJsonElement(
+            """{"acceptance_ledger":{"requirements":[{"id":"parser","state":"NOT_TESTED","criterion":"Inspect parser","receipt_ids":["old"],"criterion_contract":{"evidence_producer":"SOURCE_OBSERVATION"}}]},"next_action_decision":{"schema":"github.next-action.v1","mode":"ACTIVE","action":"ACQUIRE","criterion_digest":"${GitHubEvidenceBook.digest("parser")}"}}"""
+        ) as JsonObject
+        assertTrue(JsonPrimitive("old") in ids(ledger(report)))
+        assertFalse(JsonPrimitive("new") in ids(ledger(report)))
+        assertEquals(9, records.size)
+    }
+
     @Test fun activeRequirementAndItsPrerequisiteSurviveNewerUnrelatedReads() {
         val task = "Inspect the parser, its tests and the workflow."
         val report = Json.parseToJsonElement(

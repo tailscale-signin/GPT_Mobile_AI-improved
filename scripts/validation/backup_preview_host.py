@@ -40,7 +40,7 @@ def main():
         record['whole_files'][path] = digest(content.encode())
         return content
 
-    for name in ['CompleteBackupArchive.kt', 'CompleteBackupSelection.kt', 'BackupProtection.kt', 'BackupRestorePreview.kt']:
+    for name in ['CompleteBackupArchive.kt', 'CompleteBackupSelection.kt', 'BackupProtection.kt', 'BackupRestorePreview.kt', 'RestoreSkips.kt']:
         path = base + 'data/backup/' + name
         (source / name).write_text(read(path))
 

@@ -289,8 +289,96 @@ def load_diagnostic_log(path: Path) -> dict:
     }
 
 
+def _readability_section(row: dict) -> dict:
+    """Derive the Android DiagnosticEvidencePreflight state from this part's receipt."""
+    if "readability" not in row:
+        return {"state": "NOT_INSPECTED"}
+    counts = row["readability"]
+    omissions = row.get("omissions", {})
+    if not isinstance(counts, dict) or not isinstance(omissions, dict):
+        raise ValueError("Invalid diagnostic readability receipt")
+    for key, value in counts.items():
+        if key in {"trackingEnabledAtCapture", "sourceUnavailable"}:
+            valid = value is None or type(value) is bool
+        elif key == "suppressionReasons":
+            valid = isinstance(value, dict) and all(type(v) is int and v >= 0 for v in value.values())
+        else:
+            valid = value is None or type(value) is int and 0 <= value <= 2**63 - 1
+        if not valid:
+            raise ValueError("Invalid diagnostic readability count")
+    invocation = row["fileName"] == "invocations.jsonl"
+    if isinstance(row.get("sourceReference"), dict):
+        state = "REFERENCED"
+    elif row.get("collectionCompleted") is not True:
+        state = "COLLECTION_INCOMPLETE"
+    elif counts.get("sourceUnavailable"):
+        state = "SOURCE_UNAVAILABLE"
+    elif counts.get("readableRecords"):
+        state = "READABLE"
+    elif counts.get("uninspectedChunks") or counts.get("overInspectionLimit"):
+        state = "INSPECTION_INCOMPLETE"
+    elif isinstance(row.get("continuedFrom"), dict):
+        state = "CHECK_EARLIER_PART"
+    elif invocation:
+        state = "NO_RETAINED_INVOCATIONS" if counts.get("expectedRetainedRows") == 0 else "NO_READABLE_INVOCATIONS"
+    elif counts.get("suppressedRecords"):
+        state = "CONTENT_SUPPRESSED"
+    elif counts.get("recordsWithRedaction"):
+        state = "CONTENT_REDACTED"
+    elif counts.get("trackingEnabledAtCapture") is False or "TRACKING_DISABLED_NO_RETAINED_LOGS" in omissions:
+        state = "RECORDING_DISABLED_AT_CAPTURE"
+    elif counts.get("failedSourceCount"):
+        state = "SOURCE_UNAVAILABLE"
+    elif counts.get("unreadableRecords"):
+        state = "UNREADABLE_RECORDS"
+    elif (row["fileName"] == "critical-app-logs.jsonl" and row.get("expectedEmpty") is True
+          and counts.get("trackingEnabledAtCapture") is True and counts.get("criticalDropsAtCapture") == 0):
+        state = "NO_RETAINED_CRITICAL_LOGS"
+    else:
+        state = "NO_RETAINED_LOGS"
+    return dict(state=state, counts=counts, retentionWindowLimited="LOG_SOURCE_WINDOW_LIMIT" in omissions,
+                truncatedRecords=omissions.get("LOG_RECORD_TRUNCATED", 0))
+
+
+def _validate_preflight(manifest: dict) -> bool:
+    if "exportPreflight" not in manifest:
+        return False  # Legacy staged captures predate these receipts.
+    rows = {row["fileName"]: row for row in manifest["stages"]}
+    critical = _readability_section(rows.get("critical-app-logs.jsonl", {}))
+    recent = _readability_section(rows.get("recent-app-logs.jsonl", {}))
+    calls = _readability_section(rows.get("invocations.jsonl", {}))
+    missing = {"CONTENT_SUPPRESSED", "RECORDING_DISABLED_AT_CAPTURE", "NO_RETAINED_LOGS", "UNREADABLE_RECORDS"}
+    reasons = [prefix + section["state"] for prefix, section in (("CRITICAL_", critical), ("RECENT_", recent))
+               if section["state"] in missing]
+    if calls["state"] in {"NO_RETAINED_INVOCATIONS", "NO_READABLE_INVOCATIONS", "SOURCE_UNAVAILABLE"}:
+        reasons.append(calls["state"])
+    expected = dict(
+        schema="diagnostics.readability.v1", historyComplete=False, newCaptureRequired=bool(reasons),
+        reasons=reasons, criticalLogs=critical, recentLogs=recent, invocations=calls, totalModelCalls=None,
+        executionTimeRecordingPolicy="UNKNOWN_FROM_EXPORT", counterClock="UNIX_EPOCH_MILLISECONDS",
+        scope="Redacted records in this archive part. Chunks and oversized records are unassessed. Recorder drop counters may overlap across sections.",
+        invocationBasis="Readability requires observed status and start time. Model calls and network logging cannot be inferred from retained rows.",
+    )
+    percent = sum(row["status"] in {"COMPLETED", "EMPTY"} for row in rows.values()) * 100 // len(rows)
+    # JSON equality here must distinguish boolean flags from integer counters.
+    if (not any("readability" in row for row in rows.values())
+            or json.dumps(manifest["exportPreflight"], sort_keys=True) != json.dumps(expected, sort_keys=True)
+            or type(manifest.get("captureCompletionPercent")) is not int or manifest["captureCompletionPercent"] != percent
+            or reasons and manifest.get("resumable") is False and manifest.get("recoveryAction") != "NEW_CAPTURE_REQUIRED"):
+        raise ValueError("Diagnostic preflight disagrees with stage evidence")
+    return bool(reasons)
+
+
+def _linked_evidence(stage: dict) -> bool:
+    reference = stage.get("sourceReference")
+    count = reference.get("evidenceRecords") if isinstance(reference, dict) else None
+    return stage["status"] == "COMPLETED" and type(count) is int and count > 0
+
+
 def _staged_needs_attention(manifest: dict) -> bool:
-    return not manifest["captureCompleted"] or manifest["emptyCriticalEvidence"] or manifest["usefulRecords"] == 0
+    return (manifest.get("exportPreflight", {}).get("newCaptureRequired", False)
+            or not manifest["captureCompleted"] or manifest["emptyCriticalEvidence"]
+            or manifest["usefulRecords"] == 0 and not any(map(_linked_evidence, manifest["stages"])))
 
 
 def _only_source_limit_omissions(stages: list[dict]) -> bool:
@@ -368,8 +456,9 @@ def load_staged_snapshot(archive: zipfile.ZipFile, manifest: dict, maximum_bytes
     complete = all(stage["status"] in {"COMPLETED", "EMPTY"} for stage in stages)
     critical = any(stage.get("critical") is True and stage["evidenceRecords"] > 0 for stage in stages)
     empty_critical = any(stage.get("critical") is True and stage["evidenceRecords"] == 0 for stage in stages)
-    needs_attention = not complete or empty_critical or useful == 0
-    expected_retry = needs_attention and not _only_source_limit_omissions(stages)
+    new_capture = _validate_preflight(manifest)
+    needs_attention = new_capture or not complete or empty_critical or useful == 0 and not any(map(_linked_evidence, stages))
+    expected_retry = new_capture or needs_attention and not _only_source_limit_omissions(stages)
     # Older v1 captures used retryRecommended for both incompleteness and an
     # actionable retry. Their original claim remains readable without treating
     # a new source-only review archive as a complete capture.
@@ -544,6 +633,7 @@ def load_diagnostic_bundle(archive: zipfile.ZipFile, manifest: dict) -> dict:
                     **descriptor, sourceIdentityHash=captured["sourceIdentityHash"],
                     captureCompleted=captured["captureCompleted"], retryRecommended=captured["retryRecommended"],
                     needsAttention=_staged_needs_attention(captured),
+                    newCaptureRequired=captured.get("exportPreflight", {}).get("newCaptureRequired", False),
                     usefulRecords=captured["usefulRecords"], criticalEvidenceAvailable=captured["criticalEvidenceAvailable"],
                     stages={stage["id"]: {key: stage.get(key) for key in ("fileName", "sha256", "bytes", "records", "status", "evidenceRecords")}
                             for stage in captured["stages"]},
@@ -576,7 +666,8 @@ def load_diagnostic_bundle(archive: zipfile.ZipFile, manifest: dict) -> dict:
         "parts": list(verified.values()), "missingParts": declared_missing,
         "unresolvedDependencies": unresolved, "dependencyListTruncated": manifest["dependencyListTruncated"],
         "providerDeltaReplay": "unavailable", "reducerReplay": "unavailable", "taskCompletion": "not-verified",
-        "recoveryAction": "NONE" if closure_declared else "Obtain the missing or unverified archive parts named in manifest.json; available records do not recover their referenced history.",
+        "newCaptureRequired": latest["newCaptureRequired"],
+        "recoveryAction": ("NEW_CAPTURE_REQUIRED" if latest["newCaptureRequired"] else "NONE") if closure_declared else "Obtain the missing or unverified archive parts named in manifest.json; available records do not recover their referenced history.",
         "scope": "Verified immutable ZIP parts and retained stage bytes, record counts, hashes and dependency links. Parts are not combined into replayed history; task success and complete source coverage are not established.",
     }
 
@@ -651,6 +742,8 @@ def inspect_snapshot(root: dict) -> dict:
             "captureCompleted": root["captureCompleted"],
             "needsAttention": _staged_needs_attention(root),
             "retryRecommended": root["retryRecommended"],
+            "newCaptureRequired": root.get("exportPreflight", {}).get("newCaptureRequired", False),
+            "captureReasons": root.get("exportPreflight", {}).get("reasons", []),
             "capturedFully": False,
             "criticalEvidenceAvailable": root["criticalEvidenceAvailable"],
             "usefulRecords": root["usefulRecords"],

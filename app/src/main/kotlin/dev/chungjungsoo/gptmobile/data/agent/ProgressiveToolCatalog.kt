@@ -29,7 +29,9 @@ class ProgressiveToolCatalog(
     private val proactiveSelection: Boolean = true,
     private val adaptiveContext: Boolean = true,
     private val historicalFailureGuidance: Map<String, List<JsonObject>> = emptyMap(),
-    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null
+    internal val onInvocation: (suspend (String, JsonObject, AgentToolResult) -> Unit)? = null,
+    // A reply such as "display it" asks for photos only as part of its conversation, which this task text lacks.
+    private val wantsPhotos: Boolean = dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) != dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.NONE
 ) : AgentTool {
     // Local schema selection is not an external evidence operation. Cold acquisitions
     // retain their own wrapped child admission rather than charging this facade too.
@@ -54,7 +56,15 @@ class ProgressiveToolCatalog(
     private val taskFeatureSelection = ReviewedFeatureSelection(task)
     private val namedProducts = if (githubMode) IndexedFeatureToolSelection(task) else null
     private val candidates = definitions.filter { it.modelVisible }.associateBy { it.name }.toMutableMap()
-    private var liveVisibleNames: Set<String> = candidates.keys.toSet()
+    private var visibilityRevision = 0L
+
+    // The runner can add or omit our own discovery endpoint on each round.
+    // Only the visibility of actual tools changes the cold inventory.
+    private var liveVisibleNames: Set<String> = candidates.keys - NAME
+        set(value) {
+            if (field != value) visibilityRevision++
+            field = value
+        }
     private var stableNames = emptySet<String>()
     private var hardSchemaRoom: Long? = null
     private val historicalFailureContracts = candidates.mapValues { contractFingerprint(it.value) }
@@ -217,6 +227,13 @@ class ProgressiveToolCatalog(
     }
     private val requiredCapabilities = if (!codeResearch && Regex("(?i)\\b(research|search|sources|papers|studies|latest|news|verify|article|citations)\\b").containsMatchIn(task)) setOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER) else emptySet()
     private val omissions = mutableMapOf<String, String>()
+
+    // A person asking to see something should not depend on the model guessing that a photo tool exists.
+    private val photoTools = if (!githubMode && wantsPhotos) {
+        definitions.filter { it.modelVisible && it.name == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }
+    } else {
+        emptyList()
+    }
     private val active = (
         if (conversational) {
             emptyList()
@@ -247,9 +264,10 @@ class ProgressiveToolCatalog(
                 }
             )
         } else {
-            val eligible = ranked(task).filter { (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
+            // "Show me how to…" shares a word with show_photos. Only a visual request brings it into the first round.
+            val eligible = ranked(task).filter { it.name != dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME && (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
             val preferred = DirectFactRoute.tool(task)
-            window(taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
+            window(photoTools + taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
         }
         ).map { it.name }.toMutableSet()
     private val discovered = active.toMutableSet()
@@ -257,8 +275,14 @@ class ProgressiveToolCatalog(
     private var advertisedSelectorContracts = emptyMap<String, Pair<String, String>>()
 
     // A catalog lives for one run: repeated discovery should not refetch the same cold source.
-    private val acquiredQueryKeys = mutableMapOf<String, String>()
-    private val unknownNameVersions = linkedMapOf<String, String>()
+    private data class DiscoveryKey(val query: String, val names: List<String>)
+    private data class DiscoveryVersion(val contracts: Long, val visibility: Long, val acquisition: String)
+    private val acquiredQueryKeys = linkedMapOf<DiscoveryKey, DiscoveryVersion>()
+    private val unknownNameVersions = linkedMapOf<DiscoveryKey, DiscoveryVersion>()
+
+    @Synchronized
+    private fun discoveryVersion(acquisition: String) = DiscoveryVersion(candidateRevision, visibilityRevision, acquisition)
+
     private val acquisitionMutex = Mutex()
     private data class Observation(val contract: String, val outcome: String, val at: Long, val errorCode: String?, val succeeded: Int, val failed: Int, val unknown: Int)
     private val observations = mutableMapOf<String, Observation>()
@@ -546,7 +570,7 @@ class ProgressiveToolCatalog(
         // Provider wrappers can receive an already projected subset. Only the
         // runner's live allowed inventory can revoke the preceding admission.
         if (observeAuthorization) {
-            liveVisibleNames = definitions.keys.toSet()
+            liveVisibleNames = definitions.keys - NAME
             stableNames = emptySet()
             schemaProjections.retainAuthorized(definitions.values)
             acquiredActions.removeAll { saved ->
@@ -1033,6 +1057,8 @@ class ProgressiveToolCatalog(
         if (normalized["action"] == JsonPrimitive("search") &&
             "names" !in normalized &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
+            // GitHub also has a real search action. Require an explicit local selector there.
+            (!githubMode || normalized["catalog_only"] == JsonPrimitive(true)) &&
             discoveryQuery != null &&
             normalized["catalog_only"] in setOf(null, JsonPrimitive(true))
         ) {
@@ -1068,6 +1094,25 @@ class ProgressiveToolCatalog(
         // "Inspect" or "describe" beside one tool names this lookup, not an operation of that tool.
         // An action that the tool declares keeps its meaning, and any other unknown action is still refused.
         val described = (normalized["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        // A batch of descriptions can also refer to ordinary local tools.
+        // Only remove the selector when none of the visible contracts accepts
+        // it as a real action. Preserve all names and never acquire a server.
+        if (described in lookupVerbs) {
+            val selectors = names ?: ToolArgumentValidator.encodedDiscoveryNames(normalized["names"])
+            val inspection = if (selectors == null) JsonObject(normalized) else JsonObject(normalized + ("names" to selectors))
+            val lookup = GitHubRoundPolicy.localInspection(inspection, lookupVerbs) { name, verb ->
+                val candidate = candidates[name]
+                val fields = candidate?.inputSchema?.get("properties") as? JsonObject
+                candidate?.modelVisible == true &&
+                    name in liveVisibleNames &&
+                    fields != null &&
+                    "action" !in fields &&
+                    candidate.inputSchema["type"] == JsonPrimitive("object") &&
+                    candidate.inputSchema.keys.none { it in setOf("allOf", "anyOf", "oneOf", "if", "then", "else", "\$ref") } &&
+                    schemaProjections.project(candidate, verb) == null
+            }
+            if (lookup != null && ToolArgumentValidator.errors(lookup, definition.inputSchema).isEmpty()) return lookup
+        }
         if (githubMode && described in lookupVerbs) {
             // Some providers serialize a whole selector list as one JSON string.
             // Recheck visibility and action ownership for every decoded name.
@@ -1228,12 +1273,11 @@ class ProgressiveToolCatalog(
         if (acquireCold != null && repositoryHint == null && "inventory_cursor" !in arguments && arguments["catalog_only"] != JsonPrimitive(true)) {
             // Cache exact unknown names per catalog version. Broad/empty discovery remains retryable.
             // Never suspend while holding the selection monitor.
-            val key = query.trim().lowercase(java.util.Locale.ROOT) + "|" + names.sorted().joinToString("|")
+            val key = DiscoveryKey(query.trim().lowercase(java.util.Locale.ROOT), names.sorted())
             acquisitionMutex.withLock {
-                val version = synchronized(this) { fingerprint(candidates.values.sortedBy { it.name }.joinToString { it.name + contractFingerprint(it) }) }
                 val acquisitionRevision = acquisitionState?.invoke()?.revision.orEmpty()
-                val lookupVersion = "$version:$acquisitionRevision"
-                if (acquiredQueryKeys[key] != acquisitionRevision && unknownNameVersions[key] != lookupVersion) {
+                val lookupVersion = discoveryVersion(acquisitionRevision)
+                if (acquiredQueryKeys[key] != lookupVersion && unknownNameVersions[key] != lookupVersion) {
                     failedAcquisitionRevision = null
                     acquisitionCode = "ACQUISITION_PENDING"
                     val acquired = try {
@@ -1251,6 +1295,7 @@ class ProgressiveToolCatalog(
                     }
                     if (acquired.isNotEmpty()) {
                         synchronized(this) {
+                            val unchangedDuringFetch = lookupVersion == discoveryVersion(acquisitionRevision)
                             // New cold contracts can enter discovery. A repeated inventory
                             // snapshot cannot revive a name removed by live authorization.
                             liveVisibleNames = liveVisibleNames + acquired.map { it.name }.filterNot(candidates::containsKey)
@@ -1260,12 +1305,13 @@ class ProgressiveToolCatalog(
                                 candidates[it.name] = definition
                             }
                             if (githubUpfront && !codeResearch) active.addAll(acquired.filter(::isGitHubTool).map { it.name })
+                            // Include our own additions, but never stamp another producer's
+                            // newer snapshot or a concurrent permission change as observed.
+                            if (unchangedDuringFetch) {
+                                acquiredQueryKeys[key] = discoveryVersion(acquisitionRevision)
+                                while (acquiredQueryKeys.size > 128) acquiredQueryKeys.remove(acquiredQueryKeys.keys.first())
+                            }
                         }
-                        if (acquiredQueryKeys.size >= 128) acquiredQueryKeys.clear()
-                        // Cache the revision whose snapshot we requested. A producer
-                        // can finish between returning that snapshot and this write;
-                        // stamping its newer revision would hide the late result.
-                        acquiredQueryKeys[key] = acquisitionRevision
                     } else if (query.isBlank() && names.isNotEmpty() && names.none { synchronized(this) { it in candidates } }) {
                         unknownNameVersions[key] = lookupVersion
                         while (unknownNameVersions.size > 128) unknownNameVersions.remove(unknownNameVersions.keys.first())

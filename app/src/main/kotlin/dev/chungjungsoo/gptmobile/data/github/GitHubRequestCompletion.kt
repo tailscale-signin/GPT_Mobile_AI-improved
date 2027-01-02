@@ -245,6 +245,11 @@ internal object GitHubRequestCompletion {
             ?: assessments.first()
     }
 
+    private val gapReport = Regex("""(?i)^\s*(?:report|state|list|identify|name|describe)\b[^.!?]*\b(?:uncertaint(?:y|ies)|unverified|unresolved|untested|missing|gaps?|limitations?|limits|remaining work|not (?:yet )?(?:measured|verified|tested))\b""")
+
+    /** The requested content is what could not be established, so naming it is the deliverable. */
+    internal fun reportsRemainingGaps(requirement: String): Boolean = gapReport.containsMatchIn(requirement)
+
     fun evaluate(task: String, claims: List<JsonObject>, answer: JsonObject, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), omittedOptionalClaimIndexes: Set<Int> = emptySet(), issueWork: GitHubIssueRemediation.Context? = null, semantic: JsonObject? = null): JsonObject {
         val informational = informational(task)
         val sessionReview = informational && sessionReview(intentText(task))
@@ -267,6 +272,7 @@ internal object GitHubRequestCompletion {
         val unanswered = pendingApprovals || pendingDecision
         val comparisonMissing = GitHubReviewComparison.incompleteReason(task, receipts)
         val comparisonPrerequisiteMissing = GitHubReviewComparison.comparisonIncompleteReason(task, receipts)
+        val unreadReviewRanges by lazy { GitHubReviewComparison.unreadRanges(task, receipts) }
         val taskSourceRequired = GitHubReviewComparison.latestPullRequested(task)
         val taskSource = GitHubReviewComparison.taskSourceBinding(task, receipts)
         val acceptedReceipts = GitHubCriterionAcceptance.scoped(receipts, taskSource)
@@ -336,7 +342,17 @@ internal object GitHubRequestCompletion {
                 } == true
             }
             val missingReceiptIds = allLinkedReceiptIds - linkedReceiptIds
-            val claimsCovered = selectedClaims.isNotEmpty() && selectedClaims.all { (it["status"] as? JsonPrimitive)?.contentOrNull in acceptedClaimStatuses }
+            // "Report validation observed and remaining uncertainty" asks for the gap itself. An answer that
+            // names the gap beside a verified observation has delivered it. Unread source that the app can
+            // still read is unfinished work, not a gap.
+            val unreadRanges = if (informational && reportsRemainingGaps(requirement)) unreadReviewRanges else 0
+            val namesRequestedGap = informational &&
+                unreadRanges == 0 &&
+                reportsRemainingGaps(requirement) &&
+                selectedClaims.any(GitHubEvidencePolicy::explicitlyUnmeasured) &&
+                selectedClaims.any { it.text("status") in acceptedClaimStatuses }
+            val claimsCovered = selectedClaims.isNotEmpty() &&
+                selectedClaims.all { it.text("status") in acceptedClaimStatuses || namesRequestedGap && GitHubEvidencePolicy.explicitlyUnmeasured(it) }
             val recommendationRequirement = requirement.startsWith("Recommendations are clearly labeled", true)
             val recommendationClaimed = selectedClaims.any { it["kind"] == JsonPrimitive("recommendation") && it["status"] == JsonPrimitive("INFERRED") }
             val covered = claimsCovered && missingReceiptIds.isEmpty() && (!sessionReview || linkedReceiptIds.isNotEmpty()) && (!recommendationRequirement || recommendationClaimed)
@@ -501,6 +517,7 @@ internal object GitHubRequestCompletion {
                         when {
                             receipts.isEmpty() -> "No repository observations were collected for this answer. Use an authorized source read for the request, then verify its claims; the answer and task remain unverified."
                             selectedClaims.isEmpty() -> "Link this requirement to a checked claim from the retained observations"
+                            !claimsCovered && unreadRanges > 0 -> "$unreadRanges changed line ranges have not been read yet. Continue reads the next ones"
                             !claimsCovered -> "Check the claims mapped to this requirement against their cited observations"
                             recommendationRequirement && !recommendationClaimed -> "Link a labeled recommendation to verified source observations"
                             else -> "Link this finding to a trusted successful source observation"

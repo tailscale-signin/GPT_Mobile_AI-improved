@@ -15,25 +15,26 @@ import org.junit.Test
 class UltraAdvisoryTeamTest {
     @Test
     fun togglingUltraKeepsTheExistingStopsAndProCeilings() {
-        assertEquals(listOf("INSTANT", "FAST", "BALANCED", "DEEP", "PRO"), IntelligenceEffort.availableLevels(false).map { it.name })
+        assertEquals(listOf("INSTANT", "FAST", "MEDIUM", "BALANCED", "DEEP", "PRO"), IntelligenceEffort.availableLevels(false).map { it.name })
         assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.availableLevels(true).last())
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(5))
-        assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.fromSlider(5, ultraEnabled = true))
+        assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.fromSlider(6, ultraEnabled = true))
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA.availableWhen(false))
-        // Ultra may not use more than PRO in total. It works twice as wide in at most half the time.
+        // Ultra retains PRO call ceilings with a wider search and an independent deadline.
         val pro = IntelligenceEffort.PRO.budget
         val ultra = IntelligenceEffort.ULTRA.budget
-        assertEquals(pro.copy(searchMillis = ultra.searchMillis, parallelism = pro.parallelism * 2, acquisitionMillis = pro.acquisitionMillis / 2), ultra)
+        assertEquals(pro.copy(searchMillis = ultra.searchMillis, parallelism = pro.parallelism * 2, acquisitionMillis = 180_000L), ultra)
         assertTrue(ultra.searchMillis < pro.searchMillis)
         assertEquals(IntelligenceEffort.PRO.ordinaryToolCalls, IntelligenceEffort.ULTRA.ordinaryToolCalls)
         assertEquals(IntelligenceEffort.PRO.combinedStop, IntelligenceEffort.ULTRA.combinedStop)
     }
 
     @Test
-    fun onlyLargerWorkWithSourcesGetsASecondHelper() {
+    fun researchWithSourcesGetsTheWholeTeamAndEasyRequestsGetNone() {
         fun helpers(task: String, evidence: Boolean) = UltraAdvisoryTeam.rolesFor(task, evidence).size
         assertEquals(0, helpers("Write a friendly birthday message for Sam", evidence = false))
         assertEquals(0, helpers("Tell me about otters", evidence = false))
+        // A focused lookup needs a gap check. Broader research also gets an independent reader.
         assertEquals(1, helpers("Is Orion Example dead?", evidence = true))
         assertEquals(1, helpers("Implement bounded retry handling and explain the design", evidence = false))
         assertEquals(2, helpers("Compare the two published battery studies and explain why they differ", evidence = true))
@@ -120,6 +121,47 @@ class UltraAdvisoryTeamTest {
         assertEquals(listOf("incomplete/70/25"), reports)
         assertTrue(UltraAdvisoryTeam.deadlineMillis(500, true) < UltraAdvisoryTeam.deadlineMillis(8000, false))
         assertEquals(40_000L, UltraAdvisoryTeam.deadlineMillis(Long.MAX_VALUE, false))
+    }
+
+    @Test
+    fun researchSynthesisPreservesDistinctNotesAndSeparatesCommunityAndVisualEvidence() {
+        val approach = UltraAdvisoryTeam.Role.APPROACH
+        val challenge = UltraAdvisoryTeam.Role.CHALLENGE
+        val notes = listOf(
+            approach to "primary finding",
+            challenge to "primary finding",
+            challenge to "COMMUNITY: one reader's opinion",
+            approach to "VISUAL: suggested portrait",
+            approach to "   "
+        )
+        val brief = UltraAdvisoryTeam.synthesis(notes, research = true)
+        assertTrue(brief.contains("APPROACH + CHALLENGE"))
+        assertEquals(1, Regex("primary finding").findAll(brief).count())
+        assertTrue(brief.contains("COMMUNITY: one reader's opinion"))
+        assertTrue(brief.contains("VISUAL: suggested portrait"))
+        assertTrue(brief.contains("Distinguish community perspectives"))
+        assertTrue(brief.contains("do not claim a photo was retrieved, rendered or verified"))
+        assertFalse(UltraAdvisoryTeam.synthesis(notes).contains("Distinguish community perspectives"))
+        assertEquals("", UltraAdvisoryTeam.synthesis(listOf(approach to "   "), research = true))
+    }
+
+    @Test
+    fun specialistLabelsDoNotDuplicateIdenticalEvidenceOrEraseDistinctCitations() {
+        val brief = UltraAdvisoryTeam.synthesis(
+            listOf(UltraAdvisoryTeam.Role.APPROACH to "Finding [S1]"),
+            research = true,
+            specialistNotes = listOf(
+                "history" to " Finding [S1] ",
+                "investigation" to "Finding [S1]",
+                "COMMUNITY" to "Finding [S2]",
+                "visual" to " "
+            )
+        )
+        assertTrue(brief.contains("APPROACH + history + investigation:"))
+        assertEquals(1, Regex("Finding \\[S1\\]").findAll(brief).count())
+        assertTrue(brief.contains("COMMUNITY:"))
+        assertTrue(brief.contains("Finding [S2]"))
+        assertFalse(brief.contains("visual:"))
     }
 
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {

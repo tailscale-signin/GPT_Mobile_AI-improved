@@ -25,6 +25,7 @@ class QuestionFrequencyPolicyTest {
         val expected = mapOf(
             IntelligenceEffort.INSTANT to "Give 2 concrete numbered options",
             IntelligenceEffort.FAST to "Give 2–3 concrete numbered options",
+            IntelligenceEffort.MEDIUM to "Give 2–4 concrete numbered options",
             IntelligenceEffort.BALANCED to "Give 2–4 concrete numbered options",
             IntelligenceEffort.DEEP to "key trade-off",
             IntelligenceEffort.PRO to "costliest unresolved decision",

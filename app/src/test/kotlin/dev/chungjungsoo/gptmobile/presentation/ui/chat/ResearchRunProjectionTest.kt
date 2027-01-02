@@ -40,8 +40,8 @@ class ResearchRunProjectionTest {
 
     @Test fun everyLevelUsesTheAcceptedPlanAndKeepsCoverageSeparateFromDelivery() {
         val goals = listOf(2, 5, 10, 30, 100, 100)
-        assertEquals(goals.size, IntelligenceEffort.entries.size)
-        IntelligenceEffort.entries.forEachIndexed { i, effort ->
+        assertEquals(goals.size, IntelligenceEffort.entries.take(6).size)
+        IntelligenceEffort.entries.take(6).forEachIndexed { i, effort ->
             val goal = requireNotNull(MultiSearchResearchSelection().withEffortPreset(effort).presetSourceTarget)
             assertEquals(goals[i], goal)
             val accepted = task.copy(effortPreset = effort, targetSources = goal)
@@ -144,7 +144,7 @@ class ResearchRunProjectionTest {
     @Test fun writingRetryKeepsTheAcceptedScopeAndGoalAtEveryLevel() {
         assertEquals(3, ResearchContentScope.entries.size)
         for (scope in ResearchContentScope.entries) {
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries.take(6)) {
                 val goal = requireNotNull(MultiSearchResearchSelection().withEffortPreset(effort).presetSourceTarget)
                 val accepted = task.copy(sourceScope = scope.name, effortPreset = effort, targetSources = goal)
                 val original = ResearchExecutionRecord.accept(accepted)

@@ -17,10 +17,80 @@ class StudioFormTest {
     private val gateway = device.copy(
         route = StudioRoute.GATEWAY, id = "flux", label = "FLUX", family = "flux2",
         operations = StudioOperation.entries.toList(), maxReferences = 2,
-        ratios = listOf("1:1", "2:3"), resolutions = listOf("512", "1K"), supportsSize = true, supportsSeed = true
+        ratios = listOf("1:1", "2:3"), resolutions = listOf("512", "1K"), supportsSize = true, supportsSeed = true, supportsMask = true
     )
     private val cloud = gateway.copy(route = StudioRoute.OPENROUTER, profileUid = "test")
     private val options = listOf(cloud, device, gateway)
+
+    @Test
+    fun referenceSelectionKeepsTheExactGatewayAndNeverFallsBack() {
+        val other = gateway.copy(profileUid = "another-pc")
+        val incompatible = listOf(
+            gateway.copy(id = "upscale", operations = listOf(StudioOperation.UPSCALE)),
+            gateway.copy(id = "edit", minReferences = 1),
+            gateway.copy(id = "missing", unavailableReason = "Offline")
+        )
+        val choices = (options + other + other + incompatible).gatewayReferenceModels()
+        assertEquals(listOf(gateway, other), choices)
+        val review = StudioForm(prompt = "Lighthouse", route = cloud.route, key = cloud.key)
+            .changeModel(other.route, other.key)
+        assertEquals(other, review.select(review.available(choices, privateMode = false)))
+        assertEquals("Lighthouse", review.prompt)
+        assertNull(review.select(review.available(options, privateMode = false)))
+        assertNull(review.select(review.available(choices, privateMode = true)))
+    }
+
+    @Test
+    fun expansionNeedsVerifiedMaskTransportEvenBeforeTheLocalMaskIsCreated() {
+        val form = StudioForm(operation = StudioOperation.EXPAND, references = listOf("photo"))
+        assertTrue(form.requiresUnsupportedMask(cloud))
+        assertTrue(form.requiresUnsupportedMask(cloud.copy(supportsMask = true)))
+        assertEquals("Choose a model with native mask support.", form.problem(cloud))
+        assertNull(form.problem(cloud.copy(supportsMask = true, maskTransport = "provider")))
+        assertNull(form.problem(cloud.copy(supportsMask = true, maskTransport = "markup")))
+        assertNull(form.problem(gateway))
+        assertTrue(form.requiresUnsupportedMask(gateway.copy(supportsMask = false)))
+        assertEquals("Choose a model with native mask support.", form.problem(gateway.copy(supportsMask = false)))
+    }
+
+    @Test
+    fun gatewayCustomDimensionsAndSamplingFollowTheSelectedModelsLimits() {
+        val compact = gateway.copy(maxSize = 384, maxSteps = 10, supportsSteps = true)
+        val form = StudioForm(prompt = "Sky", custom = true, width = "384", height = "256", steps = "4")
+        assertNull(form.problem(compact))
+        assertNotNull(form.copy(width = "512").problem(compact))
+        assertEquals("Choose 1–10 steps.", form.copy(steps = "11").problem(compact))
+        assertEquals(listOf("Steps"), form.copy(steps = "20").switchRenderer(compact.route, compact.key).incompatibleSettings(compact))
+        assertEquals("", form.copy(steps = "20").resetIncompatible(compact).steps)
+        val ming = compact.copy(family = "ming", maxSize = 2048)
+        assertNull(form.copy(width = "2048", height = "1024").problem(ming))
+    }
+
+    @Test
+    fun rendererSwitchBlocksLossySubmissionUntilOnlyTheIncompatibleOptionsAreReset() {
+        val draft = StudioForm(prompt = "Sky", ratio = "2:3", resolution = "4K", seed = "17", count = 3, steps = "20")
+        val switched = draft.switchRenderer(gateway.route, gateway.key)
+        assertEquals(listOf("Resolution", "Image count", "Steps"), switched.incompatibleSettings(gateway))
+        assertTrue(runCatching { switched.request(gateway) }.isFailure)
+        assertTrue(runCatching { draft.switchRenderer(null).request(gateway) }.isFailure)
+        val accepted = switched.resetIncompatible(gateway)
+        assertEquals(switched.copy(resolution = "", count = 1, steps = ""), accepted)
+        assertEquals("2:3", accepted.request(gateway).ratio)
+        assertEquals(17L, accepted.request(gateway).seed)
+        assertEquals(accepted, accepted.resetIncompatible(gateway))
+    }
+
+    @Test
+    fun reselectingAPinKeepsTheDraftButAutoRechecksTheResolvedModel() {
+        val pinned = StudioRequest(gateway, "Sky", ratio = "2:3", seed = 17L).retryForm()
+        assertEquals(pinned, pinned.switchRenderer(gateway.route, gateway.key))
+        val automatic = pinned.switchRenderer(null)
+        assertEquals(17L, automatic.request(gateway).seed)
+        assertEquals(listOf("Aspect ratio", "Seed"), automatic.incompatibleSettings(device))
+        assertTrue(runCatching { automatic.request(device) }.isFailure)
+        assertEquals("Sky", automatic.resetIncompatible(device).request(device).prompt)
+        assertEquals(17L, automatic.request(gateway).seed)
+    }
 
     @Test
     fun automaticNeverFallsBackToCloudAndRespectsAPin() {

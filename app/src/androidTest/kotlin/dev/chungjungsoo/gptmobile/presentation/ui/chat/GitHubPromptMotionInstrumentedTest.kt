@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.MutatePriority
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +86,7 @@ class GitHubPromptMotionInstrumentedTest {
                     scrollInput = remember { ChatScrollInput() },
                     listState = list,
                     animate = true,
+                    returnToPrompt = true,
                     spokenRunId = spoken?.message?.runId,
                     motion = motion
                 ) { returns++ }
@@ -152,7 +152,8 @@ class GitHubPromptMotionInstrumentedTest {
                 inspecting = false,
                 scrollInput = input,
                 listState = state,
-                animate = false
+                animate = false,
+                returnToPrompt = true
             ) { following = false }
             LazyColumn(
                 modifier = Modifier.size(250.dp, 260.dp).then(input.modifier).testTag("transcript"),
@@ -218,7 +219,6 @@ class GitHubPromptMotionInstrumentedTest {
         lateinit var list: LazyListState
         composeRule.setContent {
             list = rememberLazyListState()
-            val dragging by list.interactionSource.collectIsDraggedAsState()
             val input = rememberChatScrollInput(
                 list,
                 48f,
@@ -236,23 +236,13 @@ class GitHubPromptMotionInstrumentedTest {
                 inspecting = false,
                 scrollInput = input,
                 listState = list,
-                animate = true
+                animate = true,
+                returnToPrompt = true
             ) {
                 completions++
                 following = false
             }
-            GitHubScrollMotion(
-                listState = list,
-                enabled = true,
-                mode = universalChatScrollMode(false, GitHubScrollMode.FOLLOW_BOTTOM, following),
-                dragging = input.dragging || dragging,
-                renderedLines = remember { GitHubRenderedLines() },
-                promptKey = "question",
-                promptItem = 3,
-                revision = 0,
-                fontScale = 1f,
-                animate = true
-            )
+            FollowLatest(list, following, input)
             LazyColumn(
                 Modifier.size(275.dp, 320.dp).then(input.modifier).testTag("transcript"),
                 state = list,

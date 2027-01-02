@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "-B",
+    "-m",
+    "unittest",
+    "scripts.tests.test_gitleaks_method_label",
+    "scripts.tests.test_recovery_public_declarations"
+  ],
+  "exit_code": 0,
+  "log": "/tmp/instant-ultra-6cfda7d77311/git-object-integrity-focused.log",
+  "log_sha256": "039ab73fbdc69b0f5ee9a91f5e02aac82ef5f4992fad65cb8ebda59ec5dc2600",
+  "source_revision": "9169e07ec4afa790451abe828a92f3fceb6c2e99",
+  "source_changes": false,
+  "restoration_manifest": "/tmp/instant-ultra-6cfda7d77311/git-object-recovery.json"
+}

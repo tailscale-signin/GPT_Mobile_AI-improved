@@ -17,6 +17,14 @@ internal object OpenRouterTurnReasoning {
         outputAllowance: Int? = constraints.maxOutputTokens
     ): OpenRouterReasoning? {
         if (!constraints.reasoningEnabled(profileReasoning)) return OpenRouterReasoning(enabled = false)
+        if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            !hasFallbackCandidates &&
+            advertised?.reasoningControlAdvertised == true &&
+            advertised.reasoningMandatory != true
+        ) {
+            if ("none" in advertised.reasoningEfforts) return OpenRouterReasoning(effort = "none")
+            if (advertised.reasoningObjectAdvertised && advertised.reasoningMandatory == false) return OpenRouterReasoning(enabled = false)
+        }
         // A GitHub strategy used to bypass capability negotiation and collapse PRO
         // and Ultra to "high". Preserve the admitted task and role when choosing a
         // wire value. Recheck the merged route for late pages and output repairs.
@@ -81,10 +89,12 @@ internal object OpenRouterTurnReasoning {
                 constraints.requestRole == "intelligence-review" &&
                 constraints.intelligenceEffort in setOf(
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
+                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM,
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
                 )
             if (quickHelper &&
                 constraints.reasoningModeOverride != ReasoningMode.ON &&
+                constraints.profileReasoningPreference?.mode != ReasoningMode.ON &&
                 advertised.reasoningObjectAdvertised &&
                 advertised.reasoningEfforts.isEmpty() &&
                 advertised.reasoningMandatory != true
@@ -96,6 +106,7 @@ internal object OpenRouterTurnReasoning {
                 advertised.reasoningEfforts.isEmpty() &&
                 (
                     constraints.reasoningModeOverride == ReasoningMode.ON ||
+                        constraints.profileReasoningPreference?.mode == ReasoningMode.ON ||
                         constraints.intelligenceEffort in setOf(
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,

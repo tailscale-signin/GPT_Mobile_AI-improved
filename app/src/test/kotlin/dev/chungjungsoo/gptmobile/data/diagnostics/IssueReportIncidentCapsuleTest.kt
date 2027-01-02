@@ -706,6 +706,82 @@ class IssueReportIncidentCapsuleTest {
         assertNull(diagnostics.copy(values = diagnostics.values + ("request_body" to JsonPrimitive("private-body"))).validated())
     }
 
+    @Test fun sourceDigestValidationReportsItsFieldAndTypeWithoutItsValue() {
+        val context = capture(
+            ReportFeature.TOOLS,
+            "TOOL_RESULT",
+            "INVALID_ARGUMENTS",
+            mapOf(
+                "phase" to "tool_precheck",
+                "native_tool_action" to "logs",
+                "validation_field_names" to listOf("expected_source_sha256"),
+                "argument_field_names" to listOf("action", "expected_source_sha256"),
+                "argument_field_types" to listOf("STRING", "STRING"),
+                "expected_source_sha256" to "private-invalid-value"
+            )
+        )
+        val diagnostics = requireNotNull(context.diagnostics)
+        assertEquals(JsonArray(listOf(JsonPrimitive("expected_source_sha256"))), diagnostics.values["validation_field_names"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("STRING"), JsonPrimitive("STRING"))), diagnostics.values["argument_field_types"])
+        assertNull(diagnostics.values["expected_source_sha256"])
+        assertFalse(report(context).approvedPayload().contains("private-invalid-value"))
+    }
+
+    @Test fun crowdedReadOnlyReportKeepsSeparateMissingLinksWithinTheApprovalBudget() {
+        // Same pressure as #4469 with synthetic IDs. A generic blocker repeated three
+        // times should not leave a single identifiable criterion in this report.
+        val hash = "a".repeat(64)
+        val ids = listOf("b", "c", "d").map { it.repeat(64) }
+        val fields = mapOf(
+            "diagnostic_area" to "ACCEPTANCE", "run_id_hash" to hash, "checkpoint_hash" to hash,
+            "task_kind" to "READ_ONLY", "acceptance_evaluator_branch" to "INFORMATIONAL_CLAIMS", "acceptance_mismatch" to "NO_MATCHING_CLAIMS",
+            "eligible_receipt_count" to 0, "excluded_receipt_count" to 0, "receipt_count_scope" to "LINKED_CRITERION_EVIDENCE",
+            "unmet_criterion_id_hashes" to ids, "unmet_criterion_reason_hashes" to List(3) { hash },
+            "unmet_criterion_categories" to List(3) { "CI_OBSERVATION" }, "unmet_criterion_states" to List(3) { "NOT_TESTED" },
+            "unmet_criterion_blockers" to List(3) { "MATCHING_EVIDENCE_MISSING" }, "unmet_criterion_count" to 3, "unmet_criterion_omitted_count" to 0,
+            "unmet_requirement_count" to 3, "unmet_capability_count" to 0, "used_calls" to 0, "verification_reserve" to 0, "unresolved_outcomes" to 0
+        )
+        val small = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", fields, time))
+        assertTrue(small.omittedFields.isEmpty())
+        assertEquals(JsonArray(ids.map(::JsonPrimitive)), small.values["unmet_criterion_id_hashes"])
+        val incident = fields + mapOf(
+            "acceptance_publication_source" to "CLAIM_EXTRACTION", "acceptance_extraction_observation" to "COMPLETED", "acceptance_draft_state" to "PRESENT",
+            "acceptance_publication_entry" to "RETAINED_OBSERVATIONS", "acceptance_extraction_planned_batches" to 1, "acceptance_receipt_snapshot_count" to 15,
+            "acceptance_claim_count" to 7, "acceptance_verified_claim_count" to 5, "acceptance_unmeasured_claim_count" to 1,
+            "acceptance_approval_blocked_total" to 0, "acceptance_input_blocked_total" to 0, "acceptance_live_blocked_total" to 0, "acceptance_continuation_blocked_total" to 0,
+            "acceptance_unresolved_claim_count" to 0, "acceptance_failed_operation_count" to 0, "acceptance_evidence_scope" to "RETAINED_VERDICT",
+            "failed_event_provider_text_seen" to false, "failed_event_answer_emitted" to true, "failed_event_code_present" to true,
+            "failed_event_invocation_present" to false, "failed_event_details_present" to true, "incident_phase" to "unknown",
+            "incident_capture_site" to "AGENT_FAILED_EVENT", "incident_phase_provenance" to "CAPTURE_BOUNDARY_ONLY", "causal_provenance" to "UNAVAILABLE",
+            "causal_failure_code" to "GITHUB_TASK_INCOMPLETE", "incident_evidence_status" to "CAUSAL_EVIDENCE_UNAVAILABLE", "incident_origin" to "ACCEPTANCE",
+            "recovery_observation" to "UNOBSERVED", "incident_process_session_hash" to hash, "incident_recurrence_group_hash" to hash, "incident_episode_basis" to "UNAVAILABLE",
+            "observed_capability_pass_count" to 0, "qualification_downgrade_count" to 0, "required_capability_count" to 0, "verified_capability_count" to 0,
+            "blocked_capability_count" to 0, "untested_capability_count" to 0, "acceptance_claim_freshness_predicates" to emptyList<String>(),
+            "acceptance_applicability" to "REQUIRED", "acceptance_contract_state" to "RETAINED", "acceptance_plan_state" to "DEFINED",
+            "acceptance_extraction_state" to "COMPLETED", "acceptance_coverage_state" to "RECEIPTS_RETAINED", "acceptance_empty_reason" to "CRITERIA_PRESENT",
+            "acceptance_original_failure_present" to true
+        )
+        val report = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", incident, time))
+        val retained = (report.values.getValue("unmet_criterion_id_hashes") as JsonArray).size
+        assertTrue(retained >= 2)
+        for (key in listOf("unmet_criterion_id_hashes", "unmet_criterion_states", "unmet_criterion_categories")) {
+            assertEquals(JsonArray((small.values.getValue(key) as JsonArray).take(retained)), report.values[key])
+        }
+        assertEquals(JsonPrimitive(3 - retained), report.values["unmet_criterion_omitted_count"])
+        assertEquals(JsonPrimitive(hash), report.values["checkpoint_hash"])
+        assertEquals(JsonPrimitive("NO_MATCHING_CLAIMS"), report.values["acceptance_mismatch"])
+        for (key in listOf("unmet_criterion_reason_hashes", "unmet_criterion_blockers")) {
+            assertEquals(key !in report.values, key in report.omittedFields)
+        }
+        val encoded = IssueReport.json.encodeToJsonElement(IssueReportDiagnostics.serializer(), report)
+        assertTrue(encoded.toString().encodeToByteArray().size <= IssueReportDiagnostics.MAX_BYTES)
+        assertEquals(report, IssueReportDiagnostics.fromJson(encoded))
+
+        val blocked = incident + ("unmet_criterion_blockers" to List(3) { "WORKFLOW_RUN_OR_JOB_REQUIRED" })
+        val specific = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", blocked, time))
+        assertEquals(JsonPrimitive("WORKFLOW_RUN_OR_JOB_REQUIRED"), (specific.values.getValue("unmet_criterion_blockers") as JsonArray).first())
+    }
+
     @Test fun constrainedAcceptanceReportKeepsDifferentBlockersAheadOfReasonHashes() {
         val context = capture(
             ReportFeature.CHAT,
@@ -841,7 +917,7 @@ class IssueReportIncidentCapsuleTest {
     }
 
     @Test fun everyClaimValidationStageSurvivesApprovedDiagnosticsWithoutAdmittingRawOutput() {
-        val stages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+        val stages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "CRITERION_MAPPING", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
         assertEquals(stages, dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.validationStages)
         for (stage in stages) {
             val context = capture(

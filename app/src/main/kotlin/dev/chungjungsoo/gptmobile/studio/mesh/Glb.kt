@@ -28,7 +28,8 @@ internal data class GlbInfo(
     val vertices: Int,
     val width: Float,
     val height: Float,
-    val depth: Float
+    val depth: Float,
+    val degenerateTriangles: Int = 0
 )
 
 internal data class GlbScene(
@@ -60,6 +61,16 @@ internal const val GLB_VERTEX_FLOATS = 12
 private const val MAX_ELEMENTS = 500_000
 private const val MAX_BYTES = 64L * 1024 * 1024
 private const val MAX_TEXTURE_BYTES = 20 * 1024 * 1024
+
+private fun zeroArea(p: DoubleArray): Boolean {
+    val ax = p[3] - p[0]
+    val ay = p[4] - p[1]
+    val az = p[5] - p[2]
+    val bx = p[6] - p[0]
+    val by = p[7] - p[1]
+    val bz = p[8] - p[2]
+    return ay * bz == az * by && az * bx == ax * bz && ax * by == ay * bx
+}
 
 /** Validate the very same scene the renderer consumes, without allocating its GPU staging buffers. */
 internal fun inspectGlb(file: File): GlbInfo = readGlbScene(file, stage = false).info
@@ -156,6 +167,7 @@ private class GlbReader(private val root: JsonObject, private val data: ByteBuff
     private val parts = mutableListOf<GlbPart>()
     private var vertices = 0
     private var triangles = 0
+    private var degenerate = 0
     private var primitives = 0
     private val low = FloatArray(3) { Float.POSITIVE_INFINITY }
     private val high = FloatArray(3) { Float.NEGATIVE_INFINITY }
@@ -211,8 +223,8 @@ private class GlbReader(private val root: JsonObject, private val data: ByteBuff
             }
         }
         val dimensions = FloatArray(3) { high[it] - low[it] }
-        require(triangles > 0 && dimensions.max() > 0f) { "No visible triangle mesh in this scene." }
-        val info = GlbInfo(triangles, surfaces.size, vertices, dimensions[0], dimensions[1], dimensions[2])
+        require(triangles > degenerate && dimensions.max() > 0f) { "No visible triangle mesh in this scene." }
+        val info = GlbInfo(triangles, surfaces.size, vertices, dimensions[0], dimensions[1], dimensions[2], degenerate)
         return GlbScene(info, FloatArray(3) { (high[it] + low[it]) * 0.5f }, parts, images, textures)
     }
 
@@ -357,10 +369,20 @@ private class GlbReader(private val root: JsonObject, private val data: ByteBuff
                 points?.put(v)
             }
         }
+        // Test the actual indexed faces in the same world coordinates used by the viewer.
+        val triangle = DoubleArray(9)
         val faces = if (stage) directBuffer(count).asIntBuffer() else null
         for (i in 0 until count) {
             val vertex = indices?.index(i) ?: i
             require(vertex in 0 until position.count) { "Triangle refers to a missing vertex." }
+            val corner = i % 3
+            val x = position.value(vertex, 0)
+            val y = position.value(vertex, 1)
+            val z = position.value(vertex, 2)
+            for (axis in 0..2) {
+                triangle[corner * 3 + axis] = (world[axis] * x + world[axis + 4] * y + world[axis + 8] * z + world[axis + 12]).toDouble()
+            }
+            if (corner == 2 && zeroArea(triangle)) degenerate++
             faces?.put(vertex)
         }
         if (points != null && faces != null) {

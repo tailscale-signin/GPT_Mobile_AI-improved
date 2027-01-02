@@ -199,6 +199,25 @@ class IncrementalRuntimeTests(unittest.IsolatedAsyncioTestCase):
             def log_message(self, *args):
                 pass
 
+            def do_GET(self):
+                # Exercise the real pre-dispatch model and context checks. Metadata
+                # reads never count as generation or release the held stream.
+                path = self.path.partition('?')[0]
+                if path == '/v1/models':
+                    data = {'object': 'list', 'data': [{'id': 'fixture', 'meta': {'n_ctx_train': 32768}}]}
+                elif path == '/props':
+                    data = {'model_alias': 'fixture', 'max_output_tokens': 1024,
+                            'default_generation_settings': {'n_ctx': 32768}, 'total_slots': 1}
+                else:
+                    self.send_error(404)
+                    return
+                payload = json.dumps(data).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
             def do_POST(self):
                 received.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
                 empty = empty_attempt is not None and len(received) == 1

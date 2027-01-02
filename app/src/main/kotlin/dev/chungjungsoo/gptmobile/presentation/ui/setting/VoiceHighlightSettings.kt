@@ -31,6 +31,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlights
+import dev.chungjungsoo.gptmobile.data.workspace.voiceRefreshBlocker
 
 internal fun AssistPreferences.voiceAlerts(enabled: Boolean) = copy(
     voiceHighlights = enabled,
@@ -88,8 +90,15 @@ internal fun VoiceHighlightSettings(vm: VirtualAssistViewModel, feed: AssistFeed
     }
     if (active) AssistNote("Tap the logo to listen or open Today’s brief to replay a missed clip.")
     if (p.voiceHighlights) {
-        if (feed.follows.isEmpty() || !p.publicChecks) {
-            AssistNote("For fresh stories, follow a topic, choose a reply profile and enable public checks in Virtual Assistant.")
+        val now = System.currentTimeMillis()
+        val blocker = feed.voiceRefreshBlocker(now)
+        if (blocker != null) {
+            AssistNote(blocker)
+        } else {
+            if (active && VoiceHighlights.quiet(p, options, now)) AssistNote("Quiet hours are active. You can still listen in Today’s brief.")
+            if (feed.status.isNotBlank()) AssistNote(feed.status)
+            if (options.unmetered) AssistNote("Updates wait for an unmetered connection.")
+            TextButton(onClick = { vm.refreshFeed() }) { Text("Check for updates") }
         }
         TextButton(onClick = { advanced = !advanced }, modifier = Modifier.testTag("voice_highlight_limits")) {
             Text(if (advanced) "Hide timing and permissions" else "Timing and permissions")

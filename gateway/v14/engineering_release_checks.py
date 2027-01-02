@@ -4,10 +4,11 @@ from datetime import datetime
 from v14.github_origins import job_token, PUBLIC_GITHUB, accepts_storage_url
 
 import hashlib
+import io
 import json
 import re
 import zipfile
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import requests
 
@@ -151,3 +152,106 @@ def verify(backend, job, runs):
         return dict(result, status='BLOCKED', reason='TYPED_ACCEPTANCE_PRODUCER_EVIDENCE_INVALID')
     result['device_tested'] = any(row['source'] == 'MANAGED_DEVICE_TRACE' for row in result['requirement_evidence'])
     return result
+
+
+# This is a readback of a retained workflow receipt and current remote objects,
+# not a second independent cryptographic attestation or a publication action.
+RELEASE_WORKFLOW = '.github/workflows/release-build.yml'
+PUBLICATION_LIMIT = 4 * 1024 * 1024
+
+
+def publication_matches(receipt, release, run, source, repository, tag_sha):
+    if (receipt.get('schemaVersion') != 1 or receipt.get('status') != 'PUBLISHED_VERIFIED'
+            or receipt.get('tagState') != 'VERIFIED' or receipt.get('assetSourceVerified') is not True
+            or receipt.get('sourceSha') != source or tag_sha != source
+            or type(receipt.get('releaseId')) is not int or receipt['releaseId'] <= 0
+            or release.get('id') != receipt['releaseId'] or release.get('tag_name') != receipt.get('tag')
+            or release.get('draft') is not False or not release.get('published_at')
+            or run.get('head_sha') != source or run.get('status') != 'completed'
+            or run.get('conclusion') != 'success' or str(receipt.get('workflowRun')) != str(run['id'])
+            or str(receipt.get('workflowAttempt')) != str(run.get('run_attempt', 1))):
+        return False
+    assets, proofs, remote = receipt.get('assets'), receipt.get('assetAttestations'), release.get('assets')
+    if not all(isinstance(rows, list) and 0 < len(rows) <= 100 and all(isinstance(row, dict) for row in rows)
+               for rows in (assets, proofs, remote)):
+        return False
+    def index(rows):
+        if any(not isinstance(row.get('name'), str) or not row['name'] for row in rows):
+            return {}
+        values = {row['name']: row for row in rows}
+        return values if len(values) == len(rows) else {}
+    expected, attested, uploaded = index(assets), index(proofs), index(remote)
+    if not expected or not uploaded or set(expected) != set(attested):
+        return False
+    binaries = {name for name in uploaded if name.endswith(('.apk', '.aab'))}
+    if (set(expected) != binaries or not any(name.endswith('.apk') for name in binaries)
+            or not any(name.endswith('.aab') for name in binaries)):
+        return False
+    for name, asset in expected.items():
+        proof, current = attested[name], uploaded[name]
+        digest, size = asset.get('sha256'), asset.get('bytes')
+        if (not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest)
+                or type(size) is not int or size <= 0 or current.get('size') != size
+                or current.get('digest') != 'sha256:' + digest or current.get('state') != 'uploaded'
+                or proof.get('sha256') != digest or proof.get('bytes') != size
+                or proof.get('sourceSha') != source or proof.get('signerWorkflow') != repository + '/' + RELEASE_WORKFLOW
+                or proof.get('verification') != 'SIGNATURE_CERTIFICATE_SOURCE_AND_SIGNER_VERIFIED'):
+            return False
+    return True
+
+
+def publication_readback(backend, job, runs):
+    source = job['data']['merge_sha']
+    run = runs.get(RELEASE_WORKFLOW)
+    unknown = {'state': 'NOT_VERIFIED', 'source_sha': source, 'completion_authority': False}
+    if not run:
+        return dict(unknown, reason='RELEASE_WORKFLOW_NOT_OBSERVED')
+    try:
+        root = backend.root(job)
+        rows = backend.paged(root + '/actions/runs/' + str(run['id']) + '/artifacts', 'artifacts', job)
+        started = datetime.fromisoformat(run['run_started_at'].replace('Z', '+00:00'))
+        matches = [row for row in rows if row.get('name') == 'release-evidence-' + source
+                   and row.get('expired') is False and datetime.fromisoformat(row['created_at'].replace('Z', '+00:00')) >= started]
+        if len(matches) != 1:
+            return dict(unknown, reason='PUBLICATION_RECEIPT_MISSING_OR_AMBIGUOUS')
+        item = matches[0]
+        digest = item.get('digest')
+        if not isinstance(digest, str) or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
+            return dict(unknown, reason='PUBLICATION_RECEIPT_DIGEST_UNAVAILABLE')
+        if type(item.get('size_in_bytes')) is not int or not 0 < item['size_in_bytes'] <= PUBLICATION_LIMIT:
+            return dict(unknown, reason='PUBLICATION_RECEIPT_SIZE_INVALID')
+        raw = download(backend, job, item['id'], PUBLICATION_LIMIT)
+        if len(raw) != item['size_in_bytes'] or hashlib.sha256(raw).hexdigest() != digest[7:]:
+            return dict(unknown, reason='PUBLICATION_RECEIPT_INTEGRITY_FAILED')
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 64 or sum(entry.file_size for entry in entries) > PUBLICATION_LIMIT:
+                return dict(unknown, reason='PUBLICATION_RECEIPT_ARCHIVE_LIMIT')
+            selected = [entry for entry in entries if entry.filename == 'release-publication.json' and not entry.is_dir()]
+            if len(selected) != 1 or selected[0].file_size > 256 * 1024:
+                return dict(unknown, reason='PUBLICATION_RECEIPT_MISSING_OR_AMBIGUOUS')
+            receipt = json.loads(archive.read(selected[0]))
+        if not isinstance(receipt, dict) or type(receipt.get('releaseId')) is not int or receipt['releaseId'] <= 0:
+            return dict(unknown, reason='PUBLICATION_RECEIPT_INVALID')
+        tag = receipt.get('tag')
+        if not isinstance(tag, str) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', tag):
+            return dict(unknown, reason='PUBLICATION_TAG_INVALID')
+        release = backend.api(root + '/releases/' + str(receipt['releaseId']), job=job)
+        tag_ref = backend.api(root + '/git/ref/tags/' + quote(tag, safe=''), job=job)
+        commit = backend.api(root + '/commits/' + quote('refs/tags/' + tag, safe=''), job=job)
+        if (tag_ref.get('ref') != 'refs/tags/' + tag or tag_ref.get('object', {}).get('type') not in {'tag', 'commit'}
+                or not publication_matches(receipt, release, run, source, job['request']['repository'], commit.get('sha'))):
+            return dict(unknown, reason='PUBLICATION_READBACK_MISMATCH')
+        # Re-read the release and tag after resolving the commit to detect changes
+        # during the observation. Preserve only structural evidence, not raw bodies.
+        if (backend.api(root + '/releases/' + str(receipt['releaseId']), job=job) != release
+                or backend.api(root + '/git/ref/tags/' + quote(tag, safe=''), job=job) != tag_ref):
+            return dict(unknown, reason='PUBLICATION_CHANGED_DURING_READBACK')
+        return dict(unknown, state='READBACK_MATCHED', release_id=receipt['releaseId'], tag=tag,
+                    workflow_run=run['id'], workflow_attempt=run.get('run_attempt', 1),
+                    receipt_artifact_id=item['id'], receipt_digest=digest, asset_count=len(receipt['assets']),
+                    repository=job['request']['repository'])
+    except InterruptedError:
+        raise
+    except (KeyError, TypeError, ValueError, AttributeError, OSError, RuntimeError, requests.RequestException, zipfile.BadZipFile):
+        return dict(unknown, reason='PUBLICATION_READBACK_UNAVAILABLE')

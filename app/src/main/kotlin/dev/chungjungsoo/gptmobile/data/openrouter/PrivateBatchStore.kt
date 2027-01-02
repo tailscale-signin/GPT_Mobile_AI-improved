@@ -169,7 +169,7 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
     }
 
     suspend fun create(review: BatchModeReview, text: String, connectionId: String? = null): PrivateJob = lock.withLock {
-        require(review.execution == BatchExecution.PRIVATE && review.level in 0..5)
+        require(review.execution == BatchExecution.PRIVATE && review.level in 0..6)
         val count = batchOriginals(text).size
         require(count in 1..100 && text.length <= BATCH_MODE_MAX_CHARS)
         val refs = vault.references()

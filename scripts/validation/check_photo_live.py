@@ -1,6 +1,7 @@
 """Validate that the opt-in Android probe actually decoded all six previews."""
 import base64
 import binascii
+import math
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
@@ -50,7 +51,29 @@ def verify(root):
     if sorted(statuses) != sorted(SOURCES):
         raise ValueError("All six sources must return one decoded preview each.")
 
+    log = "\n".join(node.text or "" for node in root.iter("system-err"))
+    sample = r"native=(\d+)x(\d+) displayed=(\d+)x(\d+) score=(\d+) marked=(true|false)"
+    lines = re.findall(
+        r"^([A-Z_]+) PASS [1-9]\d* candidates, preview [1-9]\d*x[1-9]\d* PRO " +
+        sample + " ULTRA " + sample + r" \[", log, re.MULTILINE,
+    )
+    if sorted(row[0] for row in lines) != sorted(SOURCES):
+        raise ValueError("Each provider must yield measurements for both PRO and Ultra.")
+    for row in lines:
+        for label, offset, edge, pixels in (("PRO", 1, 1536, 1600000), ("ULTRA", 7, 2048, 2400000)):
+            width, height, w, h, score = map(int, row[offset:offset + 5])
+            if min(width, height) < 48 or max(width, height) > 8192 or width * height > 12000000:
+                raise ValueError(f"{row[0]} {label} invalid source dimensions")
+            scale = min(1.0, edge / max(width, height), math.sqrt(pixels / (width * height)))
+            expected = sorted((width * scale, height * scale))
+            actual = sorted((w, h))
+            if (not 1 <= score <= 10 or actual[-1] > edge or w * h > pixels or
+                    any(a > n for a, n in zip(actual, sorted((width, height)))) or
+                    any(abs(a - b) > 1.01 for a, b in zip(actual, expected))):
+                raise ValueError(f"{row[0]} {label} blank, enlarged or unexpectedly downsampled preview")
+            print(f"{row[0]} {label} native={width}x{height} displayed={w}x{h} score={score} marked={row[offset + 5]}")
+
 
 if __name__ == "__main__":
     verify(ET.parse(REPORT).getroot())
-    print("Verified live thumbnail delivery for all six free photo sources.")
+    print("Verified live PRO and Ultra preview dimensions and pixel detail on all six sources.")

@@ -262,6 +262,38 @@ class GitHubResultViewsContinuationTest {
         assertUseful(views.read("scope", name, name, cursors.last(), "latest"), 2048)
     }
 
+    @Test fun queryOverOneIssueReturnsTheExactLocalPageWithoutInventingAnArray() {
+        val views = GitHubResultViews()
+        val name = "github_issue"
+        val payload = buildJsonObject {
+            put("issue", buildJsonObject { put("body", "diagnostic ".repeat(2500)) })
+            put("private-array-name", JsonArray(emptyList()))
+        }
+        val original = views.present("scope", name, name, AgentToolResult("initial", ToolResultContent.Json(payload), false))
+        val issued = cursor(data(original).getValue("recovery_call").jsonObject)
+        val query = buildJsonObject {
+            put("path", "")
+            put("select", JsonArray(listOf(JsonPrimitive("/issues"), JsonPrimitive("/pagination_progress"))))
+            put("limit", 100)
+        }
+        val failed = views.read("scope", name, name, issued, "query", query = query)
+        assertEquals("INVALID_ARGUMENTS", failed.errorCode)
+        assertFalse(failed.dispatched)
+        val body = data(failed)
+        assertEquals(JsonPrimitive("SAVED_QUERY_ARRAY_REQUIRED"), body["query_error"])
+        assertEquals(JsonPrimitive(false), body["source_coverage_advanced"])
+        assertTrue(body.getValue("message").jsonPrimitive.content.contains("one issue"))
+        assertFalse(body.toString().contains("private-array-name"))
+        val recovery = body.getValue("recovery_call").jsonObject
+        assertEquals(issued, cursor(recovery))
+        assertEquals(setOf("view_cursor"), recovery.getValue("arguments").jsonObject.keys)
+        val page = views.read("scope", name, name, cursor(recovery), "recovered")
+        assertFalse(page.dispatched)
+        assertFalse(page.isError)
+        assertEquals(JsonPrimitive(0), data(page)["fragment_offset"])
+        assertTrue(views.read("another", name, name, issued, "foreign").isError)
+    }
+
     private fun present(views: GitHubResultViews, model: String = "github_release", maximum: Int = 8192): AgentToolResult = views.present(
         "scope",
         "github_release",

@@ -16,12 +16,12 @@ import time
 from cryptography.exceptions import InvalidTag
 import httpx
 
-from desktop import windows_job
+from desktop import image_access, windows_job
 from desktop.configuration import atomic_json
 from v14.engineering_crypto import EngineeringCipher
 from v14.image_comfy import Comfy, ENCODER, FLUX, VAE, ImageError
 from v14.image_jobs import settings
-from v14.image_tools import LocalTools, NAMES, tool_settings
+from v14.image_tools import LocalTools, NAMES, local_model_ids, pipeline_ids, tool_settings
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 
@@ -137,7 +137,7 @@ def verified_download(url, digest, target, report):
         raise ValueError('Download interrupted. Check access to GitHub and Hugging Face and retry setup to resume.') from None
 
 
-def install(folder, report):
+def install(folder, report, *, starter_model=True):
     if sys.platform != 'win32':
         raise ValueError('Automatic setup requires Windows x64 with an NVIDIA GPU.')
     runtime = folder / 'ComfyUI_windows_portable'
@@ -162,6 +162,8 @@ def install(folder, report):
                 raise ValueError('Windows could not extract the portable package. Install 7-Zip and retry.')
             source.rename(runtime)
             archive.unlink()
+    if not starter_model:
+        return
     for name, digest in ASSETS:
         verified_download(WEIGHTS + name, digest, runtime / 'ComfyUI' / 'models' / name, report)
 
@@ -190,6 +192,19 @@ def usage(root):
         return ''
 
 
+def _profile_warning_summary(stats):
+    warnings = stats.get('catalogWarnings')
+    if not isinstance(warnings, list):
+        return ''
+    notes = [' '.join(''.join(c if c.isprintable() else ' ' for c in value[:1000]).split())[:180]
+             for value in warnings[:3] if isinstance(value, str)]
+    notes = [value for value in notes if value]
+    if not notes:
+        return ''
+    suffix = f' {len(warnings) - 3} more profile warnings.' if len(warnings) > 3 else ''
+    return 'Model profiles: ' + ' '.join(notes) + suffix
+
+
 def probe(root):
     config = settings(root)
     result = {'installed': (root / 'image-studio' / 'ComfyUI_windows_portable' / 'ComfyUI' / 'main.py').is_file()}
@@ -200,16 +215,35 @@ def probe(root):
             available = list(client.models())
         ready = {item['family'] for item in available}
         missing = [label for key, label in NAMES.items() if key in config[2] and key not in ready]
+        if 'localai' in ready:
+            present = {item.get('weights') for item in available if item['family'] == 'localai'}
+            missing.extend('Local image model ' + model for model in local_model_ids(config[2]) if model not in present)
+        if 'diffusers' in ready:
+            present = {item.get('weights') for item in available if item['family'] == 'diffusers'}
+            missing.extend('Diffusers pipeline ' + model for model in pipeline_ids(config[2]) if model not in present)
         note = 'Check selected tools on this PC. Offline or incompatible: ' + ', '.join(missing) if missing else 'Local tools ready.'
         return dict(result, mode='tools', tools=config[2], state='ready' if ready else 'waiting',
                     message=' · '.join(filter(None, [note, usage(root)])), models=[item['name'] for item in available])
     result.update(mode='managed' if config[1] else 'external')
     client = Comfy(*config)
     try:
-        stats = client.stats()
-        models = [model['name'] for model in client.models()]
-        return dict(result, **stats, models=models, state='ready' if models else 'empty',
-                    message=' · '.join(filter(None, ['Ready for local rendering', usage(root)])) if models else 'Add a compatible checkpoint or install FLUX.2 Klein.')
+        discovered = list(client.models())
+        stats = client.stats()  # Include profile warnings collected during model discovery.
+        profile_warnings = _profile_warning_summary(stats)
+        available = [model for model in discovered if model.get('compatibility') not in ('unsupported', 'unavailable')]
+        models = [model['name'] for model in available]
+        if models:
+            note = ('Models available; workflow compatibility has not been checked for every model.'
+                    if any(model.get('compatibility') != 'compatible' for model in available)
+                    else 'Renderer workflows supported. Image generation and GPU memory use remain unverified.')
+            if len(available) < len(discovered):
+                note += f' Update the renderer to use {len(discovered) - len(available)} additional model(s).'
+            return dict(result, **stats, models=models, state='ready',
+                        message=' · '.join(filter(None, [note, profile_warnings, usage(root)])))
+        note = ('Update ComfyUI: installed models need workflow features this renderer does not provide.'
+                if discovered else 'Add a compatible checkpoint or install FLUX.2 Klein.')
+        return dict(result, **stats, models=[], state='incompatible' if discovered else 'empty',
+                    message=' · '.join(filter(None, [note, profile_warnings])))
     except (ImageError, httpx.HTTPError, ValueError, KeyError, TypeError):
         return dict(result, state='waiting', message='Waiting for ComfyUI. Check the NVIDIA driver and Gateway on this PC.'
                     if config[1] else 'Start ComfyUI locally on port 8188.')
@@ -218,13 +252,68 @@ def probe(root):
 
 
 def configure(root, args, report):
+    from v14 import image_market
+    from v14.image_catalog import CATALOG
+
+    operation = args.get('operation')
+    if operation == 'save-flux-access':
+        if set(args) != {'operation', 'confirmed', 'token'} or args['confirmed'] is not True:
+            raise ValueError('Confirm the Hugging Face credential on this PC.')
+        image_access.save(root, args['token'])
+        return dict(message='Read token saved in Windows Credential Manager. Access is checked during download.')
+    if operation == 'forget-flux-access':
+        if set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True:
+            raise ValueError('Confirm removal on this PC.')
+        image_access.forget(root)
+        return dict(message='Download token removed from this PC.')
+    if operation in ('install-flux', 'setup-flux'):
+        key = args.get('model')
+        if (set(args) != {'operation', 'confirmed', 'model'} or args['confirmed'] is not True
+                or not isinstance(key, str) or CATALOG.get(key, {}).get('family') != 'flux3'):
+            raise ValueError('Choose and confirm a listed FLUX 3 model on this PC.')
+        if operation == 'setup-flux':
+            if not image_access.read(root):
+                raise ValueError('Open FLUX 3 access and save your Hugging Face read token before setup.')
+            folder = root / 'image-studio'
+            guard = StateDirectoryLock(folder / 'install')
+            try:
+                guard.acquire()
+            except StateDirectoryAlreadyOwned:
+                raise ValueError('Image Studio setup is already running on this PC.') from None
+            try:
+                # This explicit first-run action must not replace a configured renderer.
+                if settings(root) or (folder / 'ComfyUI_windows_portable' / 'ComfyUI' / 'main.py').is_file():
+                    raise ValueError('Renderer settings changed. Refresh Image Studio and choose Download.')
+                install(folder, report, starter_model=False)
+                atomic_json(root / 'data' / 'image-studio.json', {'mode': 'managed'}, retry_windows_sharing=True)
+            finally:
+                guard.release()
+        try:
+            rows = image_market.install(root, key, lambda: True, desktop_progress=report)
+        except ImageError as error:
+            raise ValueError(str(error)) from None
+        row = next(row for row in rows if row['id'] == key)
+        result = probe(root)
+        if row['verified'] and row['state'] == 'installed':
+            result['message'] = row['name'] + ' files verified. ' + result['message']
+        else:
+            result['message'] = row['message'] or 'Check the FLUX 3 installation and retry.'
+            result['fluxInstallFailed'] = True
+    else:
+        result = _configure(root, args, report)
+    if result.get('installed') or result.get('state') == 'off':
+        result['fluxCatalog'] = [row for row in image_market.catalog(root) if row['family'] == 'flux3']
+    return result
+
+
+def _configure(root, args, report):
     if args == {'operation': 'status'}:
         return probe(root)
     if args.get('operation') == 'tools':
         if set(args) != {'operation', 'confirmed', 'tools'} or args['confirmed'] is not True:
             raise ValueError('Confirm local image tools on this PC.')
         tool_settings(args['tools'])
-    elif set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True or args['operation'] not in ('off', 'install', 'external', 'managed'):
+    elif set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True or args['operation'] not in ('off', 'install', 'external', 'managed', 'install-ming'):
         raise ValueError('Choose and confirm an Image Studio option on this PC.')
     folder = root / 'image-studio'
     guard = StateDirectoryLock(folder / 'install')
@@ -234,6 +323,22 @@ def configure(root, args, report):
         raise ValueError('Image Studio setup is already running on this PC.') from None
     try:
         mode = args['operation']
+        if mode == 'install-ming':
+            from v14.image_catalog import CATALOG
+            from v14.image_download import verified_download as download_asset
+            base = folder / 'ComfyUI_windows_portable' / 'ComfyUI' / 'models'
+            if not (base.parent / 'main.py').is_file():
+                raise ValueError('Install the managed renderer first.')
+            # StateDirectoryLock owns the parent directory, so the outer setup
+            # guard already excludes catalog installs and removals on this PC.
+            for item in CATALOG['ming-02-design']['assets']:
+                target = base / item.destination
+                if not target.resolve().is_relative_to(base.resolve()) or target.parent.is_symlink():
+                    raise ValueError('Invalid model storage directory.')
+                download_asset(item.url, item.sha256, target, report)
+            result = probe(root)
+            result['message'] = 'Ming model files installed. Use a recent Ming-compatible ComfyUI before rendering.'
+            return result
         if mode == 'install':
             install(folder, report)
             mode = 'managed'

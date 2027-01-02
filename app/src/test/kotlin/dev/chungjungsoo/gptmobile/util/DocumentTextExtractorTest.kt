@@ -104,6 +104,33 @@ class DocumentTextExtractorTest {
         }
     }
 
+    @Test fun aRealPdfRetainsExactPageNumbersIncludingBlankAndUnnumberedPages() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        AndroidPdfFonts.initialize(context)
+        val file = files.newFile("investigation.pdf")
+        PDDocument().use { document ->
+            for (number in 1..72) {
+                val page = PDPage()
+                document.addPage(page)
+                if (number == 9) continue
+                PDPageContentStream(document, page).use { stream ->
+                    stream.beginText()
+                    stream.setFont(PDType1Font.TIMES_ITALIC, 12f)
+                    stream.newLineAtOffset(30f, 700f)
+                    stream.showText(if (number == 37) "Correction to date" else "Record $number")
+                    stream.endText()
+                }
+            }
+            document.save(file)
+        }
+        val result = DocumentTextExtractor.extract(context, file, "application/pdf")
+        assertEquals(72, result.pageEnds.size)
+        val pages = dev.chungjungsoo.gptmobile.data.agent.tool.PrimaryReport.split(result.text, 1, 72, result.pageEnds)
+        assertEquals("", pages[9])
+        assertEquals("Correction to date", pages[37])
+        assertEquals("Record 72", pages[72])
+    }
+
     @Test fun pdfPageRangesReturnOnlyRequestedPagesAndAnExactContinuation() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         AndroidPdfFonts.initialize(context)

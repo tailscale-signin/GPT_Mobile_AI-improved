@@ -43,7 +43,8 @@ def main():
         dependencies[name] = value
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
     paths = [base + value for value in ('queue/GatewayQueuePresentation.kt', 'queue/GatewayLocalQueueOrder.kt',
-        'github/GatewayQueueObservation.kt', 'network/gateway/GatewayAvailability.kt',
+        'github/GatewayQueueObservation.kt', 'github/GatewayChatProfilePolicy.kt',
+        'network/gateway/GatewayDirectConnectionProbe.kt', 'network/gateway/GatewayAvailability.kt',
         'network/gateway/GatewayAvailabilityRepository.kt', 'network/gateway/GatewayAvailabilitySource.kt',
         'context/RouteCapabilityCache.kt')]
     tests = 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/'
@@ -53,7 +54,32 @@ def main():
         raw = (root / path).read_bytes()
         (source / Path(path).name).write_bytes(raw)
         files[path] = digest(raw)
+    # Keep presentation decisions source-exact without importing the Android model loader.
+    slices = {}
+
+    def include(name, path, start, end, imports='', suffix=''):
+        raw = (root / (base + path)).read_text()
+        part = raw[raw.index(start):raw.index(end, raw.index(start))]
+        text = raw.splitlines()[0] + '\n' + imports + part + suffix
+        (source / name).write_text(text)
+        slices[base + path] = dict(source=digest(raw.encode()), compiled=digest(text.encode()))
+
+    include('ModelAdmission.kt', 'queue/GatewayQueueModelAdmission.kt',
+            'internal object GatewayQueueModelAdmission', '    suspend fun prepareAndStart(',
+            'import dev.chungjungsoo.gptmobile.data.network.gateway.*\n', '}\n')
+    include('Locality.kt', 'model/ModelDelegationSettings.kt',
+            'fun dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2.isPrivateDestination', '/** UI workload presets')
+    include('ConnectionKey.kt', 'network/gateway/GatewayExclusivePolicy.kt',
+            'internal fun gatewayExclusiveConnectionKey', 'internal fun IntelligenceEffort?',
+            'import dev.chungjungsoo.gptmobile.data.research.researchHash\n')
     ports = {
+        'PrivacyPort.kt': '''package dev.chungjungsoo.gptmobile.data.privacy
+class ConversationPrivacyContext(val enabled: Boolean) {
+    companion object {
+        fun capture(): ConversationPrivacyContext? = error("Unqualified live transport boundary")
+    }
+}
+''',
         'ClockPort.kt': '''package android.os
 object SystemClock { fun elapsedRealtime(): Long = System.nanoTime() / 1_000_000 }
 ''',
@@ -62,9 +88,9 @@ import dev.chungjungsoo.gptmobile.data.model.ClientType
 data class PlatformV2(val uid: String = "", val enabled: Boolean = true, val name: String = "", val model: String = "", val apiUrl: String = "", val token: String? = null, val compatibleType: ClientType = ClientType.LLAMA)
 ''',
         'SettingsPort.kt': '''package dev.chungjungsoo.gptmobile.data.model
-enum class ClientType { LLAMA, OLLAMA }
+enum class ClientType { LLAMA, OLLAMA, OPENAI, CUSTOM, LITERT_LM }
 data class Override(val engineeringGatewayProfileUid: String? = null)
-data class AppFeatureSettings(val githubProfileOverrides: Map<String, Override> = emptyMap())
+data class AppFeatureSettings(val githubProfileOverrides: Map<String, Override> = emptyMap(), val gatewayExclusiveConnections: Set<String> = emptySet())
 ''',
         'GitHubPort.kt': '''package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -124,7 +150,7 @@ object AppLogRecorder { fun recordEvent(category: String, event: String, fields:
         'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityDemandTest'], text=True, capture_output=True)
     (args.out / 'tests.log').write_text(tested.stdout + tested.stderr)
     receipt = dict(scope=__doc__, source_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
-        source_state='Working-tree hashes identify executed source', whole_files=files,
+        source_state='Working-tree hashes identify executed source', whole_files=files, declaration_slices=slices,
         ports={key: digest(value.encode()) for key, value in ports.items()}, dependencies=dependencies,
         runner_sha256=digest(Path(__file__).read_bytes()), result='PASS' if tested.returncode == 0 else 'FAIL')
     (args.out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')

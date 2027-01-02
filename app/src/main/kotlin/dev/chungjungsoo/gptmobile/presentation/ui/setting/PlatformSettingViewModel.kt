@@ -96,6 +96,29 @@ class PlatformSettingViewModel @Inject constructor(
     private val _searchTests = MutableStateFlow(SearchTestProgress())
     internal val searchTests = _searchTests.asStateFlow()
     private var searchTestJob: Job? = null
+    private var searchLearningResetJob: Job? = null
+    private val _searchLearningResetting = MutableStateFlow(false)
+    internal val searchLearningResetting = _searchLearningResetting.asStateFlow()
+    private val _searchLearningMessage = MutableStateFlow<String?>(null)
+    internal val searchLearningMessage = _searchLearningMessage.asStateFlow()
+
+    internal fun resetLearnedSearchPreferences() {
+        if (searchLearningResetJob?.isActive == true) return
+        searchLearningResetJob = viewModelScope.launch {
+            _searchLearningResetting.value = true
+            _searchLearningMessage.value = null
+            try {
+                dev.chungjungsoo.gptmobile.data.research.SearchPerformanceLearning.reset()
+                _searchLearningMessage.value = "Learned preferences reset. New searches will build fresh observations."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _searchLearningMessage.value = "Unable to reset learned preferences. Please try again."
+            } finally {
+                _searchLearningResetting.value = false
+            }
+        }
+    }
 
     internal fun stopSearchTests() {
         searchTestJob?.cancel()
@@ -178,8 +201,10 @@ class PlatformSettingViewModel @Inject constructor(
             behaviorMutex.lock()
             try {
                 settingRepository.mutateFeatureSettings { current ->
-                    val value = transform(current.profileBehavior[platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()).normalized()
-                    current.copy(profileBehavior = current.profileBehavior + (platformUid to value)).withProfileToolPluginEnabled(platformUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS, value.crawlersEnabled)
+                    val previous = current.profileBehavior[platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+                    val value = transform(previous).normalized()
+                    val updated = current.copy(profileBehavior = current.profileBehavior + (platformUid to value))
+                    if (value.crawlersEnabled == previous.crawlersEnabled) updated else updated.withToolPluginEnabled(ToolPluginId.CRAWLERS, value.crawlersEnabled)
                 }
             } finally {
                 behaviorMutex.unlock()
@@ -192,8 +217,8 @@ class PlatformSettingViewModel @Inject constructor(
             behaviorMutex.lock()
             try {
                 val latest = settingRepository.getFeatureSettings()
-                if (enabled) check(latest.isToolPluginEnabled(serviceId)) { "Enable the service in Plugins & Tools first." }
-                if (enabled && mcpConnectionUids.isNotEmpty()) {
+                if (enabled && !latest.sharedPluginSwitch(serviceId)) check(latest.isToolPluginEnabled(serviceId)) { "Enable the service in Plugins & Tools first." }
+                if (enabled && latest.isToolPluginEnabled(serviceId) && mcpConnectionUids.isNotEmpty()) {
                     val bindings = toolConnectionRepository.listBindingsByProfile(platformUid)
                     val connections = toolConnectionRepository.listConnections()
                     val selected = bindings.mapNotNull { binding ->
@@ -214,7 +239,7 @@ class PlatformSettingViewModel @Inject constructor(
                 val searchConnections = _toolBindingState.value.connections.filter {
                     it.type in WEB_SEARCH_TYPES && (dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forConnection(it).id == serviceId || dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(it.connectionUid) == serviceId)
                 }
-                if (enabled && searchConnections.isNotEmpty()) {
+                if (enabled && latest.isToolPluginEnabled(serviceId) && searchConnections.isNotEmpty()) {
                     val selected = _toolBindingState.value.selectedSearchConnectionUids + searchConnections.map { it.connectionUid }
                     toolConnectionRepository.replaceWebSearchBindings(platformUid, selected)
                     _toolBindingState.update { it.copy(selectedSearchConnectionUids = selected) }
@@ -1003,14 +1028,14 @@ class PlatformSettingViewModel @Inject constructor(
                 behaviorMutex.withLock {
                     val mcpChanged = selectedTools != _toolBindingState.value.selectedMcpTools
                     if (builtInChange == true) {
-                        check(settingRepository.getFeatureSettings().isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Enable built-in search in Plugins & Tools first." }
+                        check(settingRepository.getFeatureSettings().savedToolPluginState(ToolPluginId.WEB_ACCESS)) { "Resume web access in Plugins & Tools first." }
                         check(platformState.value?.let { !it.disableAllTools && !it.disableRemoteTools } == true) { "Enable online tools for this profile first." }
                     }
                     toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
                     toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
                     if (builtInChange != null) {
                         settingRepository.mutateFeatureSettings { current ->
-                            check(!builtInChange || current.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Built-in search was paused. Review your choices." }
+                            check(!builtInChange || current.savedToolPluginState(ToolPluginId.WEB_ACCESS)) { "Web access was paused. Review your choices." }
                             current.withProfileToolPluginEnabled(platformUid, ToolPluginId.WEB_SEARCH, builtInChange)
                         }
                     }

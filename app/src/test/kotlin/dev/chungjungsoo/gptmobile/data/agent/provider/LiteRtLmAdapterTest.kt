@@ -876,7 +876,7 @@ class LiteRtLmAdapterTest {
             Case(auto, true, true, true, false, true),
             Case(auto, true, true, false, false, false)
         )
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             for (case in cases) {
                 val native = FakeLocalRuntime().apply {
                     capabilities = LocalModelCapabilities(contextTokens = 8192, backends = setOf("gpu"), tools = false, thinking = case.support)

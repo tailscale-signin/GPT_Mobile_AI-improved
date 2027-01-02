@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
@@ -66,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -139,15 +142,77 @@ class StudioInteractionInstrumentedTest {
     }
 
     @Test
+    fun livePortraitPreviewKeepsItsFullFrameThroughAnUnreadableUpdate() {
+        val portrait = File(directory, "portrait.png")
+        val bitmap = Bitmap.createBitmap(120, 240, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(Color.RED)
+            portrait.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        val turn = StudioTurn(StudioSurface.SINGLE, IntelligenceEffort.BALANCED, StudioPreferences.read(context))
+        val form = checkNotNull(resolve(turn))
+        val model = checkNotNull(form.select(form.available(listOf(StudioFiles.tools), turn.privateMode)))
+        val job = mutableStateOf(
+            StudioJob(
+                roomId = 1,
+                roomCreated = 1,
+                afterTurn = 0,
+                request = form.request(model),
+                stage = StudioStage.RUNNING,
+                preview = portrait.path
+            )
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(220.dp).verticalScroll(rememberScrollState())) {
+                    StudioResult(job.value, false, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val preview = compose.onNodeWithContentDescription("Rendering preview")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithContentDescription("Rendering preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        preview.performScrollTo()
+        val frame = preview.fetchSemanticsNode().size
+        assertTrue(kotlin.math.abs(frame.height - frame.width * 2) <= 1)
+        val painted = preview.captureToImage().asAndroidBitmap()
+        assertEquals(Color.RED, painted.getPixel(painted.width / 2, painted.height / 8))
+        assertEquals(Color.RED, painted.getPixel(painted.width / 2, painted.height * 7 / 8))
+
+        compose.runOnIdle { job.value = job.value.copy(preview = File(directory, "missing.png").path) }
+        preview.assertExists()
+        assertEquals(frame, preview.fetchSemanticsNode().size)
+
+        compose.runOnIdle { job.value = job.value.copy(preview = null) }
+        preview.assertDoesNotExist()
+        compose.onNodeWithTag("studio.pending").assertExists()
+    }
+
+    @Test
     fun localOutputSeparatesFullscreenFromTheToolbarAndTransfersTheSelectedImage() {
         val turn = StudioTurn(StudioSurface.SINGLE, IntelligenceEffort.BALANCED, StudioPreferences.read(context))
         val job = render(turn)
         val image = job.images.single()
         var edit: StudioForm? = null
         var transfer: String? = null
+        var shortcut: String? = null
+        val connecting = mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
-                CompositionLocalProvider(LocalMakeMesh provides { path -> transfer = path }) {
+                CompositionLocalProvider(
+                    LocalMakeMesh provides { path -> transfer = path },
+                    LocalImageMeshAction provides ImageMeshAction(
+                        enabled = !connecting.value,
+                        preparing = image.id.takeIf { connecting.value },
+                        cancel = { connecting.value = false }
+                    ) {
+                        shortcut = it.id
+                        connecting.value = true
+                    }
+                ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         StudioResult(
                             job,
@@ -194,7 +259,15 @@ class StudioInteractionInstrumentedTest {
             assertEquals(listOf(image.path), edit?.references)
             assertNull(transfer)
         }
-        compose.onNodeWithContentDescription("More image actions").performClick()
+        compose.onNodeWithTag("studio.imageToMesh").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(image.id, shortcut)
+            assertNull(transfer)
+        }
+        compose.onNodeWithText("Cancel connection").performScrollTo().performClick()
+        compose.runOnIdle { assertFalse(connecting.value) }
+        compose.onNodeWithTag("studio.imageToMesh").assertIsEnabled()
+        compose.onNodeWithContentDescription("More image actions").performScrollTo().performClick()
         compose.onNodeWithText("Make 3D").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(image.path, transfer) }
         picture.performScrollTo().performTouchInput { click() }
@@ -302,9 +375,9 @@ class StudioInteractionInstrumentedTest {
                 }
                 val page = compose.onNodeWithTag("studio.editor.$key")
                 openStudio(key, fromPlugins = false)
-                if (image) {
-                    compose.onNodeWithText("Quality follows chat intelligence", substring = true).performScrollTo().assertIsDisplayed()
-                }
+                val quality = compose.onNodeWithTag("studio.followChatQuality").performScrollTo().assertIsDisplayed()
+                if (before.followChatQuality) quality.assertIsOn() else quality.assertIsOff()
+                compose.onNodeWithText("Follow chat intelligence").assertIsDisplayed()
                 compose.onNodeWithText(choice).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
                 val save = compose.onNodeWithTag("studio.defaults.save")
                 if (hasAnyAncestor(hasScrollAction()).matches(save.fetchSemanticsNode())) save.performScrollTo()
@@ -344,7 +417,15 @@ class StudioInteractionInstrumentedTest {
     fun allChatModesAndLevelsProduceLocalPixelsAndGateMeshReview() {
         val saved = StudioPreferences.read(context)
         val engine = MeshEngine("local", "review", "Gateway", false, listOf("generate"))
-        val quality = listOf(StudioQuality.INSTANT, StudioQuality.FAST, StudioQuality.BALANCED, StudioQuality.ADVANCED, StudioQuality.PRO, StudioQuality.ULTRA)
+        val quality = mapOf(
+            IntelligenceEffort.INSTANT to StudioQuality.INSTANT,
+            IntelligenceEffort.FAST to StudioQuality.FAST,
+            IntelligenceEffort.MEDIUM to StudioQuality.BALANCED,
+            IntelligenceEffort.BALANCED to StudioQuality.BALANCED,
+            IntelligenceEffort.DEEP to StudioQuality.ADVANCED,
+            IntelligenceEffort.PRO to StudioQuality.PRO,
+            IntelligenceEffort.ULTRA to StudioQuality.ULTRA
+        )
         var renders = 0
         var reviews = 0
         for (mode in StudioSurface.entries) {
@@ -352,7 +433,7 @@ class StudioInteractionInstrumentedTest {
                 val case = "$mode / $effort"
                 val turn = StudioTurn(mode, effort, saved)
                 val job = render(turn)
-                assertEquals(case, quality[effort.ordinal], job.request.quality)
+                assertEquals(case, quality.getValue(effort), job.request.quality)
                 renders++
                 val privateChat = mode == StudioSurface.PRIVATE || mode == StudioSurface.TEMPORARY
                 assertEquals(case, saved.mesh.takeUnless { privateChat }, turn.meshOptions)
@@ -377,7 +458,7 @@ class StudioInteractionInstrumentedTest {
                 assertEquals(case, StudioOperation.UPSCALE, resolve(meshOff)?.operation)
             }
         }
-        assertEquals(54, renders)
-        assertEquals(42, reviews)
+        assertEquals(63, renders)
+        assertEquals(49, reviews)
     }
 }

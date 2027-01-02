@@ -38,13 +38,17 @@ enum class RunDiagnosticRole {
 
     companion object {
         fun from(value: String) = when (value.lowercase(java.util.Locale.ROOT)) {
-            "intelligence-plan" -> ASSIST
+            "intelligence-plan", "instant-reader", "instant-definition" -> ASSIST
             "intelligence-review" -> REVIEWER
             "intelligence-repair", "intelligence-format-repair" -> REPAIR
             else -> entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: UNKNOWN
         }
     }
 }
+
+/** Closed, content-free outcome from the ordinary intelligence terminal receipt. */
+@Serializable
+enum class RunTerminalIntelligenceOutcome { ANSWER_WITH_GAPS, RECONCILIATION_REQUIRED }
 
 /** Deliberately has no prompt, URL, header, exception text, model label or arbitrary field map. */
 @Serializable
@@ -96,7 +100,10 @@ data class RunDiagnosticEvent(
     /** Opt-in process heap samples between this input and terminal event in one process. */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val processHeapDuringRun: RunHeapUsage? = null
+    val processHeapDuringRun: RunHeapUsage? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val terminalIntelligenceOutcome: RunTerminalIntelligenceOutcome? = null
 )
 
 const val RUN_EVENT_SCHEMA = 11
@@ -423,7 +430,8 @@ internal class RunDiagnosticJournal(
         taskProgress: TaskProgressObservation? = null,
         searchEffort: SearchEffortReceipt? = null,
         toolCallId: String? = null,
-        toolOutcome: JournalToolOutcome? = null
+        toolOutcome: JournalToolOutcome? = null,
+        terminalIntelligenceOutcome: RunTerminalIntelligenceOutcome? = null
     ): RunDiagnosticEvent? {
         if (!enabled && kind !in minimalKinds && searchEffort == null) {
             disabledSuppressed.incrementAndGet()
@@ -433,12 +441,24 @@ internal class RunDiagnosticJournal(
             privacySuppressed.incrementAndGet()
             return null
         }
+        // Publication is distinct from a draw. An unmeasured row must not consume
+        // the first-draw deduplication key or turn emitted text into visible text.
+        if (kind == RunDiagnosticKind.FIRST_VISIBLE_TEXT && measured != true) {
+            dropped.incrementAndGet()
+            rejected.incrementAndGet()
+            return null
+        }
         if (providerFailure?.valid() == false || rejectedRequest?.valid() == false) {
             dropped.incrementAndGet()
             rejected.incrementAndGet()
             return null
         }
         if ((kind in setOf(RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS)) != (taskProgress != null) || taskProgress?.matches(kind) == false) {
+            dropped.incrementAndGet()
+            rejected.incrementAndGet()
+            return null
+        }
+        if (terminalIntelligenceOutcome != null && (kind != RunDiagnosticKind.RUN_TERMINAL || successful != true)) {
             dropped.incrementAndGet()
             rejected.incrementAndGet()
             return null
@@ -492,6 +512,7 @@ internal class RunDiagnosticJournal(
                 eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = observedAt, kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort,
                 processHeapDuringRun = if (enabled && runId !in terminals) heapTracker.observe(runId, kind, observedAt) else null,
                 toolOutcome = toolOutcome?.name?.takeIf { kind == RunDiagnosticKind.TOOL_RESULT },
+                terminalIntelligenceOutcome = terminalIntelligenceOutcome,
                 toolCallDigest = toolCallId
                     ?.takeIf { kind in setOf(RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT) && it.isNotBlank() && it.length <= 512 }
                     ?.let { crashIdentityHash("tool_call:$runId", it) }
@@ -962,7 +983,7 @@ internal class RunDiagnosticJournal(
         }
     }
 
-    private val minimalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.DISPATCH_ELIGIBLE, RunDiagnosticKind.INVOCATION_STARTED, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_REASONING, RunDiagnosticKind.FIRST_TOOL, RunDiagnosticKind.FIRST_PROGRESS, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_SYSTEM_ERROR, RunDiagnosticKind.FIRST_APPLICATION_REPORT, RunDiagnosticKind.FIRST_RETAINED_CONTENT, RunDiagnosticKind.FIRST_UNATTRIBUTED_OUTPUT, RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT, RunDiagnosticKind.TOOL_RESULTS_RESTORED, RunDiagnosticKind.CONTINUATION_SELECTED, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE, RunDiagnosticKind.RUN_TERMINAL)
+    private val minimalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.DISPATCH_ELIGIBLE, RunDiagnosticKind.INVOCATION_STARTED, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_REASONING, RunDiagnosticKind.FIRST_TOOL, RunDiagnosticKind.FIRST_VISIBLE_TEXT, RunDiagnosticKind.FIRST_PROGRESS, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_SYSTEM_ERROR, RunDiagnosticKind.FIRST_APPLICATION_REPORT, RunDiagnosticKind.FIRST_RETAINED_CONTENT, RunDiagnosticKind.FIRST_UNATTRIBUTED_OUTPUT, RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT, RunDiagnosticKind.TOOL_RESULTS_RESTORED, RunDiagnosticKind.CONTINUATION_SELECTED, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE, RunDiagnosticKind.RUN_TERMINAL)
     private val criticalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE) + setOf(RunDiagnosticKind.RUN_TERMINAL, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.SEGMENT_COMMITTED, RunDiagnosticKind.PROGRESS_DEADLINE, RunDiagnosticKind.CAPTURE_GAP)
 
     private fun identity(value: String) = DiagnosticRecordChunks.sha256(value).take(24)

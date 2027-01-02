@@ -70,7 +70,12 @@ class SearchFailureReportTest {
         assertEquals("NO_ENGINE_SUCCEEDED", SearchFailureReport.observation("web_search__selected", "search-call", outage))
         assertNull(SearchFailureReport.observation("other_search__selected", "search-call", outage))
         assertNull(SearchFailureReport.observation("web_search__selected", "other-call", outage))
-        assertTrue(SearchFailureReport.recoveryFields("web_search", "search-call", outage).isEmpty())
+        val mixed = outage.copy(executionReceipt = JsonObject(requireNotNull(outage.executionReceipt) + ("attemptCount" to JsonPrimitive(2))))
+        assertEquals(mapOf("failed_stage" to "tool_execution"), SearchFailureReport.recoveryFields("web_search", "search-call", mixed))
+        for (sent in listOf(JsonPrimitive(0), JsonPrimitive(3), JsonPrimitive("1"))) {
+            val invalid = mixed.copy(executionReceipt = JsonObject(requireNotNull(mixed.executionReceipt) + ("dispatchedAttemptCount" to sent)))
+            assertTrue(SearchFailureReport.recoveryFields("web_search", "search-call", invalid).isEmpty())
+        }
         val challenge = outage.copy(
             errorCode = "CHALLENGE",
             executionReceipt = buildJsonObject {
@@ -91,6 +96,14 @@ class SearchFailureReportTest {
         assertEquals("TOOL_UNAVAILABLE", IssueReportCodes.toolResult("UNSUPPORTED_TOOL_SCHEMA"))
         for (code in listOf("DOCUMENT_EXTRACTION_REQUIRED private URL", "UNSUPPORTED_TOOL_SCHEMA private payload", "document_extraction_required", "unsupported_tool_schema")) assertNull(IssueReportCodes.toolResult(code))
         assertNull(IssueReportCodes.toolResult("PROVIDER_COOLDOWN"))
+    }
+
+    // Eleven reports of one run read TOOL_FAILURE although the app had only reached its own page allowance.
+    @Test fun pageAllowancesAreReportedAsBudgetsNotToolFailures() {
+        for (code in listOf("RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "PAGE_EFFORT_EXHAUSTED")) {
+            assertEquals("TOOL_BUDGET_EXHAUSTED", IssueReportCodes.toolResult(code))
+            assertNull(IssueReportCodes.toolResult("$code private value"))
+        }
     }
 
     @Test fun searchEffortExhaustionIsASeparateLocalBudgetAndKeepsItsPhase() {

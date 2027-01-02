@@ -28,7 +28,7 @@ from v14.config import Config
 from v14.identity import Admission
 from v14.image_comfy import ImageError, MIB, PNG
 from v14.inference_scheduler import FairInferenceScheduler
-from v14.mesh_comfy import SMOKE_PNG, ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress
+from v14.mesh_comfy import SMOKE_PNG, ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress, valid_mesh_model, workflow
 from v14.mesh_jobs import MeshJobs
 from v14.mesh_routes import install_mesh_routes
 from v14.service import LoadGuard, ServiceState
@@ -76,6 +76,9 @@ REQUEST = dict(id=UID, operation='generate', input=base64.b64encode(png()).decod
 
 class Backend:
     def __init__(self):
+        self.weights = [WEIGHTS]
+        self.ports = []
+        self.argv = []
         self.gpu = 'Test GPU'
         self.version = 'test'
         self.uploads = []
@@ -90,10 +93,11 @@ class Backend:
 
     def dispatch(self, request):
         path = request.url.path
+        self.ports.append(request.url.port)
         if path == '/system_stats':
-            response = dict(system=dict(comfyui_version=self.version), devices=[dict(name=self.gpu, type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
+            response = dict(system=dict(comfyui_version=self.version, argv=self.argv), devices=[dict(name=self.gpu, type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
         elif path.startswith('/models/'):
-            response = dict(diffusion_models=[] if self.missing else [WEIGHTS],
+            response = dict(diffusion_models=[] if self.missing else self.weights,
                             vae=[SHAPE, TEXTURE], background_removal=[MASK], clip_vision=[ENCODERS[0]])[path.split('/')[-1]]
         elif path.startswith('/object_info/'):
             response = {path.split('/')[-1]: {}}
@@ -146,6 +150,10 @@ class StudioTest(unittest.TestCase):
         self.runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=self.root / 'data' / 'jobs.sqlite',
             gateway_conversations=SimpleNamespace(gateway_id=lambda: 'gateway-1'),
             selected_model_scheduler=FairInferenceScheduler())
+        from v14.model_lifecycle import WorkloadResidency
+        # The test backends do not own a GPU or a live ComfyUI process.
+        self.released = []
+        self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime, release_previous=self.released.append)
         self.backend = Backend()
         self.allowed = True
         self.rendered = []
@@ -155,7 +163,7 @@ class StudioTest(unittest.TestCase):
         return png(), 'preview.png', 'image/png', dict(operation=operation, device='CPU', size=options['size'],
             samples=4, fallbackReason='No supported Cycles GPU found')
 
-    def client(self, shared=False):
+    def client(self, shared=False, peer='127.0.0.1'):
         app = FastAPI()
         config = Config(mode='open_network', management_token='local-control') if shared else Config(
             mode='trusted_proxy', trusted_users={name: dict(principalId=name, scopes=['chat', 'tools'] if
@@ -165,7 +173,7 @@ class StudioTest(unittest.TestCase):
         def factory(runtime, check):
             return MeshJobs(runtime, check, adapter=self.backend.client, renderer=self.render)
         install_mesh_routes(app, self.runtime, lambda _: self.allowed, factory)
-        return TestClient(app, base_url='http://127.0.0.1:8090', client=('127.0.0.1', 1234),
+        return TestClient(app, base_url='http://127.0.0.1:8090', client=(peer, 1234),
                           headers={} if shared else OWNER)
 
     def wait(self, c, status='completed', path=JOB, headers=None, *, interval=.03):
@@ -191,6 +199,265 @@ class StudioTest(unittest.TestCase):
         self.backend.posts.clear()
         self.backend.uploads.clear()
         self.backend.started.clear()
+
+    def test_managed_renderer_uses_image_studio_port_checks_identity_and_removes_only_own_inputs(self):
+        config = self.root / 'data' / 'image-studio.json'
+        config.parent.mkdir(exist_ok=True)
+        config.write_text('{"mode":"managed"}')
+        inputs = self.root / 'image-studio' / 'scratch' / 'input'
+        inputs.mkdir(parents=True)
+        other = inputs / f'nexus_{uuid.uuid4()}.png'
+        other.write_bytes(b'other')
+        upload = MeshComfy.upload
+        def write_input(adapter, data, name):
+            upload(adapter, data, name)
+            (inputs / name).write_bytes(base64.b64decode(data))
+
+        with patch.dict(os.environ, {'GATEWAY_DESKTOP_ROOT': str(self.root)}):
+            os.environ.pop('NEXUS_COMFYUI_URL', None)
+            self.assertEqual(8198, local_port())
+            with self.client(shared=True, peer='192.168.1.19') as client, patch.object(MeshComfy, 'upload', write_input):
+                self.assertFalse(client.get(ROOT + '/models').json()['comfyui'])
+                self.assertEqual(409, client.post(JOBS, json=dict(id=UID, operation='smoke')).status_code)
+                self.assertEqual([], self.backend.uploads)
+                self.backend.argv = ['--offline', '--disable-metadata', '--input-directory', str(inputs)]
+                self.qualify(client)
+                client.post(JOBS, json=REQUEST).raise_for_status()
+                self.assertEqual(WEIGHTS, self.wait(client)['model'])
+                self.assertEqual({8198}, set(self.backend.ports))
+                self.assertEqual([other], list(inputs.iterdir()))
+                self.assertEqual(b'other', other.read_bytes())
+                with patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'http://localhost:8188'}):
+                    self.assertEqual(8188, local_port())
+                    self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+                    self.assertEqual(409, client.post(JOBS, json=dict(REQUEST, id=str(uuid.uuid4()))).status_code)
+                with patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'http://192.168.0.3:8198'}):
+                    with self.assertRaises(ImageError):
+                        local_port()
+            config.write_text('{"mode":"external"}')
+            self.assertEqual(8188, local_port())
+
+    def test_image_then_3d_then_image_share_one_gpu_and_wait_for_memory(self):
+        from test_gateway_desktop_image_studio import Backend as ImageBackend, RAW
+        from v14.image_jobs import ImageJobs
+        from v14.model_lifecycle import WorkloadResidency
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        host = ImageBackend()
+        images = ImageJobs(self.runtime, lambda _: True, configuration=lambda: (8188, None), adapter=host.client)
+        self.addCleanup(images.stop)
+        def render():
+            uid = str(uuid.uuid4())
+            images.submit('owner', dict(RAW, id=uid))
+            for _ in range(200):
+                job = images.read('owner', uid)
+                if job['status'] in ('completed', 'failed'):
+                    break
+                time.sleep(.025)
+            self.assertEqual('completed', job['status'], job)
+            self.assertEqual(('comfy', 8188, RAW['model']), gate.last)
+
+        probes = []
+        def backend(path, **kwargs):
+            probes.append((path, gate.last, self.runtime.selected_model_scheduler.snapshot()['active']))
+            if path == '/queue':
+                return dict(queue_running=[], queue_pending=[])
+            if path == '/free':
+                self.assertEqual({'unload_models': True, 'free_memory': True}, kwargs['json'])
+                return {}
+            self.assertEqual('/system_stats', path)
+            free = 15000 if probes[-2][0] == '/free' else 1000
+            return dict(devices=[dict(vram_free=free, vram_total=16000)])
+
+        with self.client() as client, patch('v14.image_comfy.Comfy') as comfy:
+            comfy.return_value.call.side_effect = backend
+            render()
+            self.qualify(client)
+            client.post(JOBS, json=REQUEST).raise_for_status()
+            self.wait(client)
+            render()
+        self.assertEqual(['/queue', '/system_stats', '/free', '/system_stats'] * 2, [p[0] for p in probes])
+        self.assertEqual([RAW['model'], WEIGHTS], [p[1][2] for p in probes if p[0] == '/free'])
+        self.assertTrue(all(active == 0 for _, _, active in probes))
+        self.assertEqual(2, len(host.posts))
+        self.assertEqual(1, len(self.backend.posts))
+
+    def test_image_shortcut_releases_idle_weights_before_upload_and_reconciles_same_id(self):
+        from v14.model_lifecycle import WorkloadResidency
+        gate = self.runtime.gateway_workload_residency = WorkloadResidency(self.runtime)
+        with self.client() as client, patch('v14.image_comfy.Comfy') as comfy:
+            self.qualify(client)
+            self.assertTrue(client.get(ROOT + '/models').json()['supportsIdleModelSwitch'])
+            def memory(free):
+                return dict(devices=[dict(vram_free=free, vram_total=16000)])
+            def answer(path, **kwargs):
+                self.assertFalse(self.backend.uploads)
+                if path == '/queue':
+                    return dict(queue_running=[], queue_pending=[])
+                if path == '/free':
+                    self.assertEqual({'unload_models': True, 'free_memory': True}, kwargs['json'])
+                    return {}
+                self.assertEqual('/system_stats', path)
+                return memory(15000 if calls.call_args_list[-2].args[0] == '/free' else 1000)
+            calls = comfy.return_value.call
+            calls.side_effect = answer
+            with gate.hold(('comfy', local_port(), 'image/checkpoint'), time.monotonic() + 5):
+                pass
+            calls.reset_mock()
+            request = dict(REQUEST, unloadIdle=True, model=WEIGHTS, texture_size=2048)
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(WEIGHTS, self.wait(client)['model'])
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(['/queue', '/system_stats', '/free', '/system_stats'], [c.args[0] for c in calls.call_args_list])
+            self.assertEqual(1, len(self.backend.uploads))
+            self.assertEqual(1, len(self.backend.posts))
+            graph = self.backend.posts[0]['prompt']
+            self.assertEqual(WEIGHTS, graph['model']['inputs']['unet_name'])
+            self.assertEqual(2048, graph['bake']['inputs']['texture_size'])
+
+    def test_low_memory_smoke_waits_for_release_before_uploading(self):
+        original = self.backend.dispatch
+        calls = []
+        def pressure(req):
+            path = req.url.path
+            if path == '/system_stats' and '/free' not in calls:
+                info = original(req).json()
+                info['devices'][0]['vram_free'] = 128 * MIB
+                return httpx.Response(200, json=info)
+            if req.method == 'POST':
+                calls.append(path)
+            if path == '/queue':
+                return httpx.Response(200, json=dict(queue_running=[], queue_pending=[]))
+            if path == '/free':
+                return httpx.Response(200)
+            return original(req)
+        self.backend.dispatch = pressure
+        with self.client() as client:
+            self.assertTrue(client.get(ROOT + '/models').json()['supportsIdleModelSwitch'])
+            request = dict(id=UID, operation='smoke', model=WEIGHTS, unloadIdle=True)
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(WEIGHTS, self.wait(client)['model'])
+            self.assertEqual(409, client.post(JOBS, json=dict(request, unloadIdle=False)).status_code)
+        self.assertEqual(['/free', '/upload/image', '/prompt'], calls)
+
+    def test_discovery_memory_drop_rechecks_before_sending_personal_png(self):
+        with self.client() as client:
+            self.qualify(client)
+            original = self.backend.dispatch
+            probes, posts = [], []
+
+            def pressure(req):
+                path = req.url.path
+                if path == '/system_stats' and threading.current_thread().name == 'gateway-3d-studio':
+                    probes.append(path)
+                    if len(probes) > 1 and '/free' not in posts:
+                        info = original(req).json()
+                        info['devices'][0]['vram_free'] = 96 * MIB
+                        return httpx.Response(200, json=info)
+                if req.method == 'POST':
+                    posts.append(path)
+                if path == '/queue':
+                    return httpx.Response(200, json=dict(queue_running=[], queue_pending=[]))
+                if path == '/free':
+                    return httpx.Response(200, json={})
+                return original(req)
+
+            self.backend.dispatch = pressure
+            body = dict(REQUEST, unloadIdle=True, model=WEIGHTS)
+            client.post(JOBS, json=body).raise_for_status()
+            self.assertEqual(WEIGHTS, self.wait(client)['model'])
+            self.assertEqual('completed', client.post(JOBS, json=body).json()['status'])
+        self.assertEqual(['/free', '/upload/image', '/prompt'], posts)
+        self.assertEqual(1, len(self.backend.posts))
+        self.assertFalse(self.backend.cancelled)
+
+    def test_cancelling_3d_while_chat_is_active_leaves_chat_resident(self):
+        gate = self.runtime.gateway_workload_residency
+        with self.client() as client, gate.hold(('text', 'running'), time.monotonic() + 3):
+            self.released.clear()
+            client.post(JOBS, json=dict(id=UID, operation='smoke', model=WEIGHTS, unloadIdle=True)).raise_for_status()
+            for _ in range(100):
+                if 'active model' in client.get(JOB).json()['message']:
+                    break
+                time.sleep(.01)
+            self.assertIn('active model', client.get(JOB).json()['message'])
+            client.post(JOB + '/cancel').raise_for_status()
+            self.wait(client, 'cancelled')
+            self.assertFalse(gate.waiters)
+            self.assertEqual(('text', 'running'), gate.last)
+        self.assertFalse(self.released)
+        self.assertFalse(self.backend.uploads)
+        self.assertFalse(self.backend.posts)
+
+    def test_cancellation_while_gateway_paused_does_not_send_3d_work_on_resume(self):
+        self.runtime.gateway_draining = True
+        with self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke', model=WEIGHTS, unloadIdle=True)).raise_for_status()
+            for _ in range(100):
+                job = client.get(JOB).json()
+                if job['status'] != 'queued' or 'resume' in job['message']:
+                    break
+                time.sleep(.01)
+            self.assertEqual('queued', job['status'], job)
+            self.assertIn('resume', job['message'])
+            client.post(JOB + '/cancel').raise_for_status()
+            self.wait(client, 'cancelled')
+            self.runtime.gateway_draining = False
+        self.assertFalse(self.backend.uploads)
+        self.assertFalse(self.backend.posts)
+
+    def test_renderer_change_in_gpu_queue_blocks_upload_and_eviction(self):
+        gate = self.runtime.gateway_workload_residency
+        with self.client() as client:
+            self.qualify(client)
+            with gate.hold(('text', 'running'), time.monotonic() + 2):
+                self.released.clear()
+                client.post(JOBS, json=REQUEST).raise_for_status()
+                for _ in range(200):
+                    if gate.waiters:
+                        break
+                    time.sleep(.005)
+                self.assertTrue(gate.waiters)
+                change = patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'http://localhost:8199'})
+                change.start()
+                self.addCleanup(change.stop)
+            self.assertIn('server changed', self.wait(client, 'failed')['message'])
+            self.assertFalse(self.backend.uploads)
+            self.assertFalse(self.backend.posts)
+            self.assertFalse(self.released)
+
+    def test_open_network_nested_models_have_independent_proofs_and_exact_job_identity(self):
+        chosen = r'Z\TRELLIS.2\FP8 [new].safetensors'
+        others = [f'pack{i}/trellis_2.safetensors' for i in range(40)]
+        self.backend.weights += others + [chosen, chosen, 'sdxl.safetensors', r'..\trellis_2.safetensors']
+        def catalog(client):
+            return {row['id']: row['ready'] for row in client.get(ROOT + '/models').json()['models']
+                    if row['id'] != 'blender'}
+
+        with self.client(shared=True, peer='192.168.1.15') as client:
+            self.qualify(client)
+            self.assertEqual(catalog(client), {WEIGHTS: True, chosen: False, **dict.fromkeys(others, False)})
+            request = dict(REQUEST, model=chosen)
+            self.assertEqual(client.post(JOBS, json=request).status_code, 409)
+            self.assertFalse(self.backend.uploads)
+            test = dict(id=str(uuid.uuid4()), operation='smoke', model=chosen)
+            client.post(JOBS, json=test).raise_for_status()
+            self.assertEqual(self.wait(client, path=JOBS + '/' + test['id'])['model'], chosen)
+            self.assertEqual(self.backend.posts[-1]['prompt']['model']['inputs']['unet_name'], chosen)
+            self.assertIn(SMOKE_PNG, self.backend.uploads[-1])
+            self.assertEqual(self.released, [('comfy', local_port(), WEIGHTS)])
+        with self.client(shared=True, peer='::ffff:192.168.1.15') as client:
+            self.assertEqual({k for k, ready in catalog(client).items() if ready}, {WEIGHTS, chosen})
+            client.post(JOBS, json=request).raise_for_status()
+            self.assertEqual(self.wait(client)['model'], chosen)
+            self.assertEqual(self.backend.posts[-1]['prompt']['model']['inputs']['unet_name'], chosen)
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            self.backend.weights = [WEIGHTS]
+            self.assertEqual(catalog(client), {WEIGHTS: True})
+            self.assertEqual(client.post(JOBS, json=dict(request, id=str(uuid.uuid4()))).status_code, 409)
+            self.assertEqual(len(self.backend.uploads), 2)
+        with self.client(shared=True, peer='192.168.1.16') as other:
+            self.assertEqual(other.get(JOB).status_code, 404)
+            self.assertEqual(other.get(FILE).status_code, 404)
 
     def test_gpu_test_required_before_upload_and_bound_to_setup(self):
         test = dict(id=UID, operation='smoke')
@@ -718,9 +985,18 @@ class StudioTest(unittest.TestCase):
             with self.assertRaises(ControlError):
                 proxy_permission(path, 'GET', {}, {'role': 'owner', 'repositories': '[]'})
         with self.client(shared=True) as client:
-            self.assertEqual(client.get(JOBS).status_code, 403)
+            self.assertEqual(client.get(JOBS).status_code, 200)  # Explicit Open Network access
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'wrong'}).status_code, 401)
             self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'local-control'}).status_code, 200)
+
+    def test_inline_progress_only_advances_from_owned_model_and_material_nodes(self):
+        for node, expected in [('model', 'Loading the selected 3D model'), ('mask', 'Separating the subject'),
+                               ('conditioning', 'Reading the image'), ('bake', 'Baking textures'),
+                               ('save', 'Exporting GLB')]:
+            frame = json.dumps(dict(type='executing', data=dict(prompt_id=UID, node=node)))
+            self.assertIsNone(mesh_progress(frame, 'other'))
+            self.assertEqual(expected, mesh_progress(frame, UID)[1])
+        self.assertIsNone(mesh_progress(json.dumps(dict(type='executing', data=dict(prompt_id=UID, node='unknown'))), UID))
 
     def test_progress_uses_prompt_and_node_identity(self):
         frame = json.dumps(dict(type='progress', data=dict(prompt_id=UID, node='shape', value=10, max=20)))
@@ -756,6 +1032,25 @@ class StudioTest(unittest.TestCase):
 
             with patch('desktop.native_bridge.request', transport), patch.object(Path, 'home', return_value=self.root):
                 yield run
+
+    def test_native_dispatch_preserves_the_selected_model(self):
+        source = self.root / 'asset.png'
+        source.write_bytes(png())
+        chosen = r'art\trellis_2_special.safetensors'
+        self.backend.weights.append(chosen)
+        with self.native_dispatch() as run:
+            with self.assertRaises(ValueError):
+                run('submit', id=UID, operation='smoke', model='../trellis_2.safetensors')
+            for operation in ('smoke', 'generate'):
+                uid = str(uuid.uuid4())
+                run('submit', id=uid, operation=operation, model=chosen,
+                    **({'path': str(source)} if operation == 'generate' else {}))
+                for _ in range(150):
+                    if run('read', id=uid)['status'] == 'completed':
+                        break
+                    time.sleep(.05)
+                self.assertEqual(run('read', id=uid)['status'], 'completed')
+                self.assertEqual(self.backend.posts[-1]['prompt']['model']['inputs']['unet_name'], chosen)
 
     def test_native_dispatch_manager_and_save_only_verified_artifacts(self):
         source = self.root / 'asset.png'
@@ -900,3 +1195,15 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(status['metadata']['device'], 'CPU')
             self.assertIn('Cycles · CPU · 128 px', status['message'])
             self.assertTrue(client.get(JOB + '/artifacts/preview.png').content.startswith(PNG))
+
+class GatewayMeshModelSelectionTest(unittest.TestCase):
+    def test_only_compatible_local_weights_are_selectable(self):
+        self.assertTrue(valid_mesh_model('custom/trellis_2_fp8.safetensors'))
+        for name in (r'C:\trellis_2.safetensors', r'\\pc\trellis_2.safetensors', r'a\..\trellis_2.safetensors',
+                     'trellis2/.. /test.safetensors', '../trellis_2.safetensors', 'flux.safetensors', '/trellis_2.safetensors', 'https://host/trellis_2.safetensors'):
+            self.assertFalse(valid_mesh_model(name))
+
+    def test_workflow_uses_the_selected_weights(self):
+        name = 'trellis_2_fp8.safetensors'
+        graph = workflow('sample', ENCODERS[0], model=name)
+        self.assertEqual(graph['model']['inputs']['unet_name'], name)

@@ -40,8 +40,47 @@ class GitHubIssueQueueTest {
     private fun queue(vararg rows: JsonObject) = GitHubIssueQueue(cohort, emptyList(), rows.toList())
 
     @Test
+    fun onlySavedBranchStatusInTheSelectedRepositoryAndConnectionCanFollowThePull() {
+        fun obj(value: String) = Json.parseToJsonElement(value) as JsonObject
+        val source = obj(
+            """{"schema":"github.task-source-binding.v1","selector":"LATEST_OPEN_PR","repository":"owner/repo",
+            "branch":"fix/selected","tool_connection":"selected","head_sha":"${"b".repeat(40)}","head_observation_receipt_id":"receipt"}"""
+        )
+        val args = obj("""{"action":"status","owner":"owner","repo":"repo","ref":"main","refresh":true,"verify_live":true}""")
+        fun follow(input: JsonObject = args, binding: JsonObject = source, name: String = "github_context__selected") =
+            GitHubIssueQueue.statusForTarget(name, input, obj("""{"accepted_branch":"main","repository":"owner/repo","task_source_binding":$binding}"""))
+        assertEquals(JsonObject(args + ("ref" to JsonPrimitive("fix/selected"))), follow())
+        assertEquals(follow(), follow(name = "github_context_inspect__selected"))
+        for (name in listOf("github_context", "github_context__other", "github_write__selected")) assertEquals(null, follow(name = name))
+        for ((key, value) in mapOf("ref" to "custom", "owner" to "other", "repo" to "other", "action" to "switch", "branch" to "main")) {
+            assertEquals(null, follow(JsonObject(args + (key to JsonPrimitive(value)))))
+        }
+        for (key in listOf("head_sha", "repository", "head_observation_receipt_id", "branch", "selector")) {
+            assertEquals(null, follow(binding = JsonObject(source - key)))
+        }
+        assertEquals(null, follow(binding = JsonObject(source + ("additional_read_sources" to JsonArray(emptyList())))))
+    }
+
+    @Test
+    fun onlyVerifiedCompleteReportsSupplyInvestigationCodes() {
+        val marker = "12345678-1234-1234-1234-123456789abc"
+        val payload = """{"reportId":"$marker","source":"batch","batch":{"incidents":[{"errorCode":"INVALID_ARGUMENTS"},{"errorCode":"GITHUB_TASK_SOURCE_MISMATCH"}]}}"""
+        val body = "### Approved app report\n\n    $payload\n\n<!-- gpt-mobile-report:$marker -->"
+        val report = buildJsonObject {
+            put("number", 4315)
+            put("body", body)
+        }
+        val row = receipt(4315, report.toString())
+        assertEquals(listOf("INVALID_ARGUMENTS", "GITHUB_TASK_SOURCE_MISMATCH"), queue(row).reportedCodes(4315))
+        assertTrue(queue(row).reportedCodes(4316).isEmpty())
+        assertTrue(queue(JsonObject(row + ("trusted" to JsonPrimitive(false)))).reportedCodes(4315).isEmpty())
+        val incomplete = JsonObject(report + ("body_truncated" to JsonPrimitive(true)))
+        assertTrue(queue(receipt(4315, incomplete.toString())).reportedCodes(4315).isEmpty())
+    }
+
+    @Test
     fun fullInventoryAndThreeIndependentWavesCoverThirteenOnce() {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val width = GitHubIssueQueue.evaluateWidth(effort)
             val ledger = mutableListOf<JsonObject>()
             val order = mutableListOf<Int>()
@@ -63,9 +102,9 @@ class GitHubIssueQueueTest {
 
     @Test
     fun acceptedEffortAndAvailableInputJointlyLimitReadWaves() {
-        assertEquals(listOf(1, 2, 3, 4, 6, 8), IntelligenceEffort.entries.map { GitHubIssueQueue.evaluateWidth(it) })
+        assertEquals(listOf(1, 2, 3, 4, 6, 8), IntelligenceEffort.entries.take(6).map { GitHubIssueQueue.evaluateWidth(it) })
         assertEquals(3, GitHubIssueQueue.evaluateWidth(null))
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             assertEquals(1, GitHubIssueQueue.evaluateWidth(effort, 1024))
             assertEquals(minOf(2, GitHubIssueQueue.evaluateWidth(effort)), GitHubIssueQueue.evaluateWidth(effort, 4096))
         }

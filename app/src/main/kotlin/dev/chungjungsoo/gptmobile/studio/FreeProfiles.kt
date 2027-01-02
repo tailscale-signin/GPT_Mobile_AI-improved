@@ -17,11 +17,14 @@ internal class FreeCredential(val account: String, val key: String)
 
 internal fun StudioDefaults.permitImage(model: StudioModel) {
     check(imageEnabled) { "Enable Image Studio in Plugins & Tools." }
+    check(model.unavailableReason.isBlank()) { "Choose an available image model." }
     if (model.route == StudioRoute.FREE) {
         check(freeProviders) { "Enable Free Image Providers in Plugins & Tools." }
         check(!freeOnly || !freeSource(model.provider).metered) { "Free only blocks this metered profile." }
     }
-    check(!freeOnly || model.route !in setOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI)) {
+    val eligibleForFreeOnly = model.route != StudioRoute.GEMINI &&
+        (model.route != StudioRoute.OPENROUTER || model.verifiedFreeRouterImage)
+    check(!freeOnly || eligibleForFreeOnly) {
         "Free only blocks paid image profiles. Select a different renderer."
     }
 }

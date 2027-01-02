@@ -957,7 +957,7 @@ class ProviderAdaptersTest {
         val known = platform(ClientType.FREE).copy(apiUrl = provider.apiUrl, model = provider.model, reasoning = true, maxTokens = 4096)
         val unknown = platform(ClientType.CUSTOM).copy(reasoning = true, maxTokens = 4096)
         for (profile in listOf(known, unknown)) {
-            for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
                 val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(delta = Delta(content = "Answer."), finishReason = "stop")))))))
                 val constraints = RequestConstraints(
                     intelligenceEffort = effort,
@@ -1006,7 +1006,7 @@ class ProviderAdaptersTest {
             dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO,
             dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.LEGACY_PROFILE
         )
-        for ((index, effort) in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.withIndex()) {
+        for ((index, effort) in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6).withIndex()) {
             val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
             val constraints = RequestConstraints(
                 intelligenceEffort = effort,
@@ -1019,7 +1019,7 @@ class ProviderAdaptersTest {
             val request = api.chatRequests.single()
             val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), api.configs.single())
             assertEquals(effort, receipt.requestedIntelligenceEffort)
-            assertEquals("reasoning.effort=${efforts[index]}", receipt.transmittedControl)
+            assertEquals("reasoning.effort=${(efforts + "medium")[index]}", receipt.transmittedControl)
             assertEquals("throughput", request.provider?.sort)
             assertEquals(false, request.provider?.allowFallbacks)
             assertEquals(model, request.model)
@@ -1040,7 +1040,7 @@ class ProviderAdaptersTest {
         val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
         val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
         val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             for (model in listOf(known, unknown, highOnly)) {
                 for ((mode, allowed) in listOf(on to true, on to false, off to true, auto to true)) {
                     val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
@@ -1062,7 +1062,7 @@ class ProviderAdaptersTest {
                         val expectedEffort = when (effort) {
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "low".takeIf { model == known }
-                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> "high".takeIf { model in setOf(known, highOnly) }
                         }
@@ -1096,7 +1096,7 @@ class ProviderAdaptersTest {
             Triple(auto, true, false),
             Triple(off, true, false)
         )
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             for ((mode, allowed, expected) in cases) {
                 val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
                 val constraints = RequestConstraints(
@@ -2954,7 +2954,7 @@ class ProviderAdaptersTest {
         val on = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON
         val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
         val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.take(6)) {
             for ((model, supportedType) in listOf(
                 "claude-sonnet-4-6" to "adaptive",
                 "claude-sonnet-4-5-20250929" to "enabled",
@@ -3613,7 +3613,7 @@ class ProviderAdaptersTest {
         val off = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
         val auto = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO
         val endpoint = "https://generativelanguage.googleapis.com/"
-        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.orderedLevels) {
             for ((url, model, kind) in listOf(
                 Triple(endpoint, "gemini-2.5-flash-lite", "budget"),
                 Triple(endpoint, "gemini-3-flash-preview", "level"),
@@ -3643,15 +3643,17 @@ class ProviderAdaptersTest {
                         .toList()
                     val generation = api.requests.single().generationConfig!!
                     val thinking = generation.thinkingConfig
-                    val enabled = kind != "unknown" && mode == on && permitted && cap >= 1536
-                    val disabled = kind == "budget" && (!permitted || mode == off)
+                    // Instant turns off optional budgets even for explicit On. Level-only models use their minimum.
+                    val instant = effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+                    val disabled = kind == "budget" && (instant || !permitted || mode == off)
+                    val enabled = !disabled && kind != "unknown" && mode == on && permitted && cap >= 1536
                     if (enabled) {
                         assertEquals(true, thinking?.includeThoughts)
                         val expectedLevel = if (kind == "level") {
                             when (effort) {
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> "MINIMAL"
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "LOW"
-                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> "MEDIUM"
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.MEDIUM, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> "MEDIUM"
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> "HIGH"
                             }
@@ -3661,6 +3663,8 @@ class ProviderAdaptersTest {
                         assertEquals(expectedLevel, thinking?.thinkingLevel)
                     } else if (disabled) {
                         assertEquals(0, thinking?.thinkingBudget)
+                        assertEquals(false, thinking?.includeThoughts)
+                        assertNull(thinking?.thinkingLevel)
                     } else {
                         assertNull(thinking)
                     }

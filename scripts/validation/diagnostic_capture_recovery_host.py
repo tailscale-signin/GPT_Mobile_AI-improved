@@ -43,7 +43,7 @@ for name in names:
     jars.append(jar)
 base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/'
 paths = [base + name + '.kt' for name in (
-    'StagedDiagnosticCapture', 'DiagnosticExportScope', 'DiagnosticEvidencePreflight', 'DiagnosticCaptureRecovery', 'DiagnosticCaptureMemoryPolicy',
+    'StagedDiagnosticCapture', 'DiagnosticArchiveBundle', 'DiagnosticExportScope', 'DiagnosticEvidencePreflight', 'DiagnosticCaptureRecovery', 'DiagnosticCaptureMemoryPolicy',
     'DiagnosticCaptureTimings', 'DiagnosticIntervalCoverage', 'DiagnosticExportMemory', 'DiagnosticExportGate',
     'DiagnosticRecordChunks', 'DiagnosticPayloadReferences', 'DiagnosticPayloadBodies',
     'DiagnosticInvocationCoverage', 'JavaHeapWorkGate', 'BackgroundPreparationSignal',

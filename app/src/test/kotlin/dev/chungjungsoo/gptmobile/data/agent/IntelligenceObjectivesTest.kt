@@ -71,6 +71,19 @@ class IntelligenceObjectivesTest {
         assertFalse(results.last().dispatched)
     }
 
+    @Test fun discoveryAndDeclinedLookupsCannotEstablishFreshEvidence() {
+        val ledger = IntelligenceTurnLedger(IntelligenceExecutionOwner.ORDINARY, AgentRunLimits(), 4, null, false)
+        ledger.observe(AgentRunEvent.ToolFinished(node("catalog").call.copy(name = ProgressiveToolCatalog.NAME), success("catalog")))
+        val data = ToolResultContent.Text("""{"lookup":{"answer":null,"evidence":null,"refusal_reason":"tool_error"}}""")
+        ledger.observe(AgentRunEvent.ToolFinished(node("read").call.copy(name = "lookup"), success("read").copy(content = data)))
+        ledger.observe(AgentRunEvent.Provider(ProviderEvent.Completed))
+        val report = ledger.receipt(true)
+        assertEquals(JsonPrimitive(0), report["fresh_successes"])
+        assertEquals(JsonPrimitive(1), report["discovery_receipts"])
+        assertEquals(JsonPrimitive(1), report["declined_lookups"])
+        assertEquals(JsonPrimitive("ANSWER_WITH_GAPS"), report["outcome"])
+    }
+
     @Test fun ledgerSeparatesScopeReceiptRestorationAndDelivery() {
         var now = 100L
         val objective = TaskObjectiveLineage.accepted("private-turn", "private request", "private-run")

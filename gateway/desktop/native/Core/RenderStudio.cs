@@ -91,25 +91,106 @@ internal static class RenderStudio
 
     internal static readonly Tool[] Tools =
     [
-        new("generate", "Create", "PNG to textured GLB"), new("smoke", "Create", "GPU test · sample mug"),
+        new("generate", "Create", "PNG to GLB"), new("smoke", "Create", "GPU test · sample mug"),
         new("render", "Render", "Still image · PNG"), new("turntable", "Render", "Turntable · PNG frames in ZIP"),
         new("lod", "Edit", "Reduce triangles"), new("remesh", "Edit", "Retopologize"), new("bake", "Edit", "UV unwrap and bake"),
         new("obj", "Export", "OBJ + materials in ZIP"), new("fbx", "Export", "FBX"), new("blend", "Export", "Blender project"),
         new("stl", "Export", "STL"), new("3mf", "Export", "3MF"), new("usdz", "Export", "USDZ")
     ];
 
-    internal static Tool[] Available(JsonObject engines)
+    internal const string Trellis = "trellis_2_int8_convrot.safetensors";
+    internal const string Hi3D = "hi3d-v1-fp16";
+    internal const string Geometry = "kandinsky3d-geo";
+    internal const string Refinement = "direct3d-v3-1.1-int8";
+
+    internal static JsonObject[] MeshDownloads(JsonObject response) =>
+        response.Number("schemaVersion") == 1 ? response.Array("catalog").OfType<JsonObject>()
+            .Where(row => (row.Text("id") is Geometry or Refinement or Hi3D or Trellis) && row.Number("downloadGB") is > 0 and <= 100 &&
+                           row.Text("state") is "available" or "paused" or "failed" or "installed" or "installing" or "pausing")
+            .GroupBy(row => row.Text("id")).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray() : [];
+
+    internal sealed class MeshDownloadWatch
+    {
+        private int failures;
+        private string? awaiting;
+        public bool Active { get; private set; }
+        public bool RefreshEngines { get; private set; }
+        public int? Missed() => ++failures switch { 1 => 3, 2 => 6, _ => null };
+
+        public void Expect(string id) => awaiting = id;
+        public void StopWaiting() => awaiting = null;
+
+        public JsonObject[] Receive(JsonObject data)
+        {
+            var rows = MeshDownloads(data);
+            var requested = awaiting;
+            if (rows.Length == 0 || requested == "all" && (rows.Length != 4 || rows.All(r => r.Text("state") == "available")) ||
+                requested is not (null or "all") && !rows.Any(row => row.Text("id") == requested && row.Text("state") != "available"))
+                throw new InvalidOperationException("Gateway could not confirm the download. Check the PC and refresh downloads.");
+            awaiting = null;
+            failures = 0;
+            bool running = rows.Any(row => row.Text("state") is "installing" or "pausing");
+            RefreshEngines = (Active || requested != null) && !running && rows.Any(MeshTested);
+            Active = running;
+            return rows;
+        }
+    }
+
+    internal static bool MeshTested(JsonObject row) =>
+        row.Text("state") == "installed" && row.Flag("verified") && row.Flag("generationVerified");
+
+    internal static double? MeshFilePercent(JsonObject row)
+    {
+        var progress = row.Object("progress");
+        return row.Text("state") == "installing" && progress.Text("phase") == "downloading" &&
+            progress.Number("totalBytes") is > 0 and double total &&
+            progress.Number("downloadedBytes") is >= 0 and double bytes && bytes <= total
+            ? bytes / total * 100 : null;
+    }
+
+    internal static JsonObject[] MeshModels(JsonObject engines) =>
+        engines.Array("models").OfType<JsonObject>().Where(row =>
+            row.Text("id") is Geometry or Refinement or Hi3D || row.Text("id").EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    internal static Tool[] Available(JsonObject engines, string? model = null)
     {
         if (engines.Number("schemaVersion") != 1 || engines["operations"] is not JsonArray operations)
             throw new InvalidOperationException("Update Gateway and check the 3D engines again.");
         var supported = operations.Select(item => item?.ToString()).ToHashSet();
+        var models = MeshModels(engines);
+        var selected = models.FirstOrDefault(row => row.Text("id") == model);
+        bool legacy = models.Length == 0 && model == null;
+        bool testable = engines.Flag("comfyui") && (legacy || selected?.Flag("available") == true);
         return Tools.Where(tool => supported.Contains(tool.Id) && (tool.Id switch
         {
-            "generate" => engines.Flag("comfyui") && engines.Flag("qualified"),
-            "smoke" => engines.Flag("comfyui"),
+            "generate" => testable && engines.Flag("qualified") && (legacy || selected?.Flag("ready") == true),
+            "smoke" => testable,
             _ => engines.Flag("blender")
         })).ToArray();
     }
+
+    internal sealed record FluxOffer(string Id, string Name, string Size, string Memory, string State, bool Verified)
+    {
+        public override string ToString() => $"{Name} · {Size} GB";
+        public string Action => State switch
+        {
+            "installed" when Verified => "Verified",
+            "installed" => "Verify files",
+            "installing" or "pausing" => "In progress",
+            "failed" or "paused" => "Resume download",
+            _ => "Download"
+        };
+
+        public bool CanInstall => State is "available" or "failed" or "paused" || State == "installed" && !Verified;
+    }
+
+    internal static FluxOffer[] FluxOffers(JsonObject status) =>
+        status.Array("fluxCatalog").OfType<JsonObject>()
+            .Where(row => row.Text("family") == "flux3" && row.Text("id").StartsWith("flux3-klein-", StringComparison.Ordinal)
+                && row.Number("downloadGB") is > 0 and <= 1000 && row.Text("name", "").Length > 0)
+            .Select(row => new FluxOffer(row.Text("id"), row.Text("name"), row.Text("downloadGB"),
+                row.Text("memory"), row.Text("state"), row.Flag("verified")))
+            .GroupBy(offer => offer.Id).Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
 
     internal static string[] ImageModels(JsonObject status)
     {

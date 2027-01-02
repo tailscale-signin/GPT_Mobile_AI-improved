@@ -10,7 +10,9 @@ data class BackupRestorePreview(
     val sourceSha256: String,
     val skippedChatCount: Int = 0,
     val favoritesOnly: Boolean = false,
-    val mediaBytes: Map<CompleteBackupSection, Long> = emptyMap()
+    val mediaBytes: Map<CompleteBackupSection, Long> = emptyMap(),
+    /** Optional parts that would stay as they are on this device. */
+    val notices: List<RestoreNotice> = emptyList()
 ) {
     init {
         require(fileCount >= 0 && expandedBytes >= 0L && skippedChatCount >= 0)

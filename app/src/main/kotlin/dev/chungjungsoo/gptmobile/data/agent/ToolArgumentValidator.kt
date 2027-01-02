@@ -45,6 +45,10 @@ internal object ToolArgumentValidator {
                     "Only inspect an action with names:[one exact returned tool name] and a string action. A names string or action by itself is invalid. " +
                     "For later pages copy continuation_call exactly, including its inventory version. "
             }
+            "read_url" ->
+                "For a fresh web page, send the URL and preserve any domain filters. Omit document selectors on web pages. " +
+                    "For document continuation copy nextReadArguments exactly from the previous result. Never guess an offset or digest. " +
+                    "A PDF page starts at 1 and documentPageLimit must be 1 to 100. "
             "github_write" ->
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
@@ -430,6 +434,10 @@ internal object ToolArgumentValidator {
             if (name in corrected) return null
             val type = ((declared[name] as? JsonObject)?.get("type") as? JsonPrimitive)?.content
             val literal = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (name == "expectedDocumentSha256" && literal != null && literal.matches(Regex("[a-fA-F0-9]{64}"))) {
+                corrected[name] = JsonPrimitive(literal.lowercase())
+                continue
+            }
             corrected[name] = when (type) {
                 "boolean" -> literal?.toBooleanStrictOrNull()?.let(::JsonPrimitive) ?: value
                 "integer" -> literal?.toLongOrNull()?.takeIf { it.toString() == literal }?.let(::JsonPrimitive) ?: value
@@ -470,7 +478,32 @@ internal object ToolArgumentValidator {
         }
     }
 
-    /** Offer a fresh read, never execute a rejected inventory call or invent revision pins. */
+    /** Only the initial, fully pinned inventory can lose redundant first-page controls.
+     * Header discovery, separate check/file requests and continued scans require a new proposal. */
+    internal fun pinnedInventoryRead(definition: AgentToolDefinition, arguments: JsonObject): JsonObject? {
+        if (arguments["review_inventory"] != JsonPrimitive(true) ||
+            definition.name.githubOperationFamily() != "github_pr" ||
+            "page" !in arguments &&
+            "per_page" !in arguments
+        ) {
+            return null
+        }
+        val selected = definition.githubSelectedRepository?.takeIf { it.isNotBlank() } ?: return null
+        fun string(key: String) = (arguments[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if ("owner" in arguments || "repo" in arguments) {
+            val owner = string("owner") ?: return null
+            val repo = string("repo") ?: return null
+            if (!selected.equals("$owner/$repo", ignoreCase = true)) return null
+        }
+        for (key in listOf("expected_head_sha", "expected_base_sha")) {
+            val pin = string(key) ?: return null
+            if (pin.length != 40 || pin.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+        }
+        val corrected = reviewInventoryCorrection(definition.name, arguments, definition.inputSchema) ?: return null
+        return corrected.takeIf { it == arguments - "page" - "per_page" }
+    }
+
+    /** Propose a read without inventing revision pins. Only pinnedInventoryRead can apply it automatically. */
     private fun reviewInventoryCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
         if (arguments["action"] != JsonPrimitive("context") || arguments["review_inventory"] != JsonPrimitive(true)) return null
         val displayFields = setOf("include_health", "include_checks", "include_files", "include_patches")

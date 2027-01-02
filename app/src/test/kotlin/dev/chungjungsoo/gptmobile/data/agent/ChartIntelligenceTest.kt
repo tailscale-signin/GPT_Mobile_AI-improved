@@ -65,14 +65,14 @@ class ChartIntelligenceTest {
 
     @Test fun allEffortsRetainScopeAndOfferSafeQuestions() {
         val scope = requireNotNull(ChartIntelligence.ranking(request, "", saved))
-        val guidance = IntelligenceEffort.entries.map { effort ->
+        val guidance = IntelligenceEffort.orderedLevels.map { effort ->
             val questions = ChatResponseActionParser.suggestedReplies(saved, request, effort)
             assertTrue(questions.size in 1..ReplyPolicy.forEffort(effort).limit)
             assertEquals("Try another source", questions.first().label)
             questions.forEach { assertNotNull(ChatResponseActionParser.answerRequest(it.actionPrompt)) }
             ChartIntelligence.instruction(request, effort, 8192, scope)
         }
-        assertEquals(6, guidance.distinct().size)
+        assertEquals(7, guidance.distinct().size)
         assertTrue(guidance.all { "missing ranks up to 3" in it && "includeLinks=true" in it && "extractDocument=true" in it })
         assertEquals("", ChartIntelligence.instruction("Write code only", null, 8192))
         assertEquals("", ChartIntelligence.instruction("Top 3 phones, no charts", null, 8192))

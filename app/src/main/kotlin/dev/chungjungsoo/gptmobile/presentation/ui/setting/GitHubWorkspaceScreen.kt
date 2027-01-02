@@ -90,6 +90,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubFadeProfile
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.pendingGitHubTurnApproval
+import dev.chungjungsoo.gptmobile.presentation.ui.workspace.currentWorkflowRun
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -706,14 +707,22 @@ fun GitHubWorkspaceScreen(
                                         visibleProgrammer.runs.filter { it.chatId == visibleProgrammer.chatId }
                                             .maxWithOrNull(compareBy({ it.createdAt }, { it.userMessageId }))?.userMessageId
                                     }
-                                    val dashboardJob = engineering.bindings.lastOrNull {
-                                        it.chatId == visibleProgrammer.chatId &&
-                                            it.job?.repository.equals(selection.fullName, ignoreCase = true) &&
-                                            it.job?.branch == selection.ref &&
-                                            (dashboardTask == null || it.localUserMessageId == dashboardTask)
-                                    }?.job
+                                    val savedJobs = remember(engineering.bindings, visibleProgrammer.chatId, visibleProgrammer.context) {
+                                        journeyJobs(engineering.bindings, visibleProgrammer)
+                                    }
+                                    val dashboardJob = dashboardTask?.let(savedJobs::get)
+                                    val delegation: DelegationActivityViewModel = hiltViewModel()
+                                    val delegationActivity by delegation.history.runs.collectAsStateWithLifecycle()
+                                    val activeDelegationRuns by delegation.runs.activeRuns.collectAsStateWithLifecycle()
+                                    val workflow: dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowViewModel = hiltViewModel()
+                                    val selectedRunId = currentWorkflowRun(visibleProgrammer)?.runId
+                                    LaunchedEffect(visibleProgrammer.chatId, selectedRunId) {
+                                        workflow.bind(visibleProgrammer.chatId, selectedRunId)
+                                    }
+                                    val workflowEvidence by workflow.evidence.collectAsStateWithLifecycle()
                                     GitHubExecutionDashboard(
                                         state = visibleProgrammer,
+                                        verifications = workflowEvidence.verifications,
                                         selection = selection,
                                         headSha = state.headSha,
                                         job = dashboardJob,
@@ -744,7 +753,10 @@ fun GitHubWorkspaceScreen(
                                         },
                                         recoveryDetails = {
                                             TextButton(onClick = { taskDetailsOpen = true }) { Text("Open task recovery controls") }
-                                        }
+                                        },
+                                        savedJourneyJobs = savedJobs,
+                                        journeyActivity = delegationActivity,
+                                        journeyActiveRunIds = activeDelegationRuns.values.filter { it.chatId == visibleProgrammer.chatId }.map { it.runId }.toSet()
                                     )
                                     OutlinedButton(onClick = { taskDetailsOpen = !taskDetailsOpen }, modifier = Modifier.fillMaxWidth()) {
                                         Text(if (taskDetailsOpen) "Hide task details" else "Task details")

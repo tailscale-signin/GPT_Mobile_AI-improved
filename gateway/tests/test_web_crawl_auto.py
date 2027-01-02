@@ -78,7 +78,7 @@ class ManagedCrawlTests(unittest.TestCase):
     def test_all_six_managed_levels_carry_joint_limits_through_search_and_acquisition(self):
         levels = [('instant', 2, 4, 12, 0, 15), ('medium', 5, 10, 35, 1, 40),
                   ('high', 10, 20, 85, 1, 90), ('extra_high', 20, 50, 220, 2, 300),
-                  ('pro', 40, 100, 500, 3, 900), ('ultra', 60, 100, 500, 4, 900)]
+                  ('pro', 40, 100, 500, 3, 900), ('ultra', 60, 100, 500, 4, 180)]
         visits = []
         def search(query, stop):
             visits.append((stop.level, stop.max_sources))

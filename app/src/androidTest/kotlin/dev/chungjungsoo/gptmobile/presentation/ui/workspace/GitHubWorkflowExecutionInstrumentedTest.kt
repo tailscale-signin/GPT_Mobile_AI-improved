@@ -41,11 +41,11 @@ class GitHubWorkflowExecutionInstrumentedTest {
         compose.setContent { Panel(state, evidence) }
 
         compose.onNodeWithText("Answer ready").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Acceptance: Untested").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("read: 1 operations · 1 completed · 0 failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Verification: Untested").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("read: 1 request · 1 result ready · 0 failed").performScrollTo().assertIsDisplayed()
         listOf("PASS" to "Verified", "FAIL" to "Failed", "BLOCKED" to "Blocked", "NOT_TESTED" to "Untested").forEach { (status, label) ->
             compose.runOnIdle { evidence = verification(run.runId, status) }
-            compose.onNodeWithText("Acceptance: $label").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Verification: $label").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("$label: Requested regression").performScrollTo().assertIsDisplayed()
         }
     }
@@ -110,7 +110,7 @@ class GitHubWorkflowExecutionInstrumentedTest {
         compose.setContent { Panel(state(run), onRecovery = requests::add, approvalPending = true) }
 
         compose.onNodeWithText("Remote outcome needs reconciliation").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Acceptance: Blocked").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Verification: Blocked").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Resume").assertDoesNotExist()
         compose.onNodeWithText("Retry failed stage").assertDoesNotExist()
         compose.onNodeWithText("Review the existing proposed changes card in Chat", substring = true).assertDoesNotExist()
@@ -126,7 +126,7 @@ class GitHubWorkflowExecutionInstrumentedTest {
         compose.setContent { Panel(state(run)) }
 
         compose.onNodeWithText("Blocked").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Acceptance: Blocked").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Verification: Blocked").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Resume").assertDoesNotExist()
         compose.onNodeWithText("Retry failed stage").assertDoesNotExist()
         compose.onNodeWithText("View details").performScrollTo().performClick()

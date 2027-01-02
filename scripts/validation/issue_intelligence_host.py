@@ -2,10 +2,12 @@
 """Execute whole issue-intelligence owners and the real inspection routes against test transports.
 
 The real encrypted repository store also exercises inventory paging, restart,
-refresh and concurrent observation updates. This scope excludes Android networking,
+refresh and concurrent observation updates. Includes the issue card projection,
+report-signature parsing, search-frontier admission and repair evidence binding. This scope excludes Android networking,
 Keystore integration, authorization and durable task acceptance.
 Unused commit and branch-policy boundaries throw if invoked. Cursor hashing and URL
-encoding are copied verbatim from the current production owners and hash-bound.
+encoding, operation-family classification and JSON shape guards are copied verbatim
+from the current production owners and hash-bound.
 """
 import argparse
 import hashlib
@@ -41,10 +43,41 @@ def main():
             raise SystemExit(f"Missing pinned dependency: {name}")
         jars.append(matches[0].resolve())
     cp = ":".join(map(str, jars))
-    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery", "GitHubIssueInventory", "GitHubRepositoryStateStore"]]
-    files += [test / f"{name}.kt" for name in ["GitHubIssueTriageTest", "GitHubIssueIntelligenceTest", "GitHubIssueInventoryTest"]]
+    files = [base / f"{name}.kt" for name in ["GitHubInspection", "GitHubIssueRecord", "GitHubIssueTriage", "GitHubIssueIntelligence", "GitHubSearchQuery", "GitHubIssueInventory", "GitHubRepositoryStateStore", "GitHubSearchFrontier", "GitHubSearchArguments", "GitHubSearchOptions"]]
+    files += [test / f"{name}.kt" for name in ["GitHubIssueRecordTest", "GitHubIssueTriageTest", "GitHubIssueIntelligenceTest", "GitHubIssueInventoryTest", "GitHubSearchFrontierTest"]]
     files += [base.parent / "agent" / f"{name}.kt" for name in ["ReplayUtf8", "ReplayJsonBytes"]]
+    files += [
+        base.parents[1] / "presentation/ui/setting/GitHubIssuePreview.kt",
+        test.parents[1] / "presentation/ui/setting/GitHubIssuePreviewTest.kt",
+    ]
     slices = []
+
+    def declaration_slice(path, start, end, filename, imports=""):
+        content = path.read_text()
+        if content.count(start) != 1 or content.count(end) != 1:
+            raise SystemExit(f"Ambiguous source declaration: {path.name}")
+        first, last = content.index(start), content.index(end)
+        if first >= last:
+            raise SystemExit(f"Invalid source declaration bounds: {path.name}")
+        code = content[first:last]
+        slices.append((path, code))
+        target = sources / filename
+        target.write_text(content.splitlines()[0] + "\n" + imports + code)
+        return target
+
+    family_file = declaration_slice(
+        base / "GitHubOperationFamily.kt",
+        "internal fun String.githubOperationFamily()",
+        "internal fun String.isGatewayRepositoryTool()",
+        "OperationFamily.kt",
+    )
+    shape_file = declaration_slice(
+        base.parent / "diagnostics/DiagnosticStoredValue.kt",
+        "internal fun diagnosticJsonShapeFailure(value: String",
+        "/** Never emit encoded archives",
+        "DiagnosticJsonShape.kt",
+        "import java.io.Reader\n",
+    )
 
     def line(filename, marker):
         path = base / filename
@@ -92,7 +125,7 @@ class SecretVault {
     slices.append((contract, failure))
     failure_file = sources / "ContractFailure.kt"
     failure_file.write_text("package dev.chungjungsoo.gptmobile.data.github\nimport kotlinx.serialization.json.*\n" + failure)
-    compiled_files = files + [port, failure_file] + [sources / name for name in storage_ports]
+    compiled_files = files + [port, failure_file, family_file, shape_file] + [sources / name for name in storage_ports]
     digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
     receipt = {
         "scope": __doc__,
@@ -113,9 +146,12 @@ class SecretVault {
     if compiled.returncode == 0:
         tested = subprocess.run([
             "java", "-Xmx256m", "-cp", str(output / "tests.jar") + ":" + cp, "org.junit.runner.JUnitCore",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubIssueRecordTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest",
             "dev.chungjungsoo.gptmobile.data.github.GitHubIssueInventoryTest",
+            "dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontierTest",
+            "dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubIssuePreviewTest",
         ], capture_output=True, text=True)
     receipt["junit_exit"] = tested.returncode if tested else None
     logs = tested.stdout + tested.stderr if tested else compiled.stdout + compiled.stderr

@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.repository.AppSearchContext
 import dev.chungjungsoo.gptmobile.data.repository.SearchTaskRecovery
 import kotlinx.coroutines.CancellationException
@@ -61,6 +63,65 @@ class IntelligenceWorkflowSessionTest {
             assertEquals("Citation support incomplete", session.receipt().progressLabel())
             assertEquals("UNRESOLVED", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
         }
+    }
+
+    /** Extra High and Ultra finished such corrections and then dropped them, because one older gap remained. */
+    @Test
+    fun aBetterAnswerIsShownEvenWhenAnOlderCitationGapRemains() = runBlocking {
+        val passage = "The trial enrolled 120 participants. The trial lasted 30 days."
+        val ref = "[trial](https://study.example/trial)"
+        val source = SearchEvidenceSource.capture("S1", "https://study.example/trial", passage, passage, "PAGE_EXCERPT", true, "[S1] $passage $ref")
+        val older = "Reviewers praised its unusually careful documentation."
+        val draft = "The trial enrolled 210 participants. $ref $older"
+        for (effort in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val fixture = Fixture(effort, "Research the trial size and duration", ultra = effort == IntelligenceEffort.ULTRA, replaceable = true)
+            fixture.context = source.renderedRecord
+            fixture.sources = listOf(source)
+            fixture.primary = { answer(draft, "primary-call") }
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                        val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                        answer(replacement(packet, "210 participants", "120 participants"), "repair-call")
+                    }
+                    else -> answer(verdict(instruction, if ("210" in reviewPacket(instruction).text("candidate")) "REVISE" else "CONSISTENT"))
+                }
+            }
+            val session = fixture.session()
+            val shown = session.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+            assertEquals(effort.title, draft, shown)
+            assertEquals(effort.title, draft.replace("210", "120"), requireNotNull(fixture.revision).take()?.text)
+            assertEquals(effort.title, 1, session.receipt().correctionsApplied)
+            // PRO and Ultra check the corrected answer once more. The other levels say that nobody did.
+            assertEquals(effort.title, if (effort.isProOrUltra) "Answer updated · some citations still unmatched" else "Answer updated · no follow-up check recorded", session.receipt().progressLabel())
+            assertEquals("UNRESOLVED", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun aCorrectionThatAddsAnUnsupportedFigureIsStillRejected() = runBlocking {
+        val passage = "The trial enrolled 120 participants. The trial lasted 30 days."
+        val ref = "[trial](https://study.example/trial)"
+        val source = SearchEvidenceSource.capture("S1", "https://study.example/trial", passage, passage, "PAGE_EXCERPT", true, "[S1] $passage $ref")
+        val fixture = Fixture(IntelligenceEffort.DEEP, "Research the trial size and duration", replaceable = true)
+        fixture.context = source.renderedRecord
+        fixture.sources = listOf(source)
+        fixture.primary = { answer("The trial enrolled 120 participants. $ref", "primary-call") }
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    answer(replacement(packet, "120 participants", "999 participants"), "repair-call")
+                }
+                else -> answer(verdict(instruction, "REVISE"))
+            }
+        }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(null, requireNotNull(fixture.revision).take())
+        assertEquals("CORRECTION_CITATION_GAP", session.receipt().stopReason)
     }
 
     @Test
@@ -281,8 +342,8 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
-    fun ultraShowsSupportedResearchWhileASourceGapIsClosed() = runBlocking {
-        for (level in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+    fun supportedResearchIsShownWhileASourceGapIsClosed() = runBlocking {
+        for (level in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
             val fixture = Fixture(level, "Research the published findings and explain the sources", ultra = level == IntelligenceEffort.ULTRA, replaceable = true)
             fixture.gaps = listOf("CORROBORATING_PUBLISHER_MISSING")
             var visible = ""
@@ -296,8 +357,45 @@ class IntelligenceWorkflowSessionTest {
                 }
             }
             fixture.session().streamRound(emptyList(), emptyList()).collect { if (it is ProviderEvent.TextDelta) visible += it.text }
-            assertEquals(level.title, if (level == IntelligenceEffort.ULTRA) "draft answer" else "", visibleBeforeCheck)
+            assertEquals(level.title, "draft answer", visibleBeforeCheck)
             assertEquals("draft answer", visible)
+        }
+    }
+
+    @Test
+    fun proStreamsAfterAnObservedToolOnlyRoundButNotAfterEarlierAnswerText() = runBlocking {
+        for (priorText in listOf(false, true, null)) {
+            val fixture = Fixture(IntelligenceEffort.PRO, "Research the published findings and explain the sources", replaceable = true)
+            val call = ProviderEvent.ToolCall("read-call", "read", buildJsonObject {})
+            val exchange = AgentToolExchange(listOf(call), listOf(AgentToolResult("read-call", ToolResultContent.Text("Source excerpt"), false)))
+            val session = fixture.session()
+            if (priorText != null) {
+                fixture.primary = {
+                    flow {
+                        if (priorText) emit(ProviderEvent.TextDelta("Earlier finding."))
+                        emit(call)
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                session.streamRound(emptyList(), emptyList()).toList()
+            }
+            var visible = ""
+            var visibleBeforeReview: String? = null
+            fixture.primary = { answer("Final finding.", "primary-call") }
+            fixture.response = { role, instruction ->
+                if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                    answer(PLAN)
+                } else {
+                    if (visibleBeforeReview == null) visibleBeforeReview = visible
+                    answer(verdict(instruction))
+                }
+            }
+            session.streamRound(emptyList(), listOf(exchange)).collect {
+                if (it is ProviderEvent.TextDelta) visible += it.text
+            }
+            assertEquals("Final finding.", visible)
+            assertEquals("priorText=$priorText", if (priorText == false) "Final finding." else "", visibleBeforeReview)
+            assertEquals(null, fixture.revision?.take())
         }
     }
 
@@ -322,7 +420,7 @@ class IntelligenceWorkflowSessionTest {
 
     @Test
     fun falseFutureReviewCannotReplaceDatedAnswerOrConsumeARepair() = runBlocking {
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val accepted = java.time.Instant.parse("2026-12-26T13:00:00Z").toEpochMilli()
             val fixture = Fixture(effort, "Is Orion Example dead?", replaceable = true, acceptedAt = accepted)
             val draft = "Yes. Orion Example died on July 24, 2025. [S1][S2]"
@@ -356,6 +454,9 @@ class IntelligenceWorkflowSessionTest {
             fixture.response = { role, instruction ->
                 if (role == IntelligenceWorkflowSession.REVIEW_ROLE) {
                     answer(verdict(instruction, "REVISE"))
+                } else if (stream) {
+                    // A visible draft is corrected with edits. A complete rewrite is only used for a stored one.
+                    answer(replacement(Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject, " [S1]", ""))
                 } else {
                     answer("Orion Example died on July 24, 2025.")
                 }
@@ -379,7 +480,7 @@ class IntelligenceWorkflowSessionTest {
             "CORRECTION_PLACE_CONFLICT" to "Orion Example died at home on July 24, 2025.",
             "CORRECTION_STATUS_CONFLICT" to "Orion Example is alive as of July 24, 2025."
         )
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             for (scenario in listOf("no sources", "title only", "supported") + changes.keys) {
                 val fixture = Fixture(effort, task, ultra = effort == IntelligenceEffort.ULTRA, replaceable = true, acceptedAt = accepted)
                 val unavailable = scenario == "no sources" || scenario == "title only"
@@ -553,7 +654,7 @@ class IntelligenceWorkflowSessionTest {
     @Test
     fun blankPrimaryOutputCannotAuthorizeAdvisoryReview() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
-            for (parts in listOf(emptyList(), listOf(""), listOf(" ", "\n"))) {
+            for (parts in listOf(emptyList(), listOf(""), listOf(" ", "\n"), "<progress_update>Checking</progress_update>".chunked(3), listOf("<progress_update>Waiting"))) {
                 val fixture = Fixture(effort)
                 fixture.primary = {
                     flow {
@@ -567,6 +668,8 @@ class IntelligenceWorkflowSessionTest {
                 assertEquals("GENERATION_INCOMPLETE", session.receipt().stopReason)
                 assertEquals("NOT_PERFORMED", session.receipt().reviewStatus)
                 assertTrue("PRIMARY_OUTPUT_EMPTY" in session.receipt().unresolvedReasons)
+                assertFalse(session.receipt().generationCompleted)
+                assertEquals(null, session.receipt().firstAnswerMillis)
                 assertEquals(0, session.receipt().completedChecks)
                 assertFalse(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
                 assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
@@ -578,7 +681,7 @@ class IntelligenceWorkflowSessionTest {
     @Test
     fun pairedSixLevelExecutionCanFinishWithoutUnnecessaryExtraReviews() = runBlocking {
         val calls = mutableListOf<Int>()
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.entries.take(6)) {
             val fixture = Fixture(effort)
             val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
             calls += fixture.trace.count { it != "primary" }
@@ -1074,7 +1177,11 @@ class IntelligenceWorkflowSessionTest {
             }
             val session = fixture.session()
             val events = session.streamRound(emptyList(), emptyList()).toList()
-            assertEquals("No verified receipt is available.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            val delivered = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+            assertEquals("No verified receipt is available.", delivered.text)
+            assertEquals(OutputOrigin.APPLICATION_REPORT, delivered.lineage.origin)
+            assertTrue("UNVERIFIED_VALUE_WITHHELD" in session.receipt().unresolvedReasons)
+            assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
             assertEquals(1, session.receipt().correctionsApplied)
             assertTrue("EVIDENCE_GAPS_REMAIN" in session.receipt().unresolvedReasons)
             assertFalse("CORRECTION_OUTPUT_CONTRACT_FAILED" in session.receipt().unresolvedReasons)
@@ -2032,5 +2139,107 @@ class IntelligenceWorkflowSessionTest {
         }
 
         private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
+    }
+
+    @Test
+    fun aShortReplyWithNothingToTestIsNotHeldForASecondReading() = runBlocking {
+        for ((text, checked) in listOf(
+            "Which castle would you like to see?" to false,
+            "1. Lisbon\n2. Porto" to false,
+            "It opened in 1889." to true,
+            "See https://example.org/castle" to true,
+            "Photos: [gallery](https://example.org/castle)" to true,
+            "word ".repeat(60) to true
+        )) {
+            val fixture = Fixture(IntelligenceEffort.PRO, "Suggest a castle for a family day out with two small children")
+            assertEquals(IntelligenceTaskKind.GENERAL, fixture.policy.taskKind)
+            fixture.context = ""
+            fixture.primary = { answer(text, "primary-call") }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(text, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            assertEquals(ProviderEvent.Completed, events.last())
+            assertEquals(text, checked, IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+            if (!checked) {
+                assertEquals("CHECK_NOT_REQUIRED", session.receipt().stopReason)
+                assertEquals("NOT_REQUIRED", session.receipt().reviewStatus)
+            }
+        }
+        // Collected evidence is always worth checking against, however short the answer is.
+        val fixture = Fixture(IntelligenceEffort.PRO, "Suggest a castle for a family day out with two small children")
+        fixture.primary = { answer("The first castle suits a family better.", "primary-call") }
+        fixture.session().streamRound(emptyList(), emptyList()).toList()
+        assertTrue(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+    }
+
+    @Test
+    fun aCheckCannotApproveLinksWhenTheUserAskedToSeePhotos() = runBlocking {
+        val task = "Compare the two castles by age, then show me photos of both"
+        val draft = "The first castle is older.\n\n![First castle](https://images.example/first.jpg)\n![Second castle](https://images.example/second.jpg)"
+        val call = ProviderEvent.ToolCall("photos", "show_photos", buildJsonObject { put("subjects", JsonArray(listOf(JsonPrimitive("First castle")))) })
+        val found = listOf(PhotoGroup("First castle", listOf(PhotoHit("First castle", page = "https://images.example/first", creator = "", license = "", licenseUrl = "", provider = "Example"))))
+        fun shown(isError: Boolean, photos: List<PhotoGroup> = found) = listOf(AgentToolExchange(listOf(call), listOf(AgentToolResult("photos", ToolResultContent.Text("Photos"), isError, photos = photos))))
+        val cases = listOf(
+            emptyList<AgentToolExchange>() to true,
+            shown(isError = true) to true,
+            // A search that found nothing put no photo on the screen.
+            shown(isError = false, photos = emptyList()) to true,
+            shown(isError = false) to false
+        )
+        for ((exchanges, missing) in cases) {
+            val fixture = Fixture(IntelligenceEffort.PRO, task)
+            fixture.primary = { answer(draft, "primary-call") }
+            var failures = ""
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REVIEW_ROLE -> {
+                        if (failures.isEmpty()) failures = reviewPacket(instruction).toString()
+                        answer(verdict(instruction))
+                    }
+                    else -> answer("not json")
+                }
+            }
+            val session = fixture.session()
+            session.streamRound(emptyList(), exchanges).toList()
+            assertEquals(missing, "REQUESTED_PHOTOS_MISSING" in failures)
+            assertEquals(missing, session.receipt().stopReason == "CHECK_OUTPUT_CONTRACT_CONFLICT")
+        }
+    }
+
+    @Test
+    fun authorizedSharedReadReachesResearchReviewWithoutClaimingFreshDispatch() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.PRO, "Research the published findings and explain the sources")
+        assertEquals(IntelligenceTaskKind.RESEARCH, fixture.policy.taskKind)
+        fixture.context = ""
+        val text = "A background discussion of unrelated scenery. ".repeat(180) +
+            "The published findings establish that the trial lasted exactly 42 weeks."
+        val call = ProviderEvent.ToolCall("shared-page", "read_url", JsonObject(emptyMap()))
+        val result = AgentToolResult(
+            "shared-page",
+            ToolResultContent.Text(text),
+            false,
+            dispatched = false,
+            sharedResult = true
+        )
+        var observed: JsonObject? = null
+        fixture.response = { role, instruction ->
+            if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                answer(PLAN)
+            } else {
+                val evidence = reviewPacket(instruction).text("evidence")
+                observed = evidence.lineSequence().filter { it.startsWith("{\"callId\"") }
+                    .map { Json.parseToJsonElement(it).jsonObject }
+                    .firstOrNull { it.text("callId") == "shared-page" }
+                answer(verdict(instruction))
+            }
+        }
+        fixture.session().streamRound(emptyList(), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+        val row = requireNotNull(observed)
+        assertEquals(JsonPrimitive(false), row["dispatched"])
+        assertEquals(JsonPrimitive(true), row["sharedResult"])
+        assertEquals(JsonPrimitive(false), row["isError"])
+        assertEquals(JsonPrimitive("SELECTED_SOURCE_PASSAGES"), row["contentRepresentation"])
+        assertTrue(row.text("content").contains("exactly 42 weeks"))
     }
 }

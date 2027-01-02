@@ -79,7 +79,7 @@ import dev.chungjungsoo.gptmobile.util.getThemeModeTitle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initialTab: Int = 0, onBackupRequest: (() -> Unit)? = null) {
+fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initialTab: Int = 0, onBackupRequest: (() -> Unit)? = null, restoreOnly: Boolean = false) {
     val editor: AppearanceEditorViewModel = hiltViewModel()
     val state by editor.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab.takeIf { it in 0..3 } ?: 0) }
@@ -341,7 +341,7 @@ fun ThemeSettingsScreen(onDismiss: () -> Unit, asDialog: Boolean = true, initial
                                         }
                                         item {
                                             TextButton(onClick = { tab = 1 }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_create_a_theme_85173)) }
-                                            TextButton(onClick = { if (state.dirty) confirm = "backup" else openBackup() }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_backup_restore_00769)) }
+                                            TextButton(onClick = { if (state.dirty) confirm = "backup" else openBackup() }) { Text(androidx.compose.ui.res.stringResource(if (restoreOnly) dev.chungjungsoo.gptmobile.R.string.onboarding_restore else dev.chungjungsoo.gptmobile.R.string.v0950_backup_restore_00769)) }
                                         }
                                     }
                                 }

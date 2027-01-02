@@ -470,6 +470,7 @@ class GatewayEngineeringRepository @Inject constructor(
         selectedModel: String? = null,
         options: GatewayEngineeringSettings? = null,
         draftRepair: GitHubDraftRepair? = null,
+        ultraTeam: Boolean = false,
         admissionAllowed: () -> Boolean = { true }
     ): GatewayEngineeringBinding {
         val profileUid = requireNotNull(context.mainProfileUid)
@@ -485,7 +486,7 @@ class GatewayEngineeringRepository @Inject constructor(
             val snapshot = bound.second
             check(snapshot.repository == "${context.owner}/${context.repo}" && (snapshot.sourceBranch ?: snapshot.branch) == branch && snapshot.base == base) { "This saved conversation retains its original repository and branches. Start a separate conversation to change them." }
         }
-        return submit(chatId, profileUid, "${context.owner}/${context.repo}", base, bound?.second?.workingBranch ?: bound?.second?.branch ?: branch, objective, commandId, userMessageId, assistantMessageId, runId, taskScope, model, options ?: this.options(), bound?.let { it.first.copy(revision = it.second.revision) }, bound?.second?.sourceBranch ?: context.ref, bound?.second?.sourceSha ?: context.commitSha, admissionAllowed, context, draftRepair)
+        return submit(chatId, profileUid, "${context.owner}/${context.repo}", base, bound?.second?.workingBranch ?: bound?.second?.branch ?: branch, objective, commandId, userMessageId, assistantMessageId, runId, taskScope, model, options ?: this.options(), bound?.let { it.first.copy(revision = it.second.revision) }, bound?.second?.sourceBranch ?: context.ref, bound?.second?.sourceSha ?: context.commitSha, admissionAllowed, context, draftRepair, ultraTeam)
     }
 
     /** Continue a server conversation on a new device without inventing a phone GitHub workspace. */
@@ -499,13 +500,14 @@ class GatewayEngineeringRepository @Inject constructor(
         assistantMessageId: Int,
         runId: String,
         taskScope: String,
+        ultraTeam: Boolean = false,
         admissionAllowed: () -> Boolean = { true }
     ): GatewayEngineeringBinding? {
         val (local, snapshot) = conversations.boundSnapshot(chatId, profileUid, selectedModel) ?: return null
         val repository = snapshot.repository ?: return null
         val base = requireNotNull(snapshot.base) { "This saved repository conversation has no base branch. Its transcript remains available." }
         val branch = requireNotNull(snapshot.workingBranch ?: snapshot.branch) { "This saved repository conversation has no working branch. Its transcript remains available." }
-        return submit(chatId, profileUid, repository, base, branch, objective, commandId, userMessageId, assistantMessageId, runId, taskScope, selectedModel, options(), local.copy(revision = snapshot.revision), snapshot.sourceBranch, snapshot.sourceSha, admissionAllowed, store.bindings(chatId, includeUpdates = false).lastOrNull { it.request.profileId == profileUid }?.originalContext)
+        return submit(chatId, profileUid, repository, base, branch, objective, commandId, userMessageId, assistantMessageId, runId, taskScope, selectedModel, options(), local.copy(revision = snapshot.revision), snapshot.sourceBranch, snapshot.sourceSha, admissionAllowed, store.bindings(chatId, includeUpdates = false).lastOrNull { it.request.profileId == profileUid }?.originalContext, ultraTeam = ultraTeam)
     }
 
     private suspend fun submit(
@@ -527,7 +529,8 @@ class GatewayEngineeringRepository @Inject constructor(
         sourceSha: String? = null,
         admissionAllowed: () -> Boolean = { true },
         originalContext: GitHubConversationContext? = null,
-        draftRepair: GitHubDraftRepair? = null
+        draftRepair: GitHubDraftRepair? = null,
+        ultraTeam: Boolean = false
     ): GatewayEngineeringBinding = submissionLock.withLock {
         conversations.requireUnprotectedConversation(chatId)
         require(objective.isNotBlank() && objective.length <= 16000 && taskScope in setOf("read", "plan", "implement"))
@@ -627,6 +630,7 @@ class GatewayEngineeringRepository @Inject constructor(
                 clientConversationId = if (capability.supportsDurableChat) conversations.clientConversationId(chatId) else null, conversationId = remote?.conversationId,
                 expectedRevision = remote?.revision?.takeIf { it >= 0 }, sourceBranch = sourceBranch, sourceSha = sourceSha,
                 executionBudget = budgetSelection.effectiveBudget, draftRepair = draftRepair, samplingPolicy = preferences.sampling,
+                engineeringTeamProtocol = GitHubTeamProtocol.negotiate(ultraTeam, featuresAtAdmission.ultraIntelligenceEnabled, capability.engineeringTeamProtocol),
                 executionMode = batchMode.takeUnless { it == "standard" },
                 batchPolicyVersion = 1.takeIf { batchMode == "full" },
                 contextVariant = contextVariant,
@@ -941,10 +945,16 @@ class GatewayEngineeringRepository @Inject constructor(
                 }
                 val current = settings.fetchPlatformV2s().singleOrNull { it.uid == binding.request.profileId && it.enabled }
                 val features = settings.getFeatureSettings()
-                if (!admissionAllowed() || current == null || current.disableAllTools || current.disableRemoteTools || features.githubProfileOverrides[current.uid]?.githubTools != true) {
+                val teamAllowed = GitHubTeamProtocol.permits(binding.request.engineeringTeamProtocol, features.ultraIntelligenceEnabled, capability.engineeringTeamProtocol)
+                if (!teamAllowed || !admissionAllowed() || current == null || current.disableAllTools || current.disableRemoteTools || features.githubProfileOverrides[current.uid]?.githubTools != true) {
                     val uncertain = store.admissionState(requestId) != "PENDING"
                     if (!uncertain) store.markAdmission(requestId, "REJECTED:403")
-                    throw GatewayEngineeringRequestRejected(403, "Remote GitHub tool permission changed before gateway dispatch. The saved command was not sent.", commandOutcomeUnknown = uncertain)
+                    val reason = if (teamAllowed) {
+                        "Remote GitHub tool permission changed before gateway dispatch. The saved command was not sent."
+                    } else {
+                        "Ultra or Gateway team support changed. Review the saved command before sending again."
+                    }
+                    throw GatewayEngineeringRequestRejected(403, reason, commandOutcomeUnknown = uncertain)
                 }
                 try {
                     conversations.requireSavedSelection(binding)

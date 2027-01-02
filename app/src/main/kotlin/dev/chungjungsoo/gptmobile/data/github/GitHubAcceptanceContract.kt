@@ -212,6 +212,9 @@ internal object GitHubAcceptanceContract {
         if (conditional.containsMatchIn(plain) || proofParts(text).size > 1) return Producer.REQUEST_SPECIFIC
         return when {
             GitHubReviewComparison.comparisonOnly(plain) -> Producer.COMPARISON_OBSERVATION
+            // A request for an existing CI failure is observational. A source
+            // finding or a new job execution would answer a different question.
+            Regex("""(?i)^(?:diagnose|investigate|inspect|check)\s+(?:CI|workflow)\s+(?:failures?|errors?)(?:\s+on\s+the\s+(?:selected|current)\s+(?:revision|branch))?[.!?]?$""").matches(plain) -> Producer.REQUEST_SPECIFIC
             Regex("""(?i)^(?:inspect|read)\s+(?:the\s+)?\x60?[A-Za-z0-9_./-]+\.(?:kt|kts|java|md|py|js|ts|tsx|yml|yaml|json|xml)\x60?[.!]?$""").matches(text.trim()) -> Producer.SOURCE_OBSERVATION
             Regex("(?i)^(?:inspect|read)\\b.*\\b(?:instructions?|source|code|codebase|tests?|files?)\\b").containsMatchIn(plain) -> Producer.SOURCE_OBSERVATION
             Regex("(?i)^(?:identify|examine|diagnose|investigate|audit|analy[sz]e)\\b.*\\b(?:issues?|bugs?|defects?|correctness|failures?|diagnostics?)\\b").containsMatchIn(plain) -> Producer.DEFECT_ANALYSIS

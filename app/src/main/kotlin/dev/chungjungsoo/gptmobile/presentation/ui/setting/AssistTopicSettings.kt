@@ -64,7 +64,7 @@ internal fun AssistFollow.statusLabel(settings: AssistPreferences, memoryReady: 
     learned && (!learningAllowed(settings) || !memoryReady) -> "Automatic updates paused"
     retryAt > now -> "Missed check · Retry after ${AssistPublicChecks.date(retryAt)}"
     learned && !team -> "Weekly · Followed from Memory for 30 days"
-    !team -> "Weekly public updates"
+    !team -> "${AssistPublicChecks.cadence(this)} public updates"
     pinned -> "Following until you stop"
     else -> "${finals.size} of $limit results · ${limit - finals.size} left"
 }
@@ -176,9 +176,10 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     AssistChoices(listOf(1 to "1 game", 3 to "3 games", 5 to "5 games"), p.games) { n -> vm.preferences { it.copy(games = n) } }
     AssistGroup("Add an interest") {
         var team by rememberSaveable { mutableStateOf(true) }
+        var hours by rememberSaveable { mutableStateOf(24) }
         var term by remember(team) { mutableStateOf("") }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChoices(listOf(true to "Team", false to "Weekly topic"), team) { team = it }
+            AssistChoices(listOf(true to "Team", false to "Topic"), team) { team = it }
             OutlinedTextField(
                 term,
                 { term = it.take(80) },
@@ -186,26 +187,27 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                 label = { Text(if (team) "Team name" else "Public topic") },
                 singleLine = true
             )
+            if (!team) AssistCadence(hours) { hours = it }
             val label = term.trim()
             val namedTeam = if (team && label.isNotEmpty()) AssistSports.byName(label) ?: AssistSports.detect(label) else null
             val preview = when {
                 label.isEmpty() -> null
-                !team -> AssistFollow("preview", label, now, pinned = true, team = false)
+                !team -> AssistFollow("preview", label, now, pinned = true, team = false, intervalHours = hours)
                 namedTeam != null -> AssistFollow(namedTeam.id, namedTeam.name, now, limit = p.games)
                 else -> null
             }
             if (preview != null) {
                 AssistNote(AssistPublicChecks.preview(preview, p, now))
             } else {
-                AssistNote(if (team) "Enter a supported team name to review what will be shared." else "Enter a topic to preview the weekly public query.")
+                AssistNote(if (team) "Enter a supported team name to review what will be shared." else "Enter a topic to preview the public query.")
             }
             Button(
-                onClick = { if (team) vm.startTeam(term.trim()) else vm.followTopic(term.trim()) },
+                onClick = { if (team) vm.startTeam(term.trim()) else vm.followTopic(term.trim(), hours) },
                 enabled = preview != null && p.publicChecks
             ) {
                 Text(
                     if (!team) {
-                        "Allow weekly search"
+                        "Follow topic"
                     } else if (p.games == 1) {
                         "Follow next game"
                     } else {
@@ -239,7 +241,9 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                         Text(follow.statusLabel(p, if (follow.team) memoryReady else interestsReady, now), style = MaterialTheme.typography.bodySmall)
                         if (!follow.finished && !follow.expired(now)) {
                             AssistNote(AssistPublicChecks.preview(follow, p, now))
-                            if (follow.lastCheck > 0) AssistNote("Last checked ${AssistPublicChecks.date(follow.lastCheck)}")
+                            if (follow.lastCheck > 0) AssistNote("Last success ${AssistPublicChecks.date(follow.lastCheck)}")
+                            if (!follow.team && !follow.learned) AssistCadence(follow.intervalHours) { vm.frequency(follow.id, it) }
+                            if (p.publicChecks && !follow.paused) AssistNextCheck(feed, follow, now)
                         }
                         FlowRow {
                             if (!follow.finished && !follow.expired(System.currentTimeMillis())) {

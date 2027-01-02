@@ -764,7 +764,7 @@ class GitHubStatusCorrectnessTest {
         val report = finished.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
         assertTrue(report, report.contains("HTTP 403"))
         assertEquals(ProviderEvent.Completed, finished.last())
-        assertTrue(finished.filterIsInstance<ProviderEvent.Notice>().any { it.message.startsWith("Done, with 1 gap: Required-check policy.") })
+        assertTrue(finished.filterIsInstance<ProviderEvent.Notice>().any { it.message.startsWith("Report ready · ") && it.message.contains("I couldn’t read the required-check policy. Merge readiness remains unknown.") })
         // A server error is not an answer. The task stays unfinished.
         assertTrue(events(500).last() is ProviderEvent.Failed)
     }

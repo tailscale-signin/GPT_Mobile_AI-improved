@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.studioSource
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
@@ -88,7 +89,29 @@ internal fun StudioEntry(home: Boolean) {
             session.dismiss()
             mesh.showReference(path)
         }
-        androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch.takeIf { defaults.meshEnabled }, LocalTripoImages provides tripo) {
+        val context = LocalContext.current
+        val convert = ImageMeshAction(
+            !mesh.busy && !session.submitting,
+            mesh.preparingImage,
+            if (mesh.connectingImage) mesh::cancelImageConnection else null
+        ) { image ->
+            if (!mesh.busy && !session.submitting && session.publicLibrary) {
+                session.dismiss()
+                mesh.convertImage(
+                    image,
+                    mesh.composerOptions,
+                    { image.studioSource(session.jobs.value).takeIf { session.publicLibrary } },
+                    owner = null,
+                    accepted = {},
+                    failed = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
+                )
+            }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalMakeMesh provides launch.takeIf { defaults.meshEnabled },
+            LocalImageMeshAction provides convert,
+            LocalTripoImages provides tripo
+        ) {
             StudioHost(session, jobs)
         }
     }
@@ -184,10 +207,12 @@ internal fun StudioCard(
     session: StudioSession,
     compact: Boolean = false,
     onEditPrompt: ((StudioRequest) -> Unit)? = null,
-    privateMode: Boolean = false
+    privateMode: Boolean = false,
+    inlineModels: InlineImageModels? = null
 ) {
     StudioResult(
         job = job,
+        inlineModels = inlineModels,
         compact = compact,
         privateMode = privateMode,
         versions = { image -> session.jobs.value.flatMap { it.images }.versionsOf(image) },

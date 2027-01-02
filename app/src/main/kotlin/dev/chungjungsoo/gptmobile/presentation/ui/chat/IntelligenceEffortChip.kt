@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -127,12 +126,17 @@ internal fun IntelligenceEffortControls(
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
                     if (effective.isProOrUltra) {
-                        val motion = dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled.current
+                        val motion = enabled &&
+                            visible &&
+                            editing.foreground &&
+                            dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled.current &&
+                            !dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.reduceDecorativeEffects
                         Text(
                             effective.sliderTitle(),
-                            Modifier.effortTwinkles(effective == IntelligenceEffort.ULTRA, motion),
+                            Modifier.effortTwinkles(effective == IntelligenceEffort.ULTRA, motion)
+                                .effortShimmer(effective, colors.surface, motion),
                             style = MaterialTheme.typography.labelLarge.copy(
-                                brush = effortInk(effective, colors.surface.luminance() < .35f, motion),
+                                brush = effortInk(effective, colors.surface),
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                             )
                         )

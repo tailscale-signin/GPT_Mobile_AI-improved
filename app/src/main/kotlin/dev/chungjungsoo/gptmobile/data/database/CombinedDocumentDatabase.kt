@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedCheckpointPayloads
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments
 import dev.chungjungsoo.gptmobile.data.agent.CombinedPayload
 import dev.chungjungsoo.gptmobile.data.agent.CombinedStoredFields
+import dev.chungjungsoo.gptmobile.data.backup.BackupRows
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevisionListConverter
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -13,6 +14,8 @@ import kotlinx.serialization.json.Json
 
 /** Backup validation streams bounded pages and fails before any destination rows are replaced. */
 internal object CombinedDocumentDatabase {
+    private const val REVISION_WINDOW = 512 * 1024
+
     /** Conversation-only backups keep their actual bodies, without unrelated execution history. */
     fun retainPublishedOnly(database: SupportSQLiteDatabase, checkActive: () -> Unit = {}) {
         val hasDocuments = database.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='combined_final_manifests'").use { it.moveToFirst() }
@@ -123,7 +126,8 @@ internal object CombinedDocumentDatabase {
         // Revision histories can span many CursorWindows. Seek by the primary key so
         // a refill never has to replay the entire history of earlier conversations.
         val converter = AssistantRevisionListConverter()
-        val select = "SELECT message_id, combined_manifest, revisions FROM messages_v2"
+        // A long history of answer versions can exceed the window of the copy inside a backup.
+        val select = "SELECT message_id, combined_manifest, CASE WHEN LENGTH(CAST(revisions AS BLOB)) <= $REVISION_WINDOW THEN revisions END FROM messages_v2"
         val order = "ORDER BY message_id LIMIT 64"
         var after: Long? = null
         while (true) {
@@ -146,7 +150,8 @@ internal object CombinedDocumentDatabase {
                         val reference = Json.decodeFromString<CombinedManifestReference>(messages.getString(1))
                         retain(messageId, reference)
                     }
-                    converter.fromString(messages.getString(2)).forEach { revision ->
+                    val revisions = if (messages.isNull(2)) BackupRows.text(database, "messages_v2", "revisions", "message_id", key).orEmpty() else messages.getString(2)
+                    converter.fromString(revisions).forEach { revision ->
                         revision.combinedManifest?.let { retain(messageId, it) }
                     }
                 } while (messages.moveToNext())

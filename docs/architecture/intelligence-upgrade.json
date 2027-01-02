@@ -127,15 +127,15 @@
       "stage": "host",
       "result": "PASS",
       "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/connected-memory.json",
-      "scope": "Kotlin JVM tests exercised connected recall, six shared effort budgets, delayed discovery and catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths.",
-      "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests.",
+      "scope": "Kotlin JVM tests exercised connected recall, six shared effort budgets, delayed discovery and catalog filtering, consent revocation, and queued dispatch. The additional guard test exercised profile revocation in the prepared and saved-evidence validation paths. The updated memory-depth policy was additionally compiled and checked for all seven levels with stub settings and serialization types.",
+      "limitations": "The host used real memory settings, the provider session interface and guard code with simulated tool and provider dependencies. Full Android dispatch, remote connectors and hardware require separate tests. The new check covers memory-depth limits only. The connected-recall and consent tests are retained from the earlier scoped run.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt": "628d0eef372bdf373e1066eedbea81a7439ea6791c955a6db86de99d28425736",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt": "96ee95439ece67691d9b94ffccceba6a56d5ed43a3592dffca069d94b2b3c713",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard.kt": "db8ab736ad099638a2049dafedc537b8f4dd61427c1a0a8c7d1813d992c6ad39",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsentTest.kt": "eb9b618a05c1a25dda4fbd55e6e5236484ab7ed35e325a039f5e63d5720b1d62",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallTest.kt": "0edb04121e1060e4a217a8e02babd49e7402151c55a7d3faa0f2d8fbf3ef9975",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "eebb4b885cf7cf5d0a7c1c08cce1f2078b6f3aef39bc4d50512be2a239ca4005",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryDepth.kt": "d98cb507dd57b2acd761e5fb3c8292aa036223e9af17fedfa10595b5987ac693",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "38dc049c257988c4c11309c4163bd03f52fbf87caac52a682fa9221b0238c095"
       }
     },
@@ -217,11 +217,11 @@
     "continuation-artifact-seek-sql": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/artifact-seek-sql-receipt.json",
+      "receipt": "docs/repairs/evidence/github-intelligence-completion-2027-01-01/artifact-seek-sql-receipt.json",
       "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
-      "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+      "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution. This rerun does not execute the new workflow accepted-task target query.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "e8d78186cc8e65f7510b30cebaeb73be69c4bed99bc9136ce41247abed215f54",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "4b25033211614ba58fc5c1d2eefb9a7272f3042864850264e0574b7b8696aeab",
         "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
       },
       "previous_receipts": [
@@ -235,9 +235,21 @@
             "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52",
             "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "7aeef6a560316be24461d3216832000fe717df65f0259621f0998356596f7b76"
           }
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/artifact-seek-sql-receipt.json",
+          "scope": "Nine exact production SQLite metadata/ownership/seek-query cases, including tied dates, concurrent newer inserts, privacy removal and independent historical task lookup.",
+          "limitations": "SQLite SQL semantics only; not Room code generation or ViewModel/Compose execution.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "e8d78186cc8e65f7510b30cebaeb73be69c4bed99bc9136ce41247abed215f54",
+            "scripts/tests/test_task_artifact_queries.py": "ee8ab35899c9de55490d55215d2cc572df3f8e19179069b6b21dee053570bd52"
+          },
+          "receipt_sha256": "d3c6766bd3415dfe7184764f369147f953a1a7b02f980caf716e9f4da28cd138"
         }
       ],
-      "receipt_sha256": "d3c6766bd3415dfe7184764f369147f953a1a7b02f980caf716e9f4da28cd138"
+      "receipt_sha256": "6fb7c40ba4dacf7969a9f2c7bd76795d232c1b8597adea9fbe25d251c8882838"
     }
   },
   "requirements": [

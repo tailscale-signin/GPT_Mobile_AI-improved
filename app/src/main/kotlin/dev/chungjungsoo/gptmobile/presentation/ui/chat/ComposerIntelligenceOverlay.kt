@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -143,7 +142,7 @@ internal fun IntelligenceEffort.composerTitle(): String = if (this == Intelligen
 internal fun IntelligenceEffort.composerIcon() = when (this) {
     IntelligenceEffort.INSTANT -> Icons.Rounded.Bolt
     IntelligenceEffort.FAST -> Icons.Rounded.Speed
-    IntelligenceEffort.BALANCED -> Icons.Rounded.Psychology
+    IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> Icons.Rounded.Psychology
     IntelligenceEffort.DEEP -> Icons.Rounded.TravelExplore
     IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> Icons.Rounded.AutoAwesome
 }
@@ -227,6 +226,7 @@ internal fun ComposerIntelligenceOverlay(
     ) {
         // Activity and popup have different window origins. Use the shared screen space.
         var popupOrigin by remember { mutableStateOf(Offset.Unspecified) }
+        val popupMotion = if (keyboardInput) voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects else hostMotion
         val popupCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
         RefreshBeforeDraw {
             popupCoordinates[0]?.takeIf { it.isAttached }?.let { popupOrigin = it.positionOnScreen() }
@@ -257,7 +257,7 @@ internal fun ComposerIntelligenceOverlay(
                         .graphicsLayer { alpha = opacity.value }
                         .clip(RoundedCornerShape(anchor.radius))
                         .background(colors.surface)
-                        .border(1.dp, colors.focusedOutline, RoundedCornerShape(anchor.radius))
+                        .horizonSliderOutline(pending, colors.focusedOutline, colors.surface, anchor.radius, popupMotion)
                         .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                         .testTag("chat_intelligence_panel")
                         .semantics { paneTitle = title }
@@ -267,7 +267,7 @@ internal fun ComposerIntelligenceOverlay(
                         enabled = !closing,
                         colors = colors,
                         keyboardInput = keyboardInput,
-                        motionEnabled = if (keyboardInput) voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects else hostMotion,
+                        motionEnabled = popupMotion,
                         onChange = select
                     )
                 }

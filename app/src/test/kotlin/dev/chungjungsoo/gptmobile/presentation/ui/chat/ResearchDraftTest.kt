@@ -45,10 +45,14 @@ class ResearchDraftTest {
     @Test fun oldDepthSnapsToTheClosestStopWithoutOverridingOtherOptions() {
         val policy = ResearchIntelligenceSettings(wallDeadlineSeconds = 1800)
         val selection = MultiSearchResearchSelection(researchToggle = true, scope = ResearchContentScope.WEB_ONLY, intelligence = policy)
+        val medium = selection.withEffortPreset(IntelligenceEffort.MEDIUM).forResearchEditor()
+        assertEquals(IntelligenceEffort.MEDIUM, medium.effortPreset)
+        assertEquals(8, medium.presetSourceTarget)
+        val legacy = listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)
         listOf(1, 30, 42, 81, 99).forEachIndexed { index, depth ->
             val original = selection.copy(depth = depth)
             val draft = original.forResearchEditor()
-            assertEquals(IntelligenceEffort.entries[index], draft.effortPreset)
+            assertEquals(legacy[index], draft.effortPreset)
             assertEquals(listOf(2, 5, 10, 30, 100)[index], draft.presetSourceTarget)
             assertEquals(ResearchContentScope.WEB_ONLY, draft.scope)
             assertEquals(policy, draft.intelligence)

@@ -59,7 +59,20 @@ class StudioPreferencesTest {
     }
 
     @Test
-    fun meshModelBelongsOnlyToItsSavedOpenRouterProfile() {
+    fun eitherStudioCanOptInWithoutOverwritingTheOtherStudiosSettings() {
+        val latest = StudioDefaults()
+        for (kind in listOf(StudioKind.IMAGE, StudioKind.MESH)) {
+            val enabled = latest.edited(kind, draft, followOverride = true)
+            assertTrue(enabled.followChatQuality)
+            assertEquals(if (kind == StudioKind.IMAGE) draft.image else latest.image, enabled.image)
+            assertEquals(if (kind == StudioKind.MESH) draft.mesh else latest.mesh, enabled.mesh)
+            assertTrue(enabled.edited(kind, draft).followChatQuality)
+            assertFalse(enabled.edited(kind, draft, followOverride = false).followChatQuality)
+        }
+    }
+
+    @Test
+    fun meshModelRequiresItsProfileAndAMatchingRoute() {
         val file = AtomicFile(File(context.cacheDir, "mesh-model.json"))
         val chosen = draft.copy(meshModelId = "example/sculpt")
         val merged = StudioDefaults().edited(StudioKind.MESH, chosen)
@@ -69,7 +82,10 @@ class StudioPreferencesTest {
         assertEquals(chosen.meshProfileUid, restored.meshProfileUid)
         assertEquals("example/sculpt", restored.edited(StudioKind.IMAGE, draft).meshModelId)
         assertNull(restored.copy(meshProfileUid = null).sanitized().meshModelId)
-        assertNull(restored.copy(meshRoute = "GATEWAY").sanitized().meshModelId)
+        assertTrue(runCatching { restored.copy(meshRoute = "GATEWAY").sanitized() }.isFailure)
+        val gateway = restored.copy(meshRoute = "GATEWAY", meshModelId = "trellis_2_int8_convrot.safetensors")
+        assertEquals(gateway.meshModelId, gateway.sanitized().meshModelId)
+        assertNull(gateway.copy(meshProfileUid = null).sanitized().meshModelId)
         assertNull(restored.copy(meshRoute = "TRIPO").sanitized().meshModelId)
         assertTrue(runCatching { restored.copy(meshModelId = "https://example.invalid").sanitized() }.isFailure)
     }

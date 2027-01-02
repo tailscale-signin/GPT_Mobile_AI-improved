@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSearch
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSource
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSources
 import dev.chungjungsoo.gptmobile.data.photos.GatewayPhotoTransport
+import dev.chungjungsoo.gptmobile.data.photos.PhotoDetail
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
@@ -163,14 +164,14 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         if (session == null || !GatewayPhotoTransport.supported(session, gateway.selection)) {
             return photoUnavailable(tools, "Enable photo search on the verified Gateway and start its SearXNG service.", "PHOTO_GATEWAY_UNAVAILABLE")
         }
-        val remote = GatewayPhotoTransport(session, rules, gatewayPreviewLimit(topics, config, budget), ::permitted)
+        val remote = GatewayPhotoTransport(session, rules, gatewayPreviewLimit(topics, config, budget), resolver.photoStorageChat(message.chatId), ::permitted)
         if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, remote::search, remote::preview, voice, remote)) {
             if (!permitted()) return photoUnavailable(tools, denied)
             return gatewayPhotosUnavailable(tools, remote.engineUnavailable)
         }
         return true
     }
-    val transport = resolver.freePhotoTransport(::permitted)
+    val transport = resolver.freePhotoTransport(resolver.photoStorageChat(message.chatId), ::permitted)
     val requests = PhotoContinuationBudget(budget, callLimit)
     val delivered = collectFreePhotoResults(
         topics, config, rules, budget, callLimit, ::permitted,
@@ -232,7 +233,9 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
         budget.remainingAcquisitionMillis(),
         turn[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE
     )
+    val detail = PhotoDetail.forEffort(budget.effort, rules.conserve)
     val collector = FreePhotoSearch(
+        detail = detail,
         perSearch = config.searchResults,
         strict = config.searchSafeSearch == SearchSafeSearch.STRICT,
         maxResults = minOf(config.searchTotalResults, budget.sources),
@@ -268,12 +271,20 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
             }
             withTimeoutOrNull(minOf(left - previewReserve, budget.timeoutMillis)) { search(request) }
         },
-        preview = { hit -> withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) { preview(hit) } },
+        preview = { hit ->
+            // A Gateway owns all its bytes. On the phone give a larger same-card variant
+            // part of the existing window, leaving time to recover the ordinary thumbnail.
+            val preferred = if (gateway == null) detail.preferredPreview(hit) else null
+            withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) {
+                val larger = preferred?.let { withTimeoutOrNull(minOf(remaining() / 2, 1_500L)) { preview(it) } }
+                larger ?: if (preferred == null || permitted()) preview(hit) else null
+            }
+        },
         parse = if (gateway == null) FreePhotoSources::parse else gateway::parse
     )
     val owner = OutputLineage(OutputOrigin.APPLICATION_REPORT)
     var rows = 0
-    var photos = 0
+    val found = mutableSetOf<String>()
     collector.collect(topics) { group ->
         if (permitted()) {
             budget.firstUsefulSource()
@@ -290,19 +301,18 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
                     "hi" -> "ये रही आपकी तस्वीरें।"
                     "zh" -> "这是您要的照片。"
                     "ja" -> "こちらがご希望の写真です。"
-                    null -> "**Photo results**"
+                    null -> topics.singleOrNull()?.let { "Here ${if (it.single) "is a photo" else "are photos"} of ${it.title}." } ?: "Here are the photos I found."
                     else -> "Here are the results. Tap a photo to see its source."
                 }
             }
             emit(ApiState.Success(heading, owner, photoGroup = group))
             rows++
-            photos += group.photos.size
+            found += group.title
         }
     }
     if (rows == 0) return false
     if (voiceLanguage != null) return true
-    val count = if (photos == 1) "1 photo" else "$photos photos"
-    val partial = if (rows < topics.size) " · $rows of ${topics.size} topics" else ""
-    emit(ApiState.Success(" · $count$partial", owner))
+    val missing = topics.map { it.title }.filterNot { it in found }.map { it.substringBefore(" — ") }
+    if (missing.isNotEmpty()) emit(ApiState.Success(" Nothing turned up for ${missing.joinToString(", ")}.", owner))
     return true
 }

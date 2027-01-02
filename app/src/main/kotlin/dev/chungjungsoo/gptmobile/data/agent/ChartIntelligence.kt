@@ -95,6 +95,7 @@ internal object ChartIntelligence {
     private fun effortInstruction(effort: IntelligenceEffort?) = when (effort ?: IntelligenceEffort.BALANCED) {
         IntelligenceEffort.INSTANT -> " State the strongest supported result briefly."
         IntelligenceEffort.FAST -> " Check the leading pair and flag missing values."
+        IntelligenceEffort.MEDIUM -> " Quantify the leading gap in the original units and name the comparison period when available."
         IntelligenceEffort.BALANCED -> " Explain the largest useful difference and check its denominator."
         IntelligenceEffort.DEEP -> " Compare the closest pair and check ordering, units and outliers."
         IntelligenceEffort.PRO -> " Cross-check the ranking and reconcile conflicts by date and method without averaging."

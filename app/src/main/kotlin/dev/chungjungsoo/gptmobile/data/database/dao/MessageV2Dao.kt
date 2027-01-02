@@ -31,6 +31,18 @@ interface MessageV2Dao : CombinedDocumentDao {
     @Query("SELECT m.message_id,m.chat_id,m.created_at,m.attachments FROM messages_v2 m JOIN chats_v2 c ON c.chat_id=m.chat_id WHERE m.attachments!='[]' AND c.is_temporary=0 AND (m.created_at<:beforeTime OR (m.created_at=:beforeTime AND m.message_id<:beforeId)) AND m.attachments LIKE :pattern ESCAPE '\\' ORDER BY m.created_at DESC,m.message_id DESC LIMIT :limit")
     fun observeAttachmentPage(beforeTime: Long, beforeId: Int, pattern: String, limit: Int): Flow<List<dev.chungjungsoo.gptmobile.data.knowledge.AttachmentMessageRow>>
 
+    @Query(
+        """SELECT m.message_id, m.chat_id, m.created_at, m.attachments
+           FROM messages_v2 m JOIN chats_v2 c ON c.chat_id=m.chat_id
+           LEFT JOIN agent_runs r ON r.run_id=m.current_run_id
+           WHERE c.is_archived=0 AND c.is_temporary=0 AND c.privacy_mode_enabled=0 AND c.privacy_mode_locked=0
+             AND m.created_at >= c.created_at AND m.created_at >= :since
+             AND LENGTH(TRIM(m.platform_type)) > 0 AND (m.current_run_id IS NULL OR r.status='COMPLETED')
+             AND m.attachments LIKE '%video/%'
+           ORDER BY m.created_at DESC, m.message_id DESC LIMIT 32"""
+    )
+    fun observeAssistVideos(since: Long): Flow<List<dev.chungjungsoo.gptmobile.data.knowledge.AttachmentMessageRow>>
+
     @Query("SELECT * FROM messages_v2 WHERE message_id = :id")
     suspend fun rawMessage(id: Int): MessageV2?
 
@@ -144,6 +156,14 @@ interface MessageV2Dao : CombinedDocumentDao {
             "ORDER BY created_at DESC, message_id DESC"
     )
     fun rawObserveFavoriteAssistantMessages(): Flow<List<MessageV2>>
+
+    /** Archived rows are compressed, so the caller still checks each reply for photos. */
+    @Query(
+        "SELECT message_id FROM messages_v2 WHERE is_favorite = 1 AND platform_type IS NOT NULL AND (" +
+            "instr(timeline, '\"previewId\"') > 0 OR instr(revisions, '\"previewId\"') > 0 " +
+            "OR instr(timeline, '@gpt-archive:') = 1 OR instr(revisions, '@gpt-archive:') = 1)"
+    )
+    suspend fun favoriteRepliesWithPhotos(): List<Int>
 
     fun searchFavoriteAssistantMessages(query: String): Flow<List<MessageV2>> = observeFavoriteAssistantMessages().map { messages ->
         messages.filter { message ->

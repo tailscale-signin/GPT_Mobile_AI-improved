@@ -15,12 +15,22 @@ data class GitHubSessionInvocationCount(
     val kind: String,
     val count: Long,
     val measuredCount: Long,
-    val measuredTokens: Long?
+    val measuredTokens: Long?,
+    val toolBoundaries: Long = 0,
+    val lengthBoundaries: Long = 0
 )
 
 /** Projects safe structured run and operation outcomes without sending the chat to a model. */
 internal object GitHubSessionAudit {
-    private val auditStages = listOf("primary", "github-output-continuation", "github-claim-extraction", "github-task-resume")
+    private val auditStages = listOf(
+        "primary",
+        "github-evidence-resume",
+        "github-execution-continuation",
+        "github-output-continuation",
+        "github-visible-output-continuation",
+        "github-claim-extraction",
+        "github-task-resume"
+    )
     private val safeCode = Regex("[A-Z][A-Z0-9_]{0,79}")
     private val safeTool = Regex("[a-zA-Z0-9_.-]{1,80}")
 
@@ -138,6 +148,9 @@ internal object GitHubSessionAudit {
             for (stage in stages) {
                 val usage = stage.measuredTokens?.let { "$it measured tokens across ${stage.measuredCount} calls" } ?: "measured usage unavailable"
                 appendLine("- `${stage.kind}` · ${stage.count} calls · $usage")
+                if (stage.toolBoundaries > 0 || stage.lengthBoundaries > 0) {
+                    appendLine("  Recorded endings included ${stage.toolBoundaries} tool requests and ${stage.lengthBoundaries} output limits.")
+                }
             }
             appendLine("Counts describe retained invocation rows for the selected runs. Missing rows do not establish zero usage.")
         }
@@ -149,9 +162,13 @@ internal object GitHubSessionAudit {
                 if (claims != null && claims.count > 1) {
                     add("Claim extraction recorded ${claims.count} calls. Check their batch identities and outcomes, then reuse validated batches when the original task and authority still match.")
                 }
-                val continuations = stages.firstOrNull { it.kind == "github-output-continuation" }
-                if (continuations != null && continuations.count > 1) {
-                    add("Output continuation recorded ${continuations.count} calls. Preserve completed sections and inspect the remaining output allowance before starting another segment.")
+                val outputLimits = stages.sumOf { it.lengthBoundaries }
+                if (outputLimits > 1) {
+                    add("$outputLimits calls reached an output limit. Preserve completed sections and check the remaining allowance before resuming.")
+                }
+                val toolRequests = stages.sumOf { it.toolBoundaries }
+                if (toolRequests > 1) {
+                    add("$toolRequests calls ended by requesting tools. Batch independent reads and check saved pages for evidence before requesting another round.")
                 }
                 val discoveryCount = longestRunTools.filter { it.count > 0 && it.toolName.substringBefore("__") == "discover_available_tools" }
                     .sumOf { it.count.toLong() }

@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -17,14 +18,23 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GitHubNativeSearchContinuationTest {
     @Test fun nativeFacadeFinishesAZeroHitSearchUsingItsExactPinnedContinuation() = runBlocking {
+        exerciseNativeSearch(yieldForMatches = false)
+    }
+
+    @Test fun nativeMatchesYieldForSourceInspectionAndStillPermitAnExplicitPinnedContinuation() = runBlocking {
+        exerciseNativeSearch(yieldForMatches = true)
+    }
+
+    private suspend fun exerciseNativeSearch(yieldForMatches: Boolean) {
         val head = "a".repeat(40)
         val tree = "b".repeat(40)
-        val source = "fun unrelated() = 1"
+        val source = if (yieldForMatches) "fun needle() = 1" else "fun unrelated() = 1"
         var blobs = 0
         val client = HttpClient(
             MockEngine { request ->
@@ -75,10 +85,19 @@ class GitHubNativeSearchContinuationTest {
             assertFalse(first.content.toString(), first.isError)
             val frontier = requireNotNull(first.executionReceipt?.get("search_frontier") as? JsonObject)
             assertEquals(JsonPrimitive(false), frontier["complete"])
-            assertEquals(JsonPrimitive(0), frontier["returned"])
+            assertEquals(JsonPrimitive(if (yieldForMatches) 1 else 0), frontier["returned"])
             val exchanges = mutableListOf(AgentToolExchange(listOf(firstCall), listOf(first)))
             val state = GitHubReplayRecovery.State(listOf(firstCall))
-            val next = requireNotNull(GitHubReplayRecovery.nextRemoteRead(exchanges, listOf(tool.definition), state, allowSearchContinuation = true))
+            val automatic = GitHubReplayRecovery.nextRemoteRead(exchanges, listOf(tool.definition), state, allowSearchContinuation = true)
+            val next = if (yieldForMatches) {
+                assertNull("Useful matches must reach the source reader before another automatic search page", automatic)
+                val returned = (first.content as ToolResultContent.Json).value as JsonObject
+                assertNotNull(GitHubSemanticSummary.data(returned)["source_read_call"])
+                val recipe = frontier["continuation_call"] as JsonObject
+                ProviderEvent.ToolCall("requested-search-continuation", tool.definition.name, recipe["arguments"] as JsonObject)
+            } else {
+                requireNotNull(automatic)
+            }
             assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
             assertEquals(frontier["search_id"], next.arguments["search_id"])
             val last = tool.execute(next.callId, next.arguments)

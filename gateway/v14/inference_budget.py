@@ -131,6 +131,18 @@ def fit_engineering_payload(payload, capability, counter):
         retained['conversation_context'] = history
     # Bounded, strictly decreasing views. There is no identical oversized replay.
     source_digest = fingerprint(retained)
+    # The host appends the agent assignment after the (potentially huge) diff.
+    # Project evidence independently, then count the exact assignment and worker
+    # constraints in every candidate. Never dispatch a truncated task or memory.
+    evidence = retained['evidence']
+    assignment = evidence.get('engineering_assignment') if isinstance(evidence, dict) else None
+    protected = {}
+    if isinstance(assignment, dict) and assignment.get('authority') == 'ADVISORY_ONLY':
+        controls = {'engineering_assignment', 'worker_objective', 'worker_role', 'scope_paths',
+                    'permitted_tools', 'remaining_calls', 'output_schema', 'stopping_condition',
+                    'synthesis_requested', 'format_repair', 'task_assignment'}
+        protected = {key: value for key, value in evidence.items() if key in controls}
+        retained['evidence'] = {key: value for key, value in evidence.items() if key not in controls}
     for limit in (4096, 2048, 1024, 512, 256):
         nodes = min(2048, max(32, limit // 8))
         body = dict(envelope)
@@ -155,6 +167,8 @@ def fit_engineering_payload(payload, capability, counter):
             omissions = (receipt_omissions + omissions)[:32]
         else:
             projected, omissions = compact_evidence(sources, limit, nodes=nodes)
+        if protected:
+            projected.setdefault('evidence', {}).update(protected)
         projected['code_graph'] = graph_view
         if 'task_context' in retained:
             from v14.task_context import project_bundle

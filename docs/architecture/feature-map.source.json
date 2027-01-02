@@ -536,7 +536,7 @@
         "Spoken lookup updates need same-run active search; first-answer timing uses actual answer playback.",
         "First run installs one verified recognition pack, selected Pocket output and accepted alignment. Display/journal identical NPU-or-CPU plan/bytes; retain legacy choices, pending-save recovery, cancel/resume and job ownership.",
         "Voice/Languages/Setup keep tab/scroll state, explicit surface content colours and inline language controls; advanced tuning stays optional.",
-        "Open language setup first at 1.0×. Keep choices and replay. Preview changes no backend or files and stops on exit/background."
+        "Open language setup first at 1.0\u00d7. Keep choices and replay. Preview changes no backend or files and stops on exit/background."
       ],
       "routing": {
         "role": "user_control",
@@ -780,32 +780,32 @@
         "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md"
       ],
       "invariants": [
-        "Reconcile uncertain writes before replaying a mutation.",
-        "Rerun only failed jobs for the observed completed failed revision/attempt; leave active or nonfailing attempts unchanged.",
+        "Reconcile uncertain writes before replay.",
+        "Rerun only failed jobs at the observed completed revision/attempt; preserve active/nonfailing attempts.",
         "Publication requires current source and applicable verification.",
-        "Workers cannot grant controller or mutation authority.",
-        "Settle interrupted phone-index work only with exact local ownership/unwind proof; preserve unrelated unknown remote operations.",
-        "Argument canonicalization is separate from semantic repair and its observed execution outcome.",
-        "Native page reads do not prove provider delivery; continuation retains context/output/attempt limits.",
-        "Fixture mutation authority comes from the accepted task policy; general tool auto approval does not grant it.",
-        "Reserve bounded final-body replay per unconsumed admitted page, independent of call ID. Validate context natively; projected/unknown bodies prove no delivery.",
-        "Retained diagnostics serve bounded explicit conversation queries; history cannot replace active requests or grant dispatch.",
-        "PR/main run pinned scanner on intact/missing/restored controls before reachable history. Missing objects or invalid controls/modes fail qualification.",
-        "History reports contain bounded rule/commit/path/line IDs only, never raw matches/secrets/authors. Findings or invalid evidence block qualification.",
-        "Checksum exemptions bind exact reviewed paths, declarations and frozen literals. Pin field/value/path/context/adjacent-secret controls; qualify real history.",
-        "Both constrained-heap CI runs retain lifecycle, actual heap commands, selectors, memory, retries and timeouts.",
-        "Cursor restore requires exact issued selectors and valid current schemas; local restoration does not imply dispatch.",
-        "Private completion needs fresh exact projection and atomic bounded source-bound notes with delivery acknowledgements. Restored notes are untrusted; preserve replay budgets, private transport and no public progress.",
-        "Cooldowns/successful handoffs spend no transport-recovery allowance. Retries retain causes/deadlines and reconcile uncertain writes.",
-        "Frame/slot count rejection allows only existing bounded correction. Charge all observed calls; dispatch no rejected prefix.",
-        "Retain structural source/issued continuations within remaining bytes; charge admitted bytes only. Partial data proves no completeness.",
-        "Only host-declared coordinators with scheduled children yield capacity. Writes/unknown tools retain global limits; arguments grant no exemption.",
-        "An orphan journal or committed head requires snapshot recovery; it cannot reset dispatch or round debt.",
-        "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs.",
-        "Capacity refusal blocks equally small reads, preserving issued larger cursors. Invalid recipes grant no cursor; retain scope/byte/attempt bounds.",
-        "Resized children retain source identity and count only exact delivery. Expired children restore pinned source once; completed batches do not complete unfinished tasks.",
-        "Prepared calls independently own one-shot dispatch, cancellation, outcomes and settlement in bounded methods.",
-        "Pre-dispatch replay-memory pauses reach durable waits; post-invocation memory errors grant no replay or uncertain-outcome reset."
+        "Workers grant no controller/mutation authority.",
+        "Interrupted phone-index work needs exact local ownership/unwind proof; preserve unrelated unknown remote operations.",
+        "Canonicalization, semantic repair and observed execution remain separate.",
+        "Native page reads prove no provider delivery; retain context/output/attempt limits.",
+        "Fixture mutations need accepted task policy; general auto approval grants no authority.",
+        "Bound final replay per unconsumed admitted page, independent of call ID. Validate context natively; projected/unknown bodies prove no delivery.",
+        "Bound diagnostic history to explicit queries; it cannot replace active requests or grant dispatch.",
+        "PR/main scan pinned intact/missing/restored controls before reachable history. Missing objects or invalid controls/modes fail qualification.",
+        "History reports bound rule/commit/path/line IDs, exclude raw matches/secrets/authors. Findings/invalid evidence block qualification.",
+        "Checksum exemptions bind reviewed paths/declarations/frozen literals. Pin field/value/path/context/adjacent-secret controls; qualify real history.",
+        "Both constrained-heap CI runs retain lifecycle, heap commands, selectors, memory, retries/timeouts.",
+        "Restore cursors only with exact issued selectors/current schemas; restoration proves no dispatch.",
+        "Private completion needs fresh exact projection and atomic bounded source-bound notes with delivery acknowledgements. Distrust restored notes; preserve replay budgets/private-only transport and progress.",
+        "Cooldowns/successful handoffs spend no transport-recovery allowance; retries retain causes/deadlines and reconcile uncertain writes.",
+        "Frame/slot rejection permits existing bounded correction only. Charge observed calls; dispatch no rejected prefix.",
+        "Preserve source/issued continuations within remaining bytes; charge admitted bytes only. Partial data proves no completeness.",
+        "Only host-declared coordinators with scheduled children yield capacity. Writes/unknown tools keep global limits; arguments grant no exemption.",
+        "Orphan journals/committed heads need snapshot recovery; dispatch/round debt persists.",
+        "Published/warm declarations independently own exact persisted bytes, regardless of mutable discovery inputs.",
+        "Capacity refusals block equally small reads, retain larger cursors and scope/byte/attempt bounds; invalid recipes grant no cursor.",
+        "Resized children count exact source-bound delivery. Expired children restore pinned source once; completed batches cannot complete unfinished tasks.",
+        "Prepared calls independently own bounded one-shot dispatch, cancellation, outcomes and settlement.",
+        "Pre-dispatch replay-memory pauses reach durable waits; post-invocation errors grant no replay or uncertain-outcome reset."
       ],
       "routing": {
         "role": "executor",
@@ -1024,7 +1024,7 @@
     },
     {
       "id": "chat-rendering",
-      "title": "Settled Markdown rendering and chat presentation",
+      "title": "Settled chat rendering",
       "terms": [
         "settled markdown",
         "parsed document cache",
@@ -1046,9 +1046,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRenderer.kt",
         "app/src/benchmark/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/benchmark/SettledMarkdownBenchmarkFixture.kt",
-        "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderState.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjection.kt",
@@ -1061,7 +1059,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerIntelligenceOverlay.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerIntelligenceOverlay.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MarkdownPresentationPolicy.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParserTest.kt",
@@ -1069,7 +1069,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocumentTransitionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedDocumentPageCacheTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubHeaderStateTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationTimelineProjectionTest.kt",
@@ -1077,34 +1076,35 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerVisualDataTest.kt",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonCosmosMotionTest.kt",
+        "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HorizonVisualInstrumentedTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MarkdownPresentationPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownPresentationTest.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/conversation-search-and-history.md",
-        "docs/architecture/visual-replies.md",
-        "docs/repairs/composer-onboarding-2026-12-15.md"
-      ],
+      "documents": [],
       "invariants": [
-        "Shared settled parse caches exclude private content and retain current layout/font/theme inputs.",
-        "Device performance requires measured device runs.",
-        "A changed revision clears the rendered page while loading; reuse stays local, bounded and attribution-bound.",
-        "Saved GitHubHeaderState removes title/navigation/actions/progress when collapsed, retaining one 48 dp arrow target.",
-        "Follow within 24 dp on return. Detach at 48 dp or touch slop during live output. Header geometry starts no repository or generation work.",
-        "Support light/dark startup, then immediately apply the selected Compose theme without repository work.",
-        "Live Markdown fades letters at draw time. Its bounded parse queue skips shared settled caches.",
-        "Ordinary/Combined progress retains public findings and saved waiting/partial/interrupted outcomes. Research history is attempt-scoped; private reasoning/counters never replace findings.",
-        "Transcript windows overlap bidirectionally and retain at most 120 turns; reject stale navigation. Live slots bind message/chat/run/fence; token updates never regroup history.",
-        "Bounded validated visuals grant no factual/completion authority; unknown values stay unknown and signed charts share zero.",
-        "Complete visual blocks retain copy/export/speech; invalid/incomplete blocks retain original code fallback.",
-        "Focus expands, collapse takes 1000 ms. Keep the draft and cursor. Stage slider changes until consumed outside tap. Drag the composer for queued prompts. GitHub swaps Workflows for Send. Review answers without replay."
+        "Settled caches bind layout/font/theme; exclude private content.",
+        "Measure device performance on devices.",
+        "Horizon: submitted mode, steady idle PRO glow, slow idle Ultra cosmos, preview lines/summaries.",
+        "Revisions clear loading pages; bounded local reuse binds attribution.",
+        "Saved collapsed GitHubHeaderState: one 48 dp arrow only.",
+        "Return-follow: 24 dp; detach: 48 dp or live touch slop. Headers do no repository/generation work.",
+        "After light/dark startup apply chosen Compose theme immediately, without repository work.",
+        "Live Markdown fades letters at draw time; bounded parsing skips settled caches.",
+        "Ordinary/Combined keep public findings and saved waiting/partial/interrupted outcomes; Research binds attempts. No private reasoning/counters.",
+        "Overlapping bidirectional history: 120 turns; reject stale navigation. Live slots bind message/chat/run/fence; tokens never regroup history.",
+        "Bounded validated visuals prove no facts/completion; keep unknowns and shared signed-chart zero.",
+        "Complete visuals keep copy/export/speech; invalid/incomplete blocks keep source code fallback.",
+        "Focus expands; collapse 1000 ms. Keep draft/cursor; stage slider until consumed outside tap. Drag composer for queued prompts. GitHub Workflows becomes Send. Review without replay."
       ],
       "routing": {
         "role": "presentation",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt",
-        "proof": "Rendered document with original source and privacy scope",
-        "admission": "Message owner and eligible rendering cache",
-        "decline": "Use a protected renderer when shared cache reuse is denied",
+        "proof": "Document, original source/privacy scope",
+        "admission": "Message owner/eligible cache",
+        "decline": "Protected renderer when shared reuse is denied",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt#settledRevisitStartsWithTheSamePreparedSyntaxAndReferenceDefinitions",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt#protectedOrStreamingPreparationNeverReusesOrPopulatesTheSharedCache",
         "plugins": [],
@@ -1702,7 +1702,7 @@
     },
     {
       "id": "github-progress-previews",
-      "title": "Public GitHub progress commentary and evidence-based summaries",
+      "title": "Public GitHub progress and evidence summaries",
       "terms": [
         "preview summaries",
         "public progress",
@@ -1742,26 +1742,26 @@
       "commands": [],
       "documents": [],
       "invariants": [
-        "Keep primary preview instructions outside bounded repo context; allow tool-free finalization, no remote narration call.",
-        "Publish completed public commentary with lineage; never private reasoning.",
-        "Stream previews closed/bounded under one invocation; suppress incomplete/mixed-origin blocks.",
-        "Reuse read evidence for new analysis; suppress same-state repetition, preserving blockers/recoveries.",
-        "Issue/PR titles identify subjects, not current failures/check counts.",
+        "Primary preview instructions stay outside bounded repo context; tool-free finalization, no remote narration.",
+        "Publish complete public commentary/lineage; no private reasoning.",
+        "Closed bounded preview streams bind one invocation; suppress incomplete/mixed-origin blocks.",
+        "Reuse read evidence; suppress same-state repetition but keep blockers/recoveries.",
+        "Issue/PR titles identify subjects, not live failures/check counts.",
         "Charts/exports retain counts/source identity/captured coverage completeness.",
-        "Routine summaries: 45 seconds initially, then 135 seconds.",
-        "Only bounded call-bound immutable captures refresh repetition on commit/result changes. Saved/negative/malformed/mismatched receipts grant no current-source/completion authority.",
-        "Allocate opaque IDs only to admitted summaries; reject replay before allocation. Display distinct same-text publications per invocation; replace supplied IDs without input mutation.",
-        "Copilot previews show bounded purpose/observed phase; intent/opaque MCP prove no acceptance/completion.",
-        "Drain owned Copilot phase transitions before final output; retain ownership/deduplication/privacy.",
-        "Map observed Copilot lifecycle to adapter schema; preserve backend/consent.",
-        "Task-aware prose preserves scope; show latest summary/activity with expandable history, coalescing only known notices/exact targets."
+        "Routine summaries: first 45 s, then 135 s.",
+        "Refresh repeats only for bounded immutable call-bound commit/result captures. Saved/negative/malformed/mismatched receipts prove no current source/completion.",
+        "Reject replay before assigning opaque summary IDs. Same-text publications remain invocation-scoped; replace supplied IDs without mutating input.",
+        "Copilot previews: purpose/observed phase; intent/opaque MCP prove no acceptance/completion.",
+        "Drain owned Copilot phases before final; retain ownership/deduplication/privacy.",
+        "Map observed Copilot lifecycle to schema; keep backend/consent.",
+        "Scope-bound prose: latest summary/activity and expandable history; coalesce only known notices/exact targets."
       ],
       "routing": {
         "role": "presentation",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt",
-        "proof": "Accepted public observation from this task and revision",
-        "admission": "Current authorized audience and active response owner",
-        "decline": "Suppress incomplete or mixed-owner progress",
+        "proof": "Accepted public observation for task/revision",
+        "admission": "Current authorized audience/active reply owner",
+        "decline": "Suppress incomplete/mixed-owner progress",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt#eachCompletedBlockIsPublishedSeparatelyAndAnswerTextIsPreserved",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt#mixedOriginsOrInvocationsCannotPublishACompletedBlock",
         "plugins": [],
@@ -1771,7 +1771,7 @@
     },
     {
       "id": "task-previews",
-      "title": "Task previews, contextual icons and activity timeline",
+      "title": "Task previews, icons and timeline",
       "terms": [
         "task preview",
         "thinking preview",
@@ -1808,19 +1808,19 @@
         "docs/architecture/intelligence-engine-24.md"
       ],
       "invariants": [
-        "Project saved timeline items and tool events only; keep no second history and make no model call for a preview.",
-        "One stable task ID owns its row, icon, steps, summary and timeline; late, repeated and reconnected events never add a row.",
-        "Only recorded outcomes complete, fail, pause or interrupt a task; nothing is called stalled.",
-        "Show no counts, times or status words under a row. The timeline holds recorded times and failures.",
-        "Reasoning, credentials, protected values, diagnostics and delegated text never reach a row, summary or step.",
-        "Text changes never restart motion; finished, hidden and reduced-motion rows run no animation loop."
+        "Project saved timeline/tool events; no second history/model call.",
+        "Stable task ID owns row/icon/steps/summary/timeline; late/repeated/reconnected events add no rows.",
+        "Only recorded outcomes complete/fail/pause/interrupt; never stalled.",
+        "Rows omit counts/times/status words; timeline keeps recorded times/failures.",
+        "No reasoning/credentials/protected values/diagnostics/delegated text in rows/summaries/steps.",
+        "Text never restarts motion; no loops for finished/hidden/reduced-motion rows."
       ],
       "routing": {
         "role": "presentation",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjector.kt",
         "proof": "Saved run events and published notices",
-        "admission": "The displayed message and its own run",
-        "decline": "Show the recorded tool name without a summary",
+        "admission": "Displayed message and its own run",
+        "decline": "Show recorded tool name without summary",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjectorTest.kt#oneInvestigationIsOneTaskWithEveryStepKept",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjectorTest.kt#reasoningDiagnosticsAndDelegatedNotesNeverBecomePreviews",
         "plugins": [],
@@ -2720,8 +2720,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchEngineAdapter.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchResults.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt",
@@ -2735,14 +2734,10 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeliveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchToolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt"
       ],
       "commands": [],
-      "documents": [
-        "docs/architecture/retrieval-intelligence.md",
-        "docs/repairs/current-issues-2026-12-15.md"
-      ],
+      "documents": [],
       "invariants": [
         "Bind reuse to conversation/source versions/passages/quotes and cache policy/capabilities. Intent grants no authority, edits or verified probe; preserve unknown ownership and diagnostic subject.",
         "Preserve accepted effort ledger, targets/reserves/limits, future schemas and reviewed narrowing. Strict source policies remain native; fallback is explicit and unknown costs reserved.",
@@ -3281,10 +3276,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt",
@@ -3301,13 +3293,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStoreTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepositoryCacheTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicyTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudgetWireTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelopeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputBudgetTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3733,7 +3724,7 @@
         "Metadata-only setup cannot authorize or qualify inference. Frozen-plan repeats create new request IDs and need matching configuration, policy and manifest; pooled comparison also needs compatible implementation and local runtime evidence.",
         "Quick retest retains only recent exact-bound full setup, repeats fresh canaries and every scored case, cannot renew the original proof or become comparable qualification, and transactionally revokes failed or imported authority.",
         "Stale service starts and control failures cannot cancel or relabel another execution. Admitted bounded Stop/Skip writes settle before the same batch identity can resume.",
-        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution’s starts, failures or notification controls.",
+        "Foreground callbacks carry a fresh execution identity distinct from the durable batch id; a resumed batch cannot accept its previous execution\u2019s starts, failures or notification controls.",
         "Interruption recovery writes and revokes only changed run owners in one transaction; unchanged invalidation history is not replayed, and any revocation failure rolls back the new interruption before retry.",
         "Suite 16 binds fixture v3 and visible-output policy; historical schemas and scores remain versioned. Physical serialized reasoning controls retain attempt identity but never imply provider compliance.",
         "Strict planned success, workflow completion, recovery and qualified timing retain separate denominators. Unknown cost/settings stay unknown; normalized export preserves arbitrary provider JSON and overlapping evidence identity.",
@@ -3991,7 +3982,7 @@
         "Hold endpoints until input/EOS resolves source frontier including drained frames; never rewrite heard words/final intervals.",
         "Discard cancelled processors; slow tempo keeps duration ceilings. Residency ignores rate; factory identity rebinds rate callbacks.",
         "Per-device edits need explicit calibration. Hydrate saved values; idle edits await route, route loss clears comparison.",
-        "Volume defaults unity: 0–200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0–100%.",
+        "Volume defaults unity: 0\u2013200% ramp at AudioTrack writes, unchanged frame count/raw caption PCM/synthesis/clocks. Android TTS: queued 0\u2013100%.",
         "Fresh/invalid/reset rate: 1.00x; retain finite saved rates. Independent benchmark playback stays unity gain."
       ],
       "routing": {
@@ -4447,11 +4438,11 @@
     },
     {
       "id": "voice-azorean-portuguese",
-      "title": "Portuguese Android voices, experimental São Miguel pronunciation and translation",
+      "title": "Portuguese Android voices, experimental S\u00e3o Miguel pronunciation and translation",
       "terms": [
         "Azorean Portuguese",
         "Micaelense",
-        "São Miguel",
+        "S\u00e3o Miguel",
         "pt-PT",
         "PT-20",
         "Portuguese voice candidate",
@@ -4501,7 +4492,7 @@
       "invariants": [
         "Keep pt-PT/pt-BR distinct; PT-20/island are metadata. Missing packs and explicit text-only never borrow Brazilian or system speech.",
         "Pinned local CPU speech: retained F3/M1 with original frontend; separate F07/M02 wave-head graph and 0.4.6 frontend; bounded phrases, duration captions, one Sonic tempo owner.",
-        "Azores/São Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
+        "Azores/S\u00e3o Miguel alone enables discrete experimental final-R coverage. Unsupported front-rounded vowels and other island accents are not invented.",
         "Capture accepted voice/output/region/island/strength before dispatch and preserve through durable queue/replay. Legacy unknown settings remain unknown.",
         "Model leases outlive inference, cancellation and native retirement. No implicit download or cleanup after failed retirement. No processor fallback after admission.",
         "Host synthesis and source parity prove only their tested scope. Native-listener/device/full Android qualification remain separate. Desktop reference/ASR workflows remain linked.",
@@ -5104,7 +5095,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlanner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSettledAnswerQuestions.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
@@ -5112,17 +5104,19 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRemediationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationPlannerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueRepairOnlyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSettledAnswerQuestionsTest.kt"
       ],
       "documents": [],
       "commands": [
         "bash scripts/validate-local.sh fast"
       ],
       "invariants": [
-        "Reported priorities, dependencies, failure signatures and source links are bounded unverified observations, never proof of repair or mutation authority.",
-        "A saved repair-only work kind retains the accepted keep-open restriction. Broader or incompatible legacy cohorts cannot be restored as equivalent authority.",
-        "Planner hints and issue inventory do not establish task completion. Diagnosis, published changes and exact-revision tests retain independent verification.",
-        "Complete trailing branch-placement instructions preserve an explicit action-based closure policy while remaining part of the accepted task digest. Additional closure conditions, quoted policy and keep-open restrictions cannot be discarded."
+        "Reported priorities, dependencies, signatures and links are bounded unverified hints, never repair proof or mutation authority.",
+        "Saved repair-only scope retains keep-open restrictions; broader or incompatible legacy cohorts grant no equivalent authority.",
+        "Planner hints and inventory cannot prove completion; verify diagnosis, publication and exact-revision tests independently.",
+        "Complete trailing branch instructions retain explicit action-based closure and the task digest. Preserve additional closure conditions, quoted policy and keep-open restrictions.",
+        "Reprove accepted PR and original frozen intake before suppressing exact selection questions; retain consent and uncertain-write questions."
       ],
       "routing": {
         "role": "evidence",

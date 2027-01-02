@@ -141,8 +141,7 @@ internal object GitHubSavedEvidence {
                 values[pointer] = value
                 return true
             }
-            for (raw in fragments.take(512)) {
-                val row = raw as? JsonObject ?: continue
+            for (row in fragments.asSequence().filterIsInstance<JsonObject>().flatMap(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedFragments::records).take(512)) {
                 val pointer = row.text("pointer")
                 if (row["kind"] != null ||
                     row["pointer"] !is JsonPrimitive ||

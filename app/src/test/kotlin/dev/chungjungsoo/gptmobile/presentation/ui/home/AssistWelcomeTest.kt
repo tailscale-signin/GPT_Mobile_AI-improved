@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,10 +20,13 @@ import androidx.compose.ui.test.swipeLeft
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.workspace.AssistCheck
+import dev.chungjungsoo.gptmobile.data.workspace.AssistCheckProgress
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.data.workspace.AssistItem
+import dev.chungjungsoo.gptmobile.data.workspace.AssistOutcome
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistChatWelcome
@@ -167,6 +171,61 @@ class AssistWelcomeTest {
             assertTrue(draft.text.startsWith("Help me turn a rough idea"))
             assertEquals(draft.text.length, draft.selection.start)
         }
+    }
+
+    @Test fun voiceInboxWithoutABubbleKeepsATextPreviewInBothLayouts() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        every { vm.error } returns ""
+        val compact = mutableStateOf(false)
+        val item = AssistHighlight("story", "topic", "Blender releases a new version", "", "blender.org", "", 1, Long.MAX_VALUE, "Following")
+        val state = AssistHomeState(vm, p.copy(greeting = false, voiceHighlights = true), night, listOf(AssistHomeCard(item)), null, VoiceHighlightInbox()) {}
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state, {}, compact.value) {} } }
+        compose.onNodeWithText(item.title).assertIsDisplayed()
+        compose.runOnIdle { compact.value = true }
+        compose.onNodeWithText(item.title).assertIsDisplayed()
+    }
+
+    @Test fun emptyBriefOffersRecoveryWithVoiceAndNotificationsOff() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        every { vm.error } returns ""
+        every { vm.options } returns kotlinx.coroutines.flow.MutableStateFlow(dev.chungjungsoo.gptmobile.data.workspace.AssistOptions(enabled = true))
+        every { vm.checking } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { vm.blocker } returns kotlinx.coroutines.flow.flowOf<String?>(null)
+        val state = AssistHomeState(vm, p.copy(greeting = false), night, emptyList(), null) {}
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state, {}, true) {} } }
+        compose.onNodeWithText("Follow a topic or team to get updates").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Add a source").assertIsDisplayed()
+        compose.onNodeWithText("Activity").performClick()
+        compose.onNodeWithText("Alerts off · Highlights still appear here").assertIsDisplayed()
+    }
+
+    @Test fun activityShowsCurrentSourceAndReturnsToTheSameTabWithoutRevealingTheScore() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        val checking = kotlinx.coroutines.flow.MutableStateFlow(true)
+        every { vm.error } returns ""
+        every { vm.options } returns kotlinx.coroutines.flow.MutableStateFlow(dev.chungjungsoo.gptmobile.data.workspace.AssistOptions(enabled = true))
+        every { vm.checking } returns checking
+        every { vm.progress } returns kotlinx.coroutines.flow.MutableStateFlow(AssistCheckProgress("team", 1, 2))
+        every { vm.blocker } returns kotlinx.coroutines.flow.flowOf<String?>(null)
+        val now = night.toInstant().toEpochMilli()
+        val team = AssistFollow("team", "Toronto", now, lastCheck = now)
+        val item = AssistHighlight("score", "score", "Toronto won", "4–2", "League", "", now, Long.MAX_VALUE, "Updates", followId = team.id, deliveryId = "test")
+        val check = AssistCheck(team.id, now, AssistOutcome.UPDATED, 1, 1, highlightId = item.id)
+        val prefs = p.copy(greeting = false, hideScores = true)
+        val feed = AssistFeedState(preferences = prefs, follows = listOf(team), highlights = listOf(item), activity = listOf(check))
+        val cards = assistHomeCards(feed, emptyList(), night)
+        val state = AssistHomeState(vm, prefs, night, cards, null, snapshot = feed) {}
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state, {}, true) {} } }
+        compose.onNodeWithTag("assist_home_highlights").performClick()
+        compose.onNodeWithText("Checking 1 of 2 · Toronto").assertIsDisplayed()
+        compose.runOnIdle { checking.value = false }
+        compose.onNodeWithText("Activity").performClick()
+        compose.onNodeWithText("Open highlight").performScrollTo().performClick()
+        compose.onNodeWithText("Reveal update").assertIsDisplayed()
+        compose.onNodeWithText(item.title).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close highlight").performClick()
+        compose.onNodeWithText("Activity").assertIsSelected()
+        compose.onNodeWithText("Open highlight").assertExists()
     }
 
     @Test fun homeOpensTheUnreadReminderAndKeepsHiddenNewsOutOfSemantics() {

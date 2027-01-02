@@ -729,6 +729,9 @@
     <string name="tool_policy_note">Read only blocks unlisted tools. Ask before writes requests approval for unlisted tools. Trusted allows all actions. Server labels alone never grant read access.</string>
     <string name="message_actions">Message actions</string>
     <string name="response_hide_actions">Hide message actions</string>
+    <string name="response_hide_citations">Hide citations</string>
+    <string name="response_show_citations">Show citations</string>
+    <string name="response_inline_source">Source %1$d, %2$s</string>
     <string name="response_highlight">Highlight</string>
     <string name="response_highlight_help">Pause and drag across lines, or tap a word and choose Sentence. For longer passages, choose Extend and tap the last word. Saved on this device.</string>
     <string name="response_highlight_temporary">Pause and drag across lines, or tap a word and choose Sentence. For longer passages, choose Extend and tap the last word. Highlights are temporary in this chat.</string>

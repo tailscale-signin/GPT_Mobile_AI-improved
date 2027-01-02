@@ -34,9 +34,11 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewPrivacy
 
 @Composable
 internal fun QuestionPreviewLine(text: String, answered: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    if (text.isBlank()) return
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.4f
-    val tint = when {
+    val ink = LocalReplyTint.current?.let { colors.questionColors(it).onSurface }
+    val tint = ink ?: when {
         answered -> if (dark) Color(0xFF64E39D) else Color(0xFF08783A)
         else -> if (dark) Color(0xFFFFD64D) else Color(0xFF8A6300)
     }
@@ -53,7 +55,7 @@ internal fun QuestionPreviewLine(text: String, answered: Boolean, modifier: Modi
             PreviewPrivacy.text(text, emptyList(), LocalPrivateChat.current) ?: state,
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
+            color = ink ?: colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

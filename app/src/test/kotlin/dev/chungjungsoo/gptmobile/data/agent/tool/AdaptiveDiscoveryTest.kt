@@ -14,6 +14,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveDiscoveryTest {
+    @Test fun responsivePageRankingRequiresUsefulRecentSamplesAndKeepsAuthorityFirst() {
+        var now = 0L
+        val performance = ResearchAcquisitionPlan.PagePerformance { now }
+        val fast = "https://fast.example/report"
+        val slow = "https://slow.example/report"
+        fun page(url: String) = buildJsonObject {
+            put("url", url)
+            put("title", "Ceramic turbine manufacturing")
+            put("snippet", "Ceramic turbine manufacturing uses controlled sintering to maintain component strength.")
+        }
+        val plan = ResearchAcquisitionPlan("ceramic turbine manufacturing", performance = performance)
+        performance.observe(fast, 100, true)
+        assertEquals(2_000L, performance.expectedMillis(fast))
+        performance.observe(fast, 200, true)
+        repeat(2) { performance.observe(slow, 3_000, true) }
+        assertEquals(listOf(0, 1), plan.order(listOf(page(slow), page(fast)), emptyMap()))
+        assertEquals(listOf(1, 0), plan.order(listOf(page(slow), page(fast)), emptyMap(), preferResponsive = true))
+        assertEquals(150L, performance.expectedMillis("https://fast.example/another?query=ignored"))
+        assertEquals(2_000L, performance.expectedMillis("https://fast.example:8443/report"))
+        assertEquals(listOf(0, 1), plan.order(listOf(page("https://standards.gov/report"), page(fast)), emptyMap(), preferResponsive = true))
+        repeat(2) { performance.observe("https://failed.example/report", 1, false) }
+        assertTrue(performance.expectedMillis("https://failed.example/report") > performance.expectedMillis("https://untried.example/report"))
+        now = 300_001L
+        assertEquals(2_000L, performance.expectedMillis(fast))
+        assertEquals(2_000L, performance.expectedMillis("https://failed.example/report"))
+    }
+
+    @Test fun titlesAndFastEmptyExtractionCannotCloseRequestedObjectives() {
+        val plan = ResearchAcquisitionPlan("Compare ceramic turbine manufacturing cooling reliability")
+        val lead = buildJsonObject {
+            put("url", "https://source.example/report")
+            put("title", "Ceramic turbine manufacturing cooling reliability")
+            put("snippet", "Ceramic turbine manufacturing uses controlled sintering and precision finishing of components.")
+            put("pageText", "Menu and navigation. Subscribe to read the rest of this article and explore more coverage.")
+        }
+        assertFalse(plan.usefulPage(lead))
+        assertFalse(plan.coversObjectives(listOf(lead)))
+        val page = buildJsonObject {
+            put("url", "https://source.example/report")
+            put("pageText", "Ceramic turbine manufacturing improves cooling reliability by controlling thermal stress throughout component testing.")
+        }
+        assertTrue(plan.usefulPage(page))
+        assertTrue(plan.coversObjectives(listOf(page)))
+    }
+
+    @Test fun measuredLatencyBreaksEvidenceTiesWithoutReplacingRelevance() {
+        fun row(url: String, text: String) = buildJsonObject {
+            put("url", url)
+            put("title", text)
+            put("snippet", text)
+        }
+        val relevant = row("https://slow.example/primary", "Battery recycling safety")
+        val equallyRelevant = row("https://quick.example/primary", "Battery recycling safety")
+        val unrelated = row("https://fastest.example/other", "Car racing results")
+        val order = ResearchAcquisitionPlan("Battery recycling safety").order(listOf(relevant, equallyRelevant, unrelated), emptyMap()) { url ->
+            when {
+                "slow.example" in url -> 12_000L
+                "quick.example" in url -> 200L
+                else -> -1_500L
+            }
+        }
+        assertEquals(listOf(1, 0, 2), order)
+    }
+
     @Test fun exactAnswersNeverUseRoundedDivision() {
         assertEquals("0.3", AdaptiveAnswer.calculate("0.1 + 0.2"))
         assertEquals("-2.5", AdaptiveAnswer.calculate("What is -5 ÷ 2?"))

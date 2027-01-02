@@ -48,7 +48,7 @@ class AnswerChartRouteTest {
     @Test fun allNineDeliveryPathsPreserveRankedRowsAtEveryEffort() = runBlocking {
         val prompts = mutableSetOf<String>()
         val cases = mutableSetOf<Pair<String, IntelligenceEffort>>()
-        for (effort in IntelligenceEffort.entries) {
+        for (effort in IntelligenceEffort.orderedLevels) {
             val task = "Show a chart of benchmark rankings"
             val guidance = ChartIntelligence.instruction(task, effort, 8192)
             assertTrue("grouped-bar" in guidance)
@@ -107,8 +107,8 @@ class AnswerChartRouteTest {
                 cases += name to effort
             }
         }
-        assertEquals(6, prompts.size)
-        assertEquals(54, cases.size)
+        assertEquals(7, prompts.size)
+        assertEquals(63, cases.size)
     }
 
     @Test fun singleStreamKeepsPartialJsonHiddenAndRejectsUpdatesFromSupersededRuns() {

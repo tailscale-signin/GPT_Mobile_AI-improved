@@ -169,6 +169,8 @@ class GitHubProgrammerViewModel @Inject constructor(
                     null
                 } else if (it.privacyModeLocked == true || session.privacyModeLocked) {
                     true
+                } else if (!sessionChanged) {
+                    it.privacyModeLocked
                 } else if (session.chatId == 0) {
                     false
                 } else {
@@ -414,10 +416,15 @@ class GitHubProgrammerViewModel @Inject constructor(
                     withContextMain {
                         // Draft migration and workspace persistence can outlive the route that started them.
                         if (session != selection.value || workspace != destination.value) return@withContextMain
+                        // The workspace can discover history before navigation supplies its
+                        // route. That observation cannot establish the saved room's privacy.
+                        val resolved = session.configured || room == null
+                        if (!resolved) mutable.update { it.copy(conversationResolved = false) }
                         observeConversation(room?.id)
                         mutable.update {
+                            if (session != selection.value || workspace != destination.value) return@update it
                             it.copy(
-                                conversationResolved = true,
+                                conversationResolved = resolved,
                                 conversationRestoreFailed = false,
                                 error = if (unavailableSavedRoom && context != null) SAVED_CONVERSATION_UNAVAILABLE else it.error.takeUnless { message -> isRestoreError(message) || room != null && message == SAVED_CONVERSATION_UNAVAILABLE },
                                 privacyModeLocked = if (!session.configured) {

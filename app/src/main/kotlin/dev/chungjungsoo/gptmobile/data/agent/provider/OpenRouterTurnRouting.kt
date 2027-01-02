@@ -62,10 +62,21 @@ internal data class OpenRouterTurnRouting(
             val fixedModel = model.isNotBlank() &&
                 !model.startsWith("~") &&
                 model !in setOf("openrouter/auto", "openrouter/free")
+            // Pinning a race prevents model substitution and retries. It must still
+            // let the first dispatch prefer the fastest (or cheapest) eligible host.
+            val rankPinnedWorker = constraints.lockSelectedRoute &&
+                constraints.rankedWorkerRole == role &&
+                constraints.gitHubIntelligenceLevel == null &&
+                constraints.combined == null &&
+                !constraints.sourceTranslation &&
+                !constraints.voiceLatencyRouting &&
+                !constraints.requireGatewayConversation &&
+                constraints.gatewayExclusiveLevel == null &&
+                constraints.restoredGatewayJob == null
             val automatic = direct &&
                 fixedModel &&
                 requestedSort != null &&
-                !constraints.lockSelectedRoute &&
+                (!constraints.lockSelectedRoute || rankPinnedWorker) &&
                 (!constraints.sourceTranslation || constraints.voiceLatencyRouting) &&
                 policy.sort == null &&
                 policy.order.isNullOrEmpty() &&
@@ -95,7 +106,10 @@ internal data class OpenRouterTurnRouting(
                     allowFallbacks = true,
                     requireParameters = policy.requireParameters ?: true.takeUnless { plainAnswer }
                 )
-                constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)
+                constraints.lockSelectedRoute -> policy.copy(
+                    allowFallbacks = false,
+                    sort = if (automatic) requestedSort else policy.sort
+                )
                 automatic -> policy.copy(
                     sort = requestedSort,
                     allowFallbacks = policy.allowFallbacks ?: true,
@@ -104,13 +118,51 @@ internal data class OpenRouterTurnRouting(
                 else -> policy
             }
             val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")
-            val effectiveProvider = if (strictSchema) provider.copy(requireParameters = true) else provider
+            val eligible = direct &&
+                fixedModel &&
+                (!constraints.lockSelectedRoute || rankPinnedWorker) &&
+                !constraints.voiceLatencyRouting &&
+                !constraints.sourceTranslation &&
+                !constraints.requireGatewayConversation &&
+                constraints.gatewayExclusiveLevel == null &&
+                constraints.restoredGatewayJob == null &&
+                constraints.gitHubIntelligenceLevel == null &&
+                constraints.combined == null &&
+                (role == "primary" || rankPinnedWorker) &&
+                policy.order.isNullOrEmpty() &&
+                policy.only.isNullOrEmpty() &&
+                policy.sort == null &&
+                policy.preferredMaxLatency == null &&
+                policy.preferredMinThroughput == null &&
+                !model.endsWith(":nitro") &&
+                !model.endsWith(":floor")
+            val ranked = if (eligible) performancePreference(provider, constraints.intelligenceEffort) else provider
+            val effectiveProvider = if (strictSchema) ranked.copy(requireParameters = true) else ranked
             return OpenRouterTurnRouting(
                 effectiveProvider,
                 models,
                 // Omitting session_id lets OpenRouter identify the old conversation
                 // from its opening messages. Bind allowed affinity to this objective.
                 if (automatic) objectiveSession(sessionId, model, apiUrl, constraints, role, effectiveProvider) else sessionId
+            )
+        }
+
+        // Soft host preferences only. Price caps, data controls, model admission
+        // and retries remain governed by the merged connection and turn policy.
+        private fun performancePreference(provider: OpenRouterProviderRouting, level: IntelligenceEffort?): OpenRouterProviderRouting {
+            val (seconds, throughput) = when (level) {
+                IntelligenceEffort.INSTANT -> 1 to 0
+                IntelligenceEffort.FAST -> 2 to 0
+                IntelligenceEffort.MEDIUM -> 4 to 15
+                IntelligenceEffort.BALANCED -> 4 to 20
+                IntelligenceEffort.DEEP -> 5 to 25
+                IntelligenceEffort.PRO -> 3 to 30
+                IntelligenceEffort.ULTRA -> 3 to 40
+                null -> return provider
+            }
+            return provider.copy(
+                preferredMaxLatency = buildJsonObject { put("p90", seconds) },
+                preferredMinThroughput = if (throughput > 0) buildJsonObject { put("p50", throughput) } else null
             )
         }
 

@@ -140,6 +140,61 @@ class GitHubIssueInventoryTest {
         assertEquals(JsonPrimitive("DEPENDENCY_REVIEW_REQUIRED"), priority.last()["readiness"])
     }
 
+    private fun bodyObserved(result: JsonObject): Boolean =
+        result.getValue("triage_queue").jsonObject.getValue("reported_priority_order").jsonArray.single().jsonObject["body_observed"] == JsonPrimitive(true)
+
+    @Test fun unchangedHeaderRetainsEnrichedSignalsAfterRestartWithoutPublishingTheBody() = runBlocking {
+        val directory = Files.createTempDirectory("issue-refresh").toFile()
+        try {
+            val before = GitHubIssueInventory(GitHubRepositoryStateStore(directory), "same-account")
+            val listed = issue(1)
+            before.observe(repository, args(), page(listOf(listed)))
+            val detailed = JsonObject(
+                issue(1, "Private reproduction steps") +
+                    ("labels" to JsonArray(listOf(buildJsonObject { put("name", "P2") })))
+            )
+            assertTrue(bodyObserved(requireNotNull(before.detail(repository, detailed))))
+            val after = GitHubIssueInventory(GitHubRepositoryStateStore(directory), "same-account")
+            val refreshed = after.observe(repository, args(), page(listOf(listed)))
+            assertTrue(bodyObserved(refreshed))
+            assertEquals(JsonArray(emptyList()), refreshed["changed_issue_numbers"])
+            assertFalse(refreshed.toString().contains("Private reproduction steps"))
+            assertFalse(refreshed.toString().contains("body_sha256"))
+            assertEquals(JsonPrimitive(true), refreshed["fresh_read_required_before_mutation"])
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun editedOrIncompleteHeadersDoNotInheritOldDetailSignals() = runBlocking {
+        val listed = issue(1)
+        val variants = listOf(
+            issue(1, priority = "P1"),
+            JsonObject(listed - "labels"),
+            JsonObject(listed + ("labels_truncated" to JsonPrimitive(true))),
+            JsonObject(listed + ("id" to JsonPrimitive(99))),
+            JsonObject(listed + ("title" to JsonPrimitive("Revised title"))),
+            JsonObject(listed + ("updated_at" to JsonPrimitive("2026-12-13T16:00:00Z")))
+        )
+        for (changed in variants) {
+            val inventory = GitHubIssueInventory(GitHubRepositoryStateStore(), "task")
+            inventory.observe(repository, args(), page(listOf(listed)))
+            inventory.detail(repository, issue(1, "Retained report"))
+            val refreshed = inventory.observe(repository, args(), page(listOf(changed)))
+            assertFalse(bodyObserved(refreshed))
+            assertEquals(JsonArray(listOf(JsonPrimitive(1))), refreshed["changed_issue_numbers"])
+        }
+    }
+
+    @Test fun bodyEditsWithTheSameTimestampAndTriageStillInvalidateTheSnapshot() = runBlocking {
+        val inventory = GitHubIssueInventory(GitHubRepositoryStateStore(), "task")
+        inventory.observe(repository, args(), page(listOf(issue(1, "First report"))))
+        val revised = inventory.observe(repository, args(), page(listOf(issue(1, "Second report"))))
+        assertEquals(JsonArray(listOf(JsonPrimitive(1))), revised["changed_issue_numbers"])
+        val same = inventory.observe(repository, args(), page(listOf(issue(1, "Second report"))))
+        assertEquals(JsonArray(emptyList()), same["changed_issue_numbers"])
+    }
+
     @Test fun changedIssueRevisionOrIdentityCannotEnrichOlderSnapshot() = runBlocking {
         val inventory = GitHubIssueInventory(GitHubRepositoryStateStore(), "task")
         inventory.observe(repository, args(), page(listOf(issue(1))))

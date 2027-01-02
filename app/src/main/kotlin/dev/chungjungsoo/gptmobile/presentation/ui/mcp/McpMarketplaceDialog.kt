@@ -209,8 +209,8 @@ fun McpMarketplaceScreen(
     val features by connectionsViewModel.features.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var webOnly by rememberSaveable { mutableStateOf(startWithWebSources) }
-    var section by rememberSaveable { mutableStateOf(if (startWithWebSources) MarketplaceSection.MCP else MarketplaceSection.PLUGINS) }
-    var engines by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(if (startWithWebSources) MarketplaceTab.MCP else MarketplaceTab.PLUGINS) }
+    val section = if (tab == MarketplaceTab.MCP) MarketplaceSection.MCP else MarketplaceSection.PLUGINS
     var freeOnly by rememberSaveable { mutableStateOf(false) }
     var statusFilter by rememberSaveable { mutableStateOf("All states") }
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -369,25 +369,26 @@ fun McpMarketplaceScreen(
 
     Scaffold(modifier = modifier.fillMaxSize(), topBar = {
         TopAppBar(
-            title = { Text(if (webOnly && !engines) "Web sources" else "Marketplace", fontWeight = FontWeight.Bold) },
+            title = { Text(if (webOnly && tab in setOf(MarketplaceTab.MCP, MarketplaceTab.PLUGINS)) "Web sources" else "Marketplace", fontWeight = FontWeight.Bold) },
             navigationIcon = {
                 IconButton(onClick = onNavigationClick) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.go_back)) }
             },
             actions = {
                 dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon(
                     title = "Using plugins",
-                    description = "Plugins run in Nexus. MCP tools connect to external servers. Engines add optional components such as local AI and voice. Free tools can have usage limits. Check each provider and grant access only to the AI profiles you choose."
+                    description = "Gateway plugins install and run on your selected PC. Open a tool to use it from this phone. MCP tools connect to external servers. Engines add optional components such as local AI and voice. Free tools can have usage limits. Check each provider and grant access only to the AI profiles you choose."
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            MarketplaceTabs(section, engines) { tab ->
-                engines = tab == null
-                if (tab != null) section = tab
+            MarketplaceTabs(tab) { tab = it }
+            if (tab == MarketplaceTab.GATEWAY) {
+                GatewayMarketplace()
+                return@Column
             }
-            if (engines) {
+            if (tab == MarketplaceTab.ENGINES) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(engineScroll).padding(16.dp)) {
                     dev.chungjungsoo.gptmobile.presentation.ui.universalmarketplace.RuntimeMarketplace()
                 }
@@ -440,8 +441,8 @@ fun McpMarketplaceScreen(
                                 Icon(Icons.Rounded.Search, null, modifier = Modifier.size(36.dp))
                                 Text("No matching ${if (section == MarketplaceSection.PLUGINS) "plugins" else "tools"}", style = MaterialTheme.typography.titleMedium)
                                 if (query.isNotBlank()) {
-                                    val alternative = if (section == MarketplaceSection.PLUGINS) MarketplaceSection.MCP else MarketplaceSection.PLUGINS
-                                    TextButton(onClick = { section = alternative }) { Text("Search ${alternative.label}") }
+                                    val alternative = if (section == MarketplaceSection.PLUGINS) MarketplaceTab.MCP else MarketplaceTab.PLUGINS
+                                    TextButton(onClick = { tab = alternative }) { Text("Search ${alternative.label}") }
                                 }
                                 TextButton(onClick = {
                                     query = ""
@@ -676,7 +677,7 @@ fun McpMarketplaceScreen(
                 onSave = { connectionsViewModel.configurePlugin(pluginId, it) },
                 onConnection = {
                     configuring = null
-                    section = MarketplaceSection.MCP
+                    tab = MarketplaceTab.MCP
                     query = if (native == "crawlers") "Crawler" else "Airbnb"
                 },
                 onDismiss = { configuring = null }

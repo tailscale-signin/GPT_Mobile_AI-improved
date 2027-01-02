@@ -31,6 +31,17 @@ internal class MeshCloudBlocked(
 internal const val MESH_PATH = "/gateway/3d"
 internal const val ROUTER_3D = "/alpha/3d"
 internal const val HY_MODEL = "tencent/hy-3d-3.6"
+internal const val DEFAULT_LOCAL_MESH_MODEL = "trellis_2_int8_convrot.safetensors"
+
+internal fun validLocalMeshModelId(id: String): Boolean {
+    if (id in meshPackNames) return true
+    if (id.length !in 1..200) return false
+    val path = id.replace('\\', '/')
+    if (!Regex("""(?i)[\p{L}\p{N}_ .()+/\[\]-]+\.safetensors""").matches(path)) return false
+    if (path.split('/').any { it.isEmpty() || it.trim() != it || it.endsWith('.') }) return false
+    return Regex("""(?i)trellis[-_. ]?2(?:[^0-9]|$)""").containsMatchIn(path)
+}
+
 internal const val INPUT_LIMIT = 32 * 1024 * 1024
 internal const val GLB_LIMIT = 64 * 1024 * 1024
 internal val meshViews = listOf("Front", "Back", "Left", "Right")
@@ -105,7 +116,8 @@ internal data class MeshEngine(
     val maxImageBytes: Int = 4 * 1024 * 1024,
     val maxTotalImageBytes: Int = 18 * 1024 * 1024,
     val minImageSide: Int = 128,
-    val maxImageSide: Int = 5000
+    val maxImageSide: Int = 5000,
+    val idleSwitch: Boolean = false
 ) {
     fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
 }
@@ -169,12 +181,85 @@ internal data class MeshRecord(
     val pauseAfterSubmit: Boolean = false,
     val tripoSources: List<TripoSource> = emptyList(),
     // Per-job key binding, never the credential itself. Legacy rows require their vault revision.
-    val tripoKeyBinding: String = ""
+    val tripoKeyBinding: String = "",
+    val imageShortcut: Boolean = false,
+    // Preserve the last confirmed Gateway message and percentage during a break in polling.
+    val photoFailures: Int = 0,
+    val checkingPhoto: Boolean = false
 ) {
     val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
     val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty() || phase == "unsent" && remote.isEmpty()
     val extension: String get() = file.substringAfterLast('.', "")
 }
+
+// A continuation is read-only. A preassigned UUID in "sending" is not an accepted render.
+internal val MeshRecord.canFollowPhoto: Boolean
+    get() = imageShortcut &&
+        operation == "generate" &&
+        refs == 1 &&
+        engine?.cloud == false &&
+        !engine.tripo &&
+        remote.isNotBlank() &&
+        remote == id &&
+        (phase == "running" || phase == "downloading")
+
+// Older Android journals only stored the reconnect message alongside the previous percentage.
+private const val LEGACY_PHOTO_WAIT = "Waiting to reconnect"
+internal val MeshRecord.reconnectingPhoto: Boolean
+    get() = canFollowPhoto && phase == "running" && (photoFailures > 0 || status == LEGACY_PHOTO_WAIT)
+
+internal val MeshRecord.canCheckPhoto: Boolean
+    get() = reconnectingPhoto && !checkingPhoto
+
+internal fun MeshRecord.checkPhotoNow(): MeshRecord =
+    if (canCheckPhoto) copy(checkingPhoto = true) else this
+
+internal fun MeshRecord.missedPhotoStatus(): MeshRecord {
+    check(canFollowPhoto && phase == "running")
+    if (photoFailures >= 20) {
+        return copy(
+            phase = "paused",
+            status = "Can’t reach Gateway. Check that your PC is online, then resume the same job.",
+            checkingPhoto = false
+        )
+    }
+    return copy(photoFailures = photoFailures.coerceAtLeast(0) + 1, checkingPhoto = false)
+}
+
+internal val MeshRecord.photoRetryMillis: Long
+    get() = when (photoFailures) {
+        1 -> 2_000L
+        2 -> 4_000L
+        3 -> 8_000L
+        4 -> 15_000L
+        else -> 30_000L
+    }
+
+internal val MeshRecord.lastPhotoUpdate: String?
+    get() {
+        if (!reconnectingPhoto) return null
+        val stage = status.takeUnless { it == LEGACY_PHOTO_WAIT || it.isBlank() }
+        val pct = percent?.takeIf { it in 1..99 }?.let { "$it%" }
+        return listOfNotNull(stage, pct).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
+
+// Fifty successful 72-second observation windows cover the Gateway's 30-minute render deadline
+// and leave room for queueing. Resuming a paused job starts a fresh watch of the same remote ID.
+internal const val PHOTO_WATCH_WINDOWS = 50
+
+internal fun MeshRecord.nextPhotoWindow(window: Int): Int? =
+    (window + 1).takeIf { canFollowPhoto && phase == "running" && window in 0 until PHOTO_WATCH_WINDOWS - 1 }
+
+internal fun MeshRecord.allowSubmission(meshEnabled: Boolean, imageEnabled: Boolean): Boolean =
+    meshEnabled && (!imageShortcut || imageEnabled)
+
+internal fun MeshRecord.holdPhoto(): MeshRecord {
+    check(imageShortcut && phase == "queued" && remote.isEmpty())
+    return copy(phase = "unsent", status = "Photo saved. Enable Image Studio and 3D Studio to retry.", percent = null)
+}
+
+internal fun MeshRecord.converting(source: TripoSource): Boolean =
+    operation == "generate" && engine?.cloud == false && (active || canResume) && tripoSources.singleOrNull() == source
 
 internal fun JsonObject.str(k: String): String = (get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
 internal fun JsonObject.obj(k: String) = get(k) as? JsonObject ?: JsonObject(emptyMap())
@@ -184,22 +269,71 @@ internal fun safeRemote(id: String, cloud: Boolean): String {
     return id
 }
 
+internal fun discoverLocalMeshes(doc: JsonObject, uid: String, authority: String, name: String): List<MeshEngine> {
+    check(doc["schemaVersion"] == JsonPrimitive(1) && doc["operations"] is JsonArray) {
+        "3D · Update the selected Gateway and check its 3D engines again."
+    }
+    val entries = doc.arr("models").filterIsInstance<JsonObject>().filter { it.str("id") != "blender" }
+    if (entries.isEmpty()) {
+        // Older Gateways may report only the aggregate capabilities.
+        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
+            when (it) {
+                "generate" -> doc["comfyui"] == JsonPrimitive(true) && doc["qualified"] == JsonPrimitive(true)
+                "smoke" -> doc["comfyui"] == JsonPrimitive(true)
+                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
+            }
+        }.distinct()
+        return listOf(
+            MeshEngine(
+                uid,
+                authority,
+                name,
+                false,
+                ops,
+                minFaces = 100,
+                idleSwitch = doc["supportsIdleModelSwitch"] == JsonPrimitive(true),
+                limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT)
+            )
+        )
+    }
+    return entries.mapNotNull { model ->
+        val id = model.str("id")
+        val legacy = id == "trellis.2-int8"
+        if (!legacy && !validLocalMeshModelId(id)) return@mapNotNull null
+        val comfy = doc["comfyui"] == JsonPrimitive(true) && model["available"] != JsonPrimitive(false)
+        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
+            when (it) {
+                "generate" -> comfy && doc["qualified"] == JsonPrimitive(true) && model["ready"] == JsonPrimitive(true)
+                "smoke" -> comfy
+                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
+            }
+        }.distinct()
+        MeshEngine(
+            uid,
+            authority,
+            name,
+            false,
+            ops,
+            minFaces = 100,
+            idleSwitch = doc["supportsIdleModelSwitch"] == JsonPrimitive(true),
+            limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT),
+            setup = model.str("message").take(200),
+            modelId = if (legacy) "" else id,
+            modelName = if (legacy) "TRELLIS.2" else meshPackNames[id] ?: id.replace('\\', '/').substringBeforeLast('.')
+        )
+    }
+}
+
 internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean, modelId: String = HY_MODEL): MeshEngine {
     if (!cloud) {
         check(doc["schemaVersion"] == JsonPrimitive(1) && doc["operations"] is JsonArray) {
             "3D · Update the selected Gateway and check its 3D engines again."
         }
-        // Don't send a personal photo to a pre-qualification or inconsistent Gateway.
-        val comfy = doc["comfyui"] == JsonPrimitive(true)
-        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter {
-            when (it) {
-                "generate" -> comfy && doc["qualified"] == JsonPrimitive(true)
-                "smoke" -> comfy
-                else -> it in meshOps && doc["blender"] == JsonPrimitive(true)
-            }
-        }.distinct()
-        val setup = doc.arr("models").filterIsInstance<JsonObject>().firstOrNull { it.str("id") != "blender" }?.str("message").orEmpty().take(200)
-        return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT), setup = setup)
+        val models = discoverLocalMeshes(doc, uid, authority, name)
+        return models.firstOrNull { it.modelId == modelId }
+            ?: models.firstOrNull { it.modelId == DEFAULT_LOCAL_MESH_MODEL || it.modelId.isBlank() }
+                .takeIf { modelId == HY_MODEL || modelId.isBlank() }
+            ?: error("3D · The selected Gateway model is unavailable. Refresh and select it again.")
     }
     return discoverRouterMeshes(doc, uid, authority, name).singleOrNull { it.modelId == modelId }
         ?: error("3D · The reviewed OpenRouter model is unavailable. Refresh and select a model before sending.")
@@ -243,6 +377,10 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
     } else {
         put("id", safeRemote(id, false))
         put("operation", operation)
+        if (operation in setOf("generate", "smoke") && target.modelId.isNotBlank()) {
+            require(validLocalMeshModelId(target.modelId))
+            put("model", target.modelId)
+        }
         if (operation == "smoke") {
             require(data.isEmpty())
             return@buildJsonObject
@@ -250,7 +388,7 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
         put("input", data.single())
         if (operation == "generate") {
             put("faces", options.faces)
-            put("texture_size", options.texture)
+            if (target.modelId != MESH_GEO) put("texture_size", options.texture)
             put("seed", options.seed)
         } else {
             put(
@@ -275,7 +413,10 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
 internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
     require(remote.isNotBlank() && doc.str("id") == remote)
     if (engine?.cloud == false) require(doc.str("operation") == operation)
-    if (engine?.cloud == true && "model" in doc) require(doc.str("model") == engine.modelId)
+    if (engine != null && "model" in doc) {
+        val expected = if (engine.cloud) engine.modelId else engine.modelId.ifBlank { DEFAULT_LOCAL_MESH_MODEL }
+        require(doc.str("model") == expected)
+    }
     val state = doc.str("status")
     val pct = doc.str("progress").toIntOrNull()?.coerceIn(0, 100)
     val localMessage = if (engine?.cloud == false) doc.str("message").filterNot { it.isISOControl() }.trim().take(150) else ""
@@ -308,6 +449,8 @@ internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
             }
         )
         else -> error("Unknown 3D job state")
+    }.let { updated ->
+        if (photoFailures == 0 && !checkingPhoto) updated else updated.copy(photoFailures = 0, checkingPhoto = false)
     }
 }
 
@@ -318,6 +461,8 @@ internal fun MeshRecord.stopTracking(): MeshRecord = when {
         val service = if (engine.tripo) "Tripo" else "OpenRouter"
         copy(pauseAfterSubmit = true, status = "Stopping tracking after $service returns the task ID")
     }
+    imageShortcut && phase == "queued" && remote.isBlank() -> copy(phase = "stopped", status = "Cancelled before sending.")
+    imageShortcut && phase == "downloading" -> copy(phase = "paused", status = "Download paused. Resume to save the model.")
     remote.isBlank() -> copy(phase = "stopped", status = "Tracking stopped. Remote work may continue.")
     else -> copy(phase = "paused", status = "Tracking stopped. Remote work may continue.")
 }
@@ -335,6 +480,7 @@ internal fun MeshRecord.disabledBeforeUpload(): MeshRecord {
     check(phase == "sending" && engine?.tripo == false)
     // Gateway reserves the request UUID before dispatch. It is not an accepted job ID yet.
     check(remote.isEmpty() || (!engine.cloud && remote == id))
+    if (imageShortcut) return copy(phase = "queued", remote = "", pauseAfterSubmit = false).holdPhoto()
     return copy(phase = "unsent", remote = "", pauseAfterSubmit = false, status = "Not sent. Enable 3D Studio and retry.")
 }
 
@@ -373,6 +519,14 @@ internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
     check(!reviewed.tripo && !current.tripo && current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
     check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
     check(options.validFor(current, operation)) { "3D · The engine limits changed. Review your settings before sending." }
+    if (imageShortcut) {
+        check(!current.cloud && current.idleSwitch && current.modelId == reviewed.modelId) {
+            "3D · The Gateway or model changed. Reopen 3D Studio to check the connection."
+        }
+    }
+    if (!current.cloud && reviewed.modelId.isNotBlank()) {
+        check(current.modelId == reviewed.modelId) { "3D · The selected Gateway model changed. Refresh and select it again." }
+    }
     if (current.cloud) {
         check(current.modelId == reviewed.modelId) { "3D · The selected model changed. Review it before sending." }
         check(current.price(refs).isNotEmpty() && reviewed.price(refs).isNotEmpty() && current.price(refs).toBigDecimal().compareTo(reviewed.price(refs).toBigDecimal()) == 0) {
@@ -399,7 +553,7 @@ internal fun meshReceipt(operation: String, metadata: JsonObject): String {
     val localModel = operation == "generate" || operation == "smoke"
     return buildList {
         add("Windows Gateway")
-        add(if (localModel) "TRELLIS.2" else ("Blender " + field("blender")).trim())
+        add(if (localModel) meshPackNames[field("model")] ?: "TRELLIS.2" else ("Blender " + field("blender")).trim())
         add(field("renderer"))
         add(field("method"))
         add(field("device"))

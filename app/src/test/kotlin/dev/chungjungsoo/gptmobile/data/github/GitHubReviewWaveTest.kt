@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -34,6 +35,23 @@ class GitHubReviewWaveTest {
             )
         }
     )
+
+    @Test fun settledOutputLimitsCanDeferOnlyAnIntermediateInterpretation() {
+        val limit = ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true)
+        assertTrue(GitHubReviewWave.settledNoteLimit(limit))
+        assertTrue(GitHubReviewWave.settledNoteLimit(limit.copy(errorCode = "MAX_TOKENS", taskOutcome = "PARTIAL")))
+        assertFalse(GitHubReviewWave.settledNoteLimit(null))
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(transportComplete = false)))
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(errorCode = "OUTPUT_CONTINUATION_NO_PROGRESS")))
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(errorCode = "PERMISSION_DENIED")))
+        for (state in listOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED")) {
+            assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(taskOutcome = state)))
+        }
+        for (key in listOf("requires_reconciliation", "user_input_required", "resume_requires_time_grant")) {
+            assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(failureDetails = buildJsonObject { put(key, true) })))
+        }
+        assertFalse(GitHubReviewWave.settledNoteLimit(limit.copy(failureDetails = buildJsonObject { put("resume_allowed", false) })))
+    }
 
     @Test fun knownBaseAndHeadReadsShareOneBoundedDispatchWithoutCrossingConnections() {
         val first = read("head", head)
@@ -213,5 +231,49 @@ class GitHubReviewWaveTest {
         assertTrue(GitHubReviewWave.needsSynthesis(exchanges, linkedMapOf("source" to source, "ci" to ci)))
         assertTrue(GitHubReviewWave.needsSynthesis(emptyList(), linkedMapOf("source" to source, "ci" to ci)))
         assertFalse(GitHubReviewWave.needsSynthesis(listOf(AgentToolExchange(listOf(proof), emptyList())), mapOf("ci" to ci)))
+    }
+
+    @Test fun unreadChangedSourceContinuesWithinTheEffortAndTimeOfTheRun() {
+        val planned = listOf(read(GitHubReviewWave.CALL_PREFIX + "base", base), read(GitHubReviewWave.CALL_PREFIX + "head", head))
+        fun following(effort: IntelligenceEffort?, used: Int, millis: Long? = 900_000, calls: List<ProviderEvent.ToolCall> = planned) = GitHubReviewWave.following(calls, effort, used, millis)
+        assertEquals(planned, following(IntelligenceEffort.PRO, 0))
+        assertEquals(planned, following(IntelligenceEffort.PRO, 5))
+        assertTrue(following(IntelligenceEffort.PRO, 6).isEmpty())
+        assertTrue(following(IntelligenceEffort.FAST, 0).isEmpty())
+        assertTrue(following(null, 0).isEmpty())
+        assertTrue("The written review needs its time", following(IntelligenceEffort.PRO, 0, GitHubReviewWave.ANSWER_RESERVE_MILLIS).isEmpty())
+        assertTrue("Only planned source reads continue by themselves", following(IntelligenceEffort.PRO, 0, calls = planned + read("model-call", head)).isEmpty())
+        assertEquals(planned, following(IntelligenceEffort.ULTRA, 9, millis = null))
+    }
+
+    @Test fun deferredWaveWarningsSurviveRepeatedAndOversizedNotes() {
+        val repeated = "src/Reader.kt: inspect the retained retry observation."
+        val notes = listOf(GitHubReviewWave.DEFERRED_NOTE, repeated) +
+            (1..8).map { "distinct note $it " + "x".repeat(4_000) } +
+            List(10) { repeated } + GitHubReviewWave.DEFERRED_NOTE
+        for (more in listOf(true, false)) {
+            val instruction = GitHubReviewWave.instruction(more, notes)
+            assertTrue(instruction.contains("2 intermediate assessment(s) were incomplete"))
+            assertTrue(instruction.contains(GitHubReviewWave.DEFERRED_NOTE))
+            assertEquals(1, Regex(Regex.escape(repeated)).findAll(instruction).count())
+            assertTrue(instruction.contains("distinct earlier note(s) omitted"))
+            assertTrue(instruction.contains("distinct note 8"))
+            assertFalse(instruction.contains("distinct note 1 "))
+            assertTrue(instruction.length < 20_000)
+        }
+        val unicode = requireNotNull(GitHubReviewWave.note("🧪".repeat(3_000)))
+        assertTrue(unicode.length <= 4_000)
+        assertFalse(unicode.dropLast(1).last().isHighSurrogate())
+    }
+
+    @Test fun earlierNotesReachTheLastWaveAndStayBounded() {
+        assertEquals(null, GitHubReviewWave.note("  "))
+        val notes = (1..8).map { index -> requireNotNull(GitHubReviewWave.note("note $index " + "x".repeat(9_000))) }
+        val last = GitHubReviewWave.instruction(moreFollows = false, notes = notes)
+        assertTrue("note 8 " in last && "last source wave" in last)
+        assertFalse("note 1 " in last)
+        assertTrue(last.length < 20_000)
+        assertEquals("", GitHubReviewWave.instruction(moreFollows = false, notes = emptyList()))
+        assertTrue(GitHubReviewWave.NOTES_INSTRUCTION in GitHubReviewWave.instruction(moreFollows = true, notes = emptyList()))
     }
 }

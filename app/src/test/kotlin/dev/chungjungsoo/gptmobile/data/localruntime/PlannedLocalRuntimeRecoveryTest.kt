@@ -32,7 +32,9 @@ class PlannedLocalRuntimeRecoveryTest {
 
     private class Fixture(scope: CoroutineScope) {
         var available = 3L * 1024 * 1024 * 1024
-        var features = AppFeatureSettings()
+
+        // These cases start after the user has turned on the Local Models plugin.
+        var features = AppFeatureSettings(localModelsEnabled = true)
         val native = FakeLocalRuntime()
         val nativeState = MutableStateFlow(LocalRuntimeState())
         var memoryAfterUnload: Long? = null
@@ -67,13 +69,13 @@ class PlannedLocalRuntimeRecoveryTest {
     @Test fun rejectedLoadRecoversAfterReserveResetWithoutChangingTheContext() = runTest {
         val fixture = Fixture(backgroundScope)
         val spec = spec()
-        fixture.features = AppFeatureSettings(localMemoryReserveMb = 4096)
+        fixture.features = AppFeatureSettings(localModelsEnabled = true, localMemoryReserveMb = 4096)
         val failure = runCatching { fixture.runtime.loadEngine(spec) }.exceptionOrNull()
         assertTrue(failure is LocalMemoryAdmissionException)
         assertTrue(failure?.message.orEmpty().contains("nativeLoadAttempted=false"))
         assertTrue(fixture.native.loadEngineCalls.isEmpty())
         assertEquals("FAILED", fixture.runtime.state.value.lifecycle)
-        fixture.features = AppFeatureSettings(localMemoryReserveMb = 768)
+        fixture.features = AppFeatureSettings(localModelsEnabled = true, localMemoryReserveMb = 768)
         fixture.runtime.loadEngine(spec)
         assertEquals(1, fixture.native.loadEngineCalls.size)
         assertEquals(1024, fixture.runtime.loadedEngineSpec()?.maxTokens)

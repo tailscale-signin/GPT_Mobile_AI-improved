@@ -80,6 +80,9 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         val capturedActive = profiles.singleOrNull { it.uid == active.uid }
         val gateways = profiles.filter { it.enabled && it.compatibleType == ClientType.LLAMA && GatewayChatProfilePolicy.configured(it) && knownGateways.remembered(it) }.map { it.uid }.toSet()
         val runtimes = mutableMapOf<String, RetrievalRuntime>()
+        // Only web search reserves queries. File and page plugins still share
+        // the same durable cost and page limits, regardless of attachment order.
+        val webQueries = policies[ToolPluginId.WEB_SEARCH]?.let { RetrievalLimits.forEffort(effort, it.config).queries }
         val sharedSlots = policies.values
             .map { policy -> RetrievalLimits.forEffort(effort, policy.config).slots }
             .minOrNull() ?: 1
@@ -99,7 +102,7 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             val config = policy.config
             val effortLimits = RetrievalLimits.forEffort(effort, config)
             val limits = if (plugin == ToolPluginId.WEB_SEARCH && webPageCeiling != null) effortLimits.copy(pages = minOf(effortLimits.pages, webPageCeiling)) else effortLimits
-            val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, limits.queries)
+            val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, webQueries ?: limits.queries)
             val routes = RetrievalProfileResolver.routes(config.defaultProfile, config.fallbackProfile, active.uid, profiles, gateways)
             val hasHelperRoutes = routes.any { it.available }
             var comparisonStatus = "SOURCE_GRANTS_CAPTURED"

@@ -279,6 +279,22 @@ class ToolArgumentDiagnosticsTest {
         }
     }
 
+    @Test fun documentCorrectionPreservesIdentityAndNeverGuessesAMissingDigest() {
+        val schema = Json.parseToJsonElement("""{"type":"object","properties":{"url":{"type":"string"},"expectedDocumentSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}""") as JsonObject
+        fun proposal(hash: String): JsonObject {
+            val args = buildJsonObject {
+                put("url", "https://example.invalid/file")
+                put("expectedDocumentSha256", hash)
+            }
+            val result = ToolArgumentValidator.rejection("read", "read_url", args, schema)
+            assertFalse(result.dispatched)
+            return (result.content as ToolResultContent.Json).value as JsonObject
+        }
+        val recipe = proposal("AB".repeat(32)).getValue("correction_call") as JsonObject
+        assertEquals(JsonPrimitive("ab".repeat(32)), (recipe["arguments"] as JsonObject)["expectedDocumentSha256"])
+        assertFalse("correction_call" in proposal("missing"))
+    }
+
     @Test fun readerCorrectionPreservesFiltersAndUnknownKeysStayPrivateInReports() {
         val schema = Json.parseToJsonElement("""{"type":"object","properties":{"url":{"type":"string"},"includeLinks":{"type":"boolean"},"excludeDomains":{"type":"array","items":{"type":"string"}}},"required":["url"],"additionalProperties":false}""") as JsonObject
         val args = Json.parseToJsonElement("""{"url":"https://example.invalid","include_links":"true","excludeDomains":["example.org"]}""") as JsonObject

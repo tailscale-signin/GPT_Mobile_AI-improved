@@ -484,7 +484,7 @@ class InferenceCapabilities:
                                      modelLoaded=False, modelState='UNAVAILABLE')
             raise error
         state = model_state(selected)
-        if state in {'UNLOADED', 'LOADING', 'SLEEPING'}:
+        if state in {'UNLOADED', 'LOADING', 'SLEEPING', 'FAILED'}:
             self._not_loaded(state)
         if route['provider_kind'] == 'OLLAMA':
             props = self._json('POST', root + '/api/show', body={'model': model, 'verbose': False}, deadline_at=deadline_at)
@@ -595,7 +595,9 @@ class InferenceCapabilities:
         # callers that have not admitted a job can still surface the host action.
         error.retryable = True
         error.observation = dict(failure('model_loading' if loading else 'model_not_loaded', 'selected_model'),
-                                 modelAdvertised=True, modelLoaded=False, modelState=state)
+                                 modelAdvertised=True, modelLoaded=False, modelState=state, retryable=True)
+        if state == 'FAILED':
+            error.observation.update(reasonCode='MODEL_LOAD_FAILED', failureCategory='model_load_failed')
         raise error
 
     @staticmethod

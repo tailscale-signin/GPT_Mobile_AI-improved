@@ -187,6 +187,9 @@ class ServiceState:
         runtime.gateway_draining = False
         runtime.gateway_durable_queue_installed = True
         runtime.gateway_max_queued = self.max_queued
+        from v14.model_lifecycle import ModelResidency, transient_preparation
+        residency = ModelResidency()
+        runtime.gateway_model_residency = residency
         original = runtime.process_chat_payload
         def bounded(payload, cancel_event=None, progress_callback=None, hard_cancel_event=None):
             key = uuid.uuid4().hex
@@ -283,8 +286,7 @@ class ServiceState:
                 for signal in (cancel_event, hard_cancel_event):
                     if signal is not None:
                         signal.set()
-            timer = None
-            try:
+            def queued_rejection():
                 if durable:
                     from v14.conversations import fingerprint
                     if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
@@ -297,6 +299,70 @@ class ServiceState:
                             return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued job no longer owns this generation'}}
                         if retained.get('cancellation_requested') or retained.get('status') in {'cancelled', 'canceled'}:
                             return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
+                    if time.time() >= durable['deadline']:
+                        return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'The accepted job expired before dispatch'}}
+
+            def validate_switch():
+                # A wait or a backend probe may outlive this grant or generation.
+                nonlocal rejection
+                rejection = queued_rejection()
+                if rejection:
+                    raise InterruptedError('Queued job lost admission before model switch.')
+                if allocation is not None and allocation[0] == 'ollama':
+                    from v14.execution_binding import configured_route
+                    if configured_route(runtime, 'OLLAMA')['runtime_config_revision'] != allocation[2]:
+                        raise InterruptedError('Ollama changed before model switch.')
+
+            rejection = allocation = None
+            timer = None
+            leased = False
+            workload = None
+            try:
+                provider = str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or
+                               os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
+                preparation = getattr(runtime, 'gateway_model_preparation', None)
+                if preparation is not None and provider in ('LLAMA', 'OLLAMA') and isinstance(payload, dict):
+                    model = payload.get('model')
+                    if not isinstance(model, str) or not model:
+                        return 400, {'error': {'code': 'invalid_model', 'message': 'Select a model before starting.'}}
+                    from v14.model_lifecycle import workload_residency, WorkloadSwitchError, text_workload
+                    try:
+                        validate_switch()
+                        allocation = text_workload(runtime, model)
+                        if allocation is not None:
+                            lease = workload_residency(runtime).hold(allocation, expires,
+                                lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining,
+                                validate=validate_switch, wait_for_renderer=True)
+                            lease.__enter__()
+                            workload = lease
+                    except (WorkloadSwitchError, InterruptedError) as error:
+                        if rejection:
+                            return rejection
+                        if hard_cancel_event is not None and hard_cancel_event.is_set():
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before model loading.'}}
+                        if time.monotonic() >= expires:
+                            return 504, {'error': {'code': 'queue_deadline_exceeded',
+                                                   'message': 'The job expired while waiting for the active model.'}}
+                        return 503, {'error': {'code': 'workload_switch_wait', 'message': str(error)},
+                                     '_gateway_deferred': bool(self.draining and durable)}
+                if preparation is not None and provider == 'LLAMA' and isinstance(payload, dict):
+                    leased = residency.acquire(model, expires,
+                        lambda: hard_cancel_event is not None and hard_cancel_event.is_set(), lambda: self.draining)
+                    if not leased:
+                        return 503 if self.draining else 504, {'error': {'code': 'model_residency_wait_ended',
+                            'message': 'Model preparation was interrupted before dispatch.'}, '_gateway_deferred': bool(self.draining and durable)}
+                    if not durable:
+                        from v14.queued_model_readiness import await_queued_model
+                        outcome = await_queued_model(runtime, key, model, None, time.time() + remaining,
+                            authorized=lambda _: True, draining=lambda: self.draining, cancelled=hard_cancel_event,
+                            expires_at=expires, preparation=transient_preparation(runtime))
+                        if outcome is not None:
+                            return outcome
+                if durable:
+                    from v14.conversations import fingerprint
+                    rejection = queued_rejection()
+                    if rejection:
+                        return rejection
                     # Model preparation is owned by the accepted Gateway job.
                     # No Android connection is required once this job is durable.
                     from v14.queued_model_readiness import await_queued_model
@@ -355,7 +421,9 @@ class ServiceState:
                 timer.start()
                 if exclusive is None:
                     return original(payload, cancel_event, progress_callback, hard_cancel_event)
-                from v14.exclusive_contract import physical_observer
+                from v14.exclusive_contract import physical_observer, reasoning_ledger
+                from v14.reasoning_policy import ReasoningLedger, ReasoningLimitError, run_text, needs_review
+                from v14.execution_binding import ExecutionBindingError
                 def persist_observation(kind, observation):
                     if not self.authorized(durable['principal']):
                         raise PermissionError('Exclusive execution authority was revoked')
@@ -373,9 +441,11 @@ class ServiceState:
                                 raise ValueError('Exclusive invocation budget exhausted')
                             records.append(observation)
                         elif kind == 'response':
-                            if not records or records[-1].get('state') != 'DISPATCH_RESERVED':
+                            matching = [row for row in records if row.get('invocation_id') == observation.get('invocation_id')
+                                        and row.get('state') == 'DISPATCH_RESERVED']
+                            if len(matching) != 1:
                                 raise ValueError('No matching exclusive invocation')
-                            records[-1].update(observation)
+                            matching[0].update(observation)
                         elif kind in {'tool_begin', 'tool_result'}:
                             receipts = list(current.get('exclusive_tool_receipts') or [])
                             if kind == 'tool_begin':
@@ -394,7 +464,7 @@ class ServiceState:
                             current['exclusive_verifications'] = reviews + [observation]
                         elif kind == 'agent':
                             agents = list(current.get('exclusive_agent_receipts') or [])
-                            if len(agents) >= 2:
+                            if len(agents) >= {'ultra': 16, 'pro': 5}.get(exclusive['level'], 1):
                                 raise ValueError('Exclusive specialist budget exhausted')
                             current['exclusive_agent_receipts'] = agents + [observation]
                         else:
@@ -418,6 +488,8 @@ class ServiceState:
                                 current['exclusive_agent_receipts'] = previous_agents
                             raise
                 marker = physical_observer.set((exclusive, persist_observation))
+                ledger_marker = reasoning_ledger.set(ReasoningLedger(exclusive['level'],
+                    (runtime.job_registry.get(job_id) or {}).get('model_invocations') or []))
                 try:
                     if exclusive['version'] == 3:
                         from v14.actions import current_gateway_job_id
@@ -445,6 +517,29 @@ class ServiceState:
                                 status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                         except ExecutionBindingError as error:
                             return error.status, {'error': error.error_payload()}
+                    elif (exclusive['version'] == 2 and ReasoningLedger(exclusive['level']).policy.reviewers
+                          and needs_review(payload.get('messages', []))):
+                        try:
+                            from v14.exclusive_contract import load_text_checkpoint, save_text_checkpoint
+                            with runtime.job_registry_lock:
+                                current = dict(runtime.job_registry.get(job_id) or {})
+                            checkpoint = (journal.read(lambda db: load_text_checkpoint(db, current))
+                                          if current.get('reasoning_resume_checkpoint') else None)
+                            if current.get('reasoning_resume_checkpoint') and checkpoint is None:
+                                raise ValueError('The saved reasoning checkpoint is no longer valid')
+                            def save_checkpoint(result):
+                                with runtime.job_registry_lock:
+                                    current = runtime.job_registry.get(job_id) or {}
+                                    if current.get('generation') != admitted_generation or not self.authorized(durable['principal']):
+                                        raise InterruptedError()
+                                    save_text_checkpoint(journal, current, result)
+                            status, result = run_text(runtime, payload, exclusive, persist_observation,
+                                lambda: self.authorized(durable['principal']), cancel_event,
+                                hard_cancel_event, progress_callback, checkpoint, save_checkpoint)
+                        except InterruptedError:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Execution cancelled.'}}
+                        except ExecutionBindingError as error:
+                            return error.status, {'error': error.error_payload(stage='exclusive_execution')}
                     else:
                         status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                     if status == 200:
@@ -455,9 +550,17 @@ class ServiceState:
                             return 502, {'error': {'code': 'EXCLUSIVE_INFERENCE_UNVERIFIED',
                                                    'message': 'No physical model response was recorded.'}}
                     return status, result
+                except ReasoningLimitError:
+                    return 422, {'error': {'code': 'REASONING_BUDGET_EXHAUSTED',
+                                           'message': 'The reasoning allowance was exhausted before completion.'}}
                 finally:
+                    reasoning_ledger.reset(ledger_marker)
                     physical_observer.reset(marker)
             finally:
+                if leased:
+                    residency.release()
+                if workload is not None:
+                    workload.__exit__(None, None, None)
                 if timer is not None:
                     timer.cancel()
                 if expired.is_set():

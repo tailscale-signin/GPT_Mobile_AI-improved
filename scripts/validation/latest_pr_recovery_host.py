@@ -44,9 +44,28 @@ def main():
         digest_port.write_text("package dev.chungjungsoo.gptmobile.data.github\nimport dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8\ninternal object GitHubEvidenceBook {\n" + declaration + "\n}\n")
         catalog = ROOT / G / "GitHubVerificationCatalog.kt"
         text = catalog.read_text()
-        selection = text[text.index("    fun claimSelection("):text.index("    fun kind(row:", text.index("    fun claimSelection("))]
+        family = ROOT / G / "GitHubOperationFamily.kt"
+        family_source = family.read_text()
+        family_method = family_source[family_source.index("internal fun String.githubOperationFamily("):family_source.index("internal fun String.isGatewayRepositoryTool(")]
+
+        # Multi-criterion corrections still carry the authoritative review endpoints.
+        # Compile the same compact selector, including its real identity and fact filters.
+        def section(start, stop):
+            offset = text.index(start)
+            return text[offset:text.index(stop, offset)]
+
+        selection = (
+            section("    private val required =", "    private val internal =") +
+            section("    enum class Kind ", "    data class Reservation(") +
+            section("    fun claimSelection(", "    /** A retained view") +
+            section("    fun identity(row:", "    private fun score(") +
+            section("    private fun required(path:", "    fun select(catalog:")
+        )
         selection_port = temp / "ClaimSelection.kt"
-        selection_port.write_text("package dev.chungjungsoo.gptmobile.data.github\ninternal object GitHubVerificationCatalog {\n" + selection + "}\n")
+        selection_port.write_text(
+            text[:text.index("/** Select relevant evidence")] + family_method +
+            "internal object GitHubVerificationCatalog {\n" + selection + "}\n"
+        )
         ports = {
             "AndroidContext.kt": "package android.content\nopen class Context { open val noBackupFilesDir: java.io.File get() = error(\"Android context unavailable\") }\n",
             "Hilt.kt": "package dagger.hilt.android.qualifiers\nannotation class ApplicationContext\n",
@@ -64,7 +83,7 @@ def main():
             output = subprocess.check_output(["java", "-Xmx256m", "-cp", str(jar) + os.pathsep + cp, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.github." + test], text=True)
             print(output, end="")
             results.append({"test": test, "compiler_inputs": {p.name: sha(p) for p in extra}, "boundary": port or "none", "output": output.strip(), "sources": {str(p): sha(ROOT / p) for p in sources}})
-    receipt = {"scope": "Scoped host JVM tests. Digest and claim selection declarations are extracted from source. Android/DI/vault types are ports. File storage uses the directory constructor without Android encryption. Full app, network and device integration remain unqualified.", "results": results, "dependency_manifest": str(DEPENDENCIES.relative_to(ROOT)), "evidence_book_sha256": sha(book), "digest_declaration": declaration}
+    receipt = {"scope": "Scoped host JVM tests. Digest and claim selection declarations are extracted from source. Android/DI/vault types are ports. File storage uses the directory constructor without Android encryption. Full app, network and device integration remain unqualified.", "results": results, "dependency_manifest": str(DEPENDENCIES.relative_to(ROOT)), "catalog_sha256": sha(catalog), "operation_family_sha256": sha(family), "evidence_book_sha256": sha(book), "digest_declaration": declaration}
     if args.receipt:
         args.receipt.parent.mkdir(parents=True, exist_ok=True)
         args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")

@@ -136,7 +136,7 @@ public partial class MainWindow
         return Ui.Card(new Expander { Header = "Nexus Link   ·   Unreal Engine", Content = panel });
     }
 
-    private UIElement MeshDownloadsPanel(int view, Func<Task> refresh)
+    private UIElement MeshDownloadsPanel(int view, Func<Task> refresh, Func<JsonObject, Task<JsonObject>> send)
     {
         var list = new StackPanel();
         var status = Ui.Text("", 14, "MutedBrush");
@@ -199,7 +199,7 @@ public partial class MainWindow
                     watch.Expect(id);
                     request["model"] = id;
                 }
-                var data = await Call("gateway-3d-studio", request);
+                var data = await send(request);
                 if (!VisiblePanel()) return;
                 var rows = watch.Receive(data);
                 all.IsEnabled = !watch.Active && rows.Length == 4 && rows.Any(row => !RenderStudio.MeshTested(row));
@@ -273,6 +273,75 @@ public partial class MainWindow
         panel.Collapsed += (_, e) => { if (e.OriginalSource == panel) timer.Stop(); };
         panel.Unloaded += (_, _) => timer.Stop();
         return Ui.Card(panel);
+    }
+
+    // Exercise the actual WPF controls during installer smoke without issuing a real setup command.
+    private async Task CheckMeshDownloadControls()
+    {
+        if (!captureMode) throw new InvalidOperationException("Download fixtures require UI smoke mode.");
+        string[] keys = [RenderStudio.Trellis, RenderStudio.Hi3D, RenderStudio.Refinement, RenderStudio.Geometry];
+        var sent = new List<(string, string)>();
+        var polled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<JsonObject> Reply(JsonObject request)
+        {
+            var action = request.Text("action");
+            var model = request.Text("model", "");
+            if (action == "bundles")
+            {
+                if (sent.Count > 0) polled.TrySetResult();
+            }
+            else sent.Add((action, model));
+            var catalog = new JsonArray();
+            foreach (var key in keys)
+            {
+                bool running = action == "setup" && (model == key || (model == "all" && key == keys[0]));
+                catalog.Add(new JsonObject
+                {
+                    ["id"] = key, ["name"] = key, ["downloadGB"] = 1,
+                    ["state"] = running ? "installing" : action == "pause-setup" && model == key ? "paused" : "available",
+                    ["progress"] = running ? new JsonObject { ["phase"] = "downloading", ["totalBytes"] = 100, ["downloadedBytes"] = 25 } : null
+                });
+            }
+            return Task.FromResult(new JsonObject { ["schemaVersion"] = 1, ["catalog"] = catalog });
+        }
+
+        var fixture = MeshDownloadsPanel(epoch, () => Task.CompletedTask, Reply);
+        void Click(string name, string operation, string model)
+        {
+            UpdateLayout();
+            var button = Ui.Descendants<Button>(fixture).Single(b =>
+                AutomationProperties.GetName(b).StartsWith(name, StringComparison.Ordinal));
+            if (!button.IsVisible || !button.IsEnabled || !button.IsHitTestVisible || button.ActualWidth <= 0)
+                throw new InvalidOperationException("Unavailable 3D download button: " + name);
+            int count = sent.Count;
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (sent.Count != count + 1 || sent[^1] != (operation, model))
+                throw new InvalidOperationException("Incorrect 3D download command: " + name);
+        }
+
+        page.Children.Add(fixture);
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            UpdateLayout();
+            var panel = Ui.Descendants<Expander>(fixture).First();
+            panel.IsExpanded = true;
+            foreach (var key in keys)
+            {
+                Click("Install and test " + key, "setup", key);
+                UpdateLayout();
+                if (!Ui.Descendants<ProgressBar>(fixture).Any(meter => meter.IsVisible && meter.Value == 25))
+                    throw new InvalidOperationException("Missing 3D download progress.");
+                Click("Pause " + key, "pause-setup", key);
+            }
+            Click("Install all 4 and test", "setup", "all");
+            await polled.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            UpdateLayout();
+            if (sent.Count != 9 || Ui.Descendants<ProgressBar>(fixture).Any(meter => meter.IsVisible))
+                throw new InvalidOperationException("A 3D progress check repeated setup or retained stale progress.");
+            panel.IsExpanded = false;
+        }
+        finally { page.Children.Remove(fixture); }
     }
 
     private void BuildMeshStudio()
@@ -917,7 +986,7 @@ public partial class MainWindow
             };
             await LoadJobs();
         });
-        downloads.Children.Add(MeshDownloadsPanel(view, Refresh));
+        downloads.Children.Add(MeshDownloadsPanel(view, Refresh, request => Call("gateway-3d-studio", request)));
         Adjust();
         Run(Refresh);
     }

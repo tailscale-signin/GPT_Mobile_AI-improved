@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a5d83006276df0ac8a8a9ed5165d2b7f716837066dfdcb7f644a441f0d0a60f9",
+  "source_digest": "32a04c62a966b2c990c172d707aa8268f671578ccb566fbbaa83810fff83b438",
   "file_count": 4909,
-  "indexed_line_count": 898692,
+  "indexed_line_count": 898763,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 479,
-      "indexed_line_count": 146243
+      "indexed_line_count": 146314
     },
     {
       "id": "authentication_service",
@@ -31433,8 +31433,8 @@
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "726b2a0d1a3bcbaf7079cb4e6c31a0ed4b5c651945529ee645d12b029b177c43",
-      "indexed_lines": 955
+      "sha256": "9a5eedb4a83d73ef43fcbdba483d2ecf7f759d2c68136bdf8d03eea80f9ed4a1",
+      "indexed_lines": 1024
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",
@@ -31531,8 +31531,8 @@
       "path": "gateway/desktop/native/MainWindow.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e5e8ca050ab8028589571518a1b5e24a35bace532bde7b72e0b6f9017dcb57a6",
-      "indexed_lines": 700
+      "sha256": "45f3b619049d1adface205fb386f50817e7dda6c8f7ef3693371260e82811296",
+      "indexed_lines": 702
     },
     {
       "path": "gateway/desktop/native/Ui.cs",

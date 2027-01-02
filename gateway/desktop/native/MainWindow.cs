@@ -558,6 +558,8 @@ public partial class MainWindow : Window
                         throw new InvalidOperationException("3D Studio did not open from Marketplace.");
                     Ui.Capture(this, System.IO.Path.Combine(root, "native-3d-studio.png"));
                     CheckTurntableControls();
+                    phase = "3D model download controls and progress";
+                    await CheckMeshDownloadControls();
                     navigation["Marketplace"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await SettleSmokeReads(); UpdateLayout();
                     if (route != "Marketplace/Plugins")

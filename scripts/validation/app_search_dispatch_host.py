@@ -146,7 +146,9 @@ for path in (context / "sources").glob("*.kt"):
         shutil.copyfile(path, source / path.name)
 
 for name in [
-    "network/SearchEvidenceDispatch",
+    "network/SearchEvidenceDispatch", "agent/ReplayContentEncoding", "agent/tool/PrimaryReport", "repository/ReportEvidence",
+    "agent/tool/ResearchCrawlPlan", "research/ResearchAssignmentLedger", "research/SearchPerformanceBook",
+    "research/SearchPerformanceLearning", "research/SearchPerformanceRetention",
     "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ReadUrlOrigin", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
     "agent/DirectFactRoute", "agent/SafetyCriticalIntent", "agent/StatusAnswerPolicy", "agent/tool/CurrentTemperature",
     "agent/tool/PageClutter", "agent/tool/PublicSearchPage", "agent/tool/SearchEngineShare", "repository/SearchAnswerGuidance",
@@ -168,6 +170,8 @@ for name in [
     "github/GitHubOperationFamily"
 ]:
     whole(base + name + ".kt")
+path = base + "crawl/CrawlerReaders.kt"
+sliced(path, header("crawl") + block(read(path), "internal class CrawlerAcquisitionOnly :"))
 path = base + "agent/RequestedFinalOutput.kt"
 sliced(path, between(read(path), "package dev.chungjungsoo.gptmobile.data.agent", "    fun json()") +
        between(read(path), "    companion object {", "        fun fromJson(") + "    }\n}\n")
@@ -214,11 +218,10 @@ if args.negative_control:
     marker = "beforeSearchDispatch()"
     # Preserve the later reservation for shared-result enrichment. Only initial
     # admission is under test, with and without an active retrieval deadline.
-    boundary = unique_index(original, "            result.sharedResult &&")
-    initial, enrichment = original[:boundary], original[boundary:]
-    if initial.count(marker) != 2 or enrichment.count(marker) != 1:
+    initial = between(original, "    private suspend fun dispatchInitialSearch(", "    private data class PageReadPlan(")
+    if initial.count(marker) != 2 or original.count(marker) != 3:
         raise SystemExit("Negative control requires two initial calls and one shared-result reservation")
-    modified = initial.replace(marker, "Unit /* negative control: omitted preparation */") + enrichment
+    modified = original.replace(initial, initial.replace(marker, "Unit /* negative control: omitted preparation */"))
     (source / "AppAssistedSearch.kt").write_text(modified)
     manifest["negative_control"] = {"source_path": path, "mutation": "Omit the two initial-dispatch preparation invocations in the generated copy only", "original_sha256": digest(original.encode()), "compiled_sha256": digest(modified.encode())}
 test_path = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt"
@@ -303,6 +306,7 @@ class ToolTraceSession {
 """, "Original test mocks the trace; no trace/persistence behavior is asserted.")
 port("ApiBoundary.kt", "dto", """
 sealed class ApiState {
+    data class ProgressCheckpoint(val text: String, val modelAuthored: Boolean = false, val invocationId: String? = null, val progressId: String? = null): ApiState()
     data class Notice(val message: String, val persistent: Boolean = false): ApiState()
     data class ToolCall(val toolSequence: Int, val photos: List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList()): ApiState()
     data class Error(val message: String, val errorCode: String? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null): ApiState()
@@ -327,6 +331,7 @@ object ToolReportDiagnostics { fun reportCode(event: ToolEvent, result: AgentToo
 """, "Diagnostic sink and event aliases only; accepts only the exact nondispatched budget errors exercised here.")
 port("AgentBoundaries.kt", "agent", """
 import kotlin.coroutines.*
+suspend fun researchCaptureCachingAllowed(): Boolean = error("No search performance retention owner in this fixture")
 class ProviderToolInvocation
 class ProviderWireEvidence
 class ProgressDeadlineOutcome
@@ -391,7 +396,10 @@ port("PrivacyBoundary.kt", "privacy", """
 import kotlin.coroutines.*
 class UnverifiedServiceTransport: Exception() { companion object { const val CODE = "PRIVACY_SERVICE_UNVERIFIED" } }
 class PrivateTurn: AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<PrivateTurn>; fun validate(): Unit = error("Private turns are outside scope") }
-object PrivacyModeStore { fun requireUnprotectedTransport() {} }
+object PrivacyModeStore {
+    fun requireUnprotectedTransport() {}
+    fun active(): Boolean = error("No search performance retention owner in this fixture")
+}
 """, "No Android privacy state is installed; only in-process test fixtures execute. PrivateTurn fails if entered.")
 port("ToolBoundary.kt", "agent.tool", """
 import dev.chungjungsoo.gptmobile.data.agent.*
@@ -418,7 +426,12 @@ class GitHubReadValidation(reason: String, details: JsonObject) : IllegalArgumen
 object GitHubMcpIntentAdmission { fun rejection(intent: JsonObject, name: String, args: JsonObject): String? = error("MCP intent admission is outside scope") }
 object GitHubIntentAdmission { fun rejection(intent: JsonObject, name: String, args: JsonObject, deferRetainedTargets: Boolean = false): String? = error("GitHub is outside scope") }
 object GitHubChecklistBudget { fun ordinaryVerificationReserve(limit: Int, criteria: Int): Int = error("GitHub is outside scope") }
-object GitHubRepositoryStateStore { fun digest(text: String): String = dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8.observe(text).sha256 }
+object GitHubRepositoryStateStore {
+    fun digest(text: String): String = dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8.observe(text).sha256
+    suspend fun read(scope: String, key: String): JsonObject? = error("Encrypted storage is outside scope")
+    suspend fun write(scope: String, key: String, value: JsonObject): Unit = error("Encrypted storage is outside scope")
+    suspend fun remove(scope: String, key: String): Unit = error("Encrypted storage is outside scope")
+}
 data class GitHubRepositoryContext(val fullName: String)
 data class GitHubConversationContext(val connectionUid: String, val mainProfileUid: String, val repository: GitHubRepositoryContext, val ref: String, val commitSha: String)
 class GitHubDispatchAccounting { fun finish(result: AgentToolResult, mutation: Boolean): AgentToolResult = error("Graph is outside scope") }

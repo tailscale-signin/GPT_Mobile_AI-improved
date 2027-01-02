@@ -2817,6 +2817,11 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun shortPublicQuestionFindsUnpromptedWarningsPeersAndFans() {
         val task = "Is Hulk Hogan dead?"
+        val filler = "Orion Example died on Thursday. ".repeat(8)
+        val account = "A friend spoke with his assistant, who told him that recovery was going well."
+        val correction = "The representative denied that earlier report."
+        val short = AppAssistedSearch.pageExcerpt("Is Orion Example dead?", filler + account + " " + correction + " " + filler, 169, eventReactions = true)
+        assertTrue("The attribution and correction must survive context fitting", account in short && correction in short)
         // No speaker, source, theory or reaction is supplied to the search planner.
         for (effort in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))

@@ -3283,13 +3283,13 @@ internal object AppAssistedSearch {
         val passages = spans.map { scanned.substring(it.start, it.end) }
         val relevance = passages.map { evidenceRelevance(it, terms) }
         val statusSubject = PassageSelection.statusSubjectTerms(task)
-        val ranked = spans.indices.sortedByDescending { index ->
+        val scores = IntArray(spans.size) { index ->
             val linked = (maxOf(0, index - 2)..minOf(spans.lastIndex, index + 2)).any { relevance[it] > 0 }
             val context = if (maximum > 4000 && linked) ClaimEvidenceGraph.contextTopics(passages[index]).size else 0
-            val account = if (eventReactions && linked && PublicEventResearch.signals(passages[index]).isNotEmpty()) 16 else 0
+            val account = if (eventReactions && linked) PublicEventResearch.passageScore(passages[index]) else 0
             relevance[index] * 4 + context * 2 + account + PassageSelection.statusMaterialScore(passages[index], statusSubject)
         }
-        for (index in ranked) {
+        for (index in spans.indices.sortedByDescending { scores[it] }) {
             val before = selected.lower(index)
             val after = selected.higher(index)
             val added = spans[index].end - spans[index].start + gapLength(before, index) + gapLength(index, after) - gapLength(before, after)

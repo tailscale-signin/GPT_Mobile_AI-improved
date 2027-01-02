@@ -162,8 +162,8 @@ internal object PublicEventResearch {
     private val token = Regex("""[\p{L}\p{N}]{3,}""")
     private val boilerplate = setOf("the", "and", "who", "what", "how", "about", "was", "his", "her", "their", "did", "said", "after", "before", "with", "say", "from", "death", "died", "dead")
     private val signals = linkedMapOf(
-        "warning" to Regex("""(?i)\b(?:warn(?:ed|ing)?|predicted|radio (?:host|show)|podcast|rumou?rs?|denied|debunked|refuted|rebuttal|deathbed|might not make it)\b"""),
-        "peers" to Regex("""(?i)\b(?:friends?|co[- ]?workers?|colleagues?|teammates?|co-stars?|mentor|longtime manager|last conversation|former partner|paid tribute|tributes? poured in)\b"""),
+        "warning" to Regex("""(?i)\b(?:warn(?:ed|ing)?|predicted|radio (?:host|show)|podcast|rumou?rs?|denied|denies|debunk(?:ed|s)?|refut(?:ed|es)|rebuttal|deathbed|might not make it)\b"""),
+        "peers" to Regex("""(?i)\b(?:friends?|co[- ]?workers?|colleagues?|teammates?|co-stars?|mentor|longtime manager|last conversation|last spoke|spoke (?:to|with) (?:his|her|their) assistant|former partner|paid tribute|tributes? poured in)\b"""),
         "community" to Regex("""(?i)\b(?:fans?|supporters?|community|forums?|reddit|vigil|memorial|mourners|crowds?|speculat(?:ed|ion|ing))\b""")
     )
     private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
@@ -242,6 +242,16 @@ internal object PublicEventResearch {
             add(DISCUSSION)
             add(ORIGINAL)
         }
+    }
+
+    // Preserve what a person actually said or disputed when a short quotation
+    // competes with several full-name mentions in an obituary or headline.
+    private val attributed = Regex("""(?i)\b(?:heard (?:people|someone) say|told (?:him|her|them|me)|spoke (?:with|to)|last spoke|might not make it|warned|denied|denies|debunk(?:ed|s)?|refut(?:ed|es)|rebuttal)\b""")
+
+    fun passageScore(text: String): Int = when {
+        attributed.containsMatchIn(text) -> 32
+        signals.values.any { it.containsMatchIn(text) } -> 16
+        else -> 0
     }
 
     fun signals(text: String): Set<String> {

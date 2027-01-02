@@ -26,7 +26,7 @@ class ManagedMeshTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve(strict=True)
         self.enterContext(patch.dict(os.environ, GATEWAY_DESKTOP_ROOT=str(self.root)))
 
     def test_pinned_sources_and_complete_models(self):
@@ -89,9 +89,29 @@ class ManagedMeshTest(unittest.TestCase):
         for name in ('folder/../x', 'folder/C:x', '/x', 'folder\\x'):
             archive = self.root / 'bad.zip'
             with zipfile.ZipFile(archive, 'w') as f:
-                f.writestr(name, 'test')
-            with self.assertRaises(ValueError):
+                # ZipInfo sanitizes backslashes at construction on Windows.
+                # Write the original archive spelling on every host.
+                member = zipfile.ZipInfo(name)
+                member.filename = name
+                f.writestr(member, 'test')
+            with self.assertRaises(ValueError, msg=name):
                 mesh_setup.unpack(archive, self.root / 'out')
+            self.assertFalse((self.root / 'out').exists())
+
+    def test_normalized_member_is_rejected_before_extraction(self):
+        archive = self.root / 'normalized.zip'
+        with zipfile.ZipFile(archive, 'w') as bundle:
+            member = zipfile.ZipInfo()
+            member.filename = r'folder\model.bin'
+            bundle.writestr(member, 'test')
+        with zipfile.ZipFile(archive) as bundle:
+            # Reproduce the Windows distinction between archive and native names.
+            entry = bundle.infolist()[0]
+            self.assertEqual(entry.orig_filename, r'folder\model.bin')
+            entry.filename = 'folder/model.bin'
+            with patch.object(zipfile, 'ZipFile', return_value=bundle), self.assertRaises(ValueError):
+                mesh_setup.unpack(archive, self.root / 'stage')
+        self.assertFalse((self.root / 'stage').exists())
 
     def test_access_gate_and_no_redirect_token(self):
         client = httpx.Client

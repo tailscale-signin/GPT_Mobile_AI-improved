@@ -46,6 +46,10 @@ def unpack(archive, destination, *, single=None):
             raise ValueError('Unexpected archive size.')
         folder = None
         for entry in files:
+            # zipfile normalizes Windows separators and trims NUL suffixes.
+            # Validate the actual member name before using any rewritten path.
+            if entry.orig_filename != entry.filename:
+                raise ValueError('Invalid source path.')
             path = PurePosixPath(entry.filename)
             if (path.is_absolute() or '..' in path.parts or not path.parts or '\\' in entry.filename
                     or ':' in entry.filename or stat.S_ISLNK(entry.external_attr >> 16)):

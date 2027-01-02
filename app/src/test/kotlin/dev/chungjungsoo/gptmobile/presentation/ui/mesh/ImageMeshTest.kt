@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
 import dev.chungjungsoo.gptmobile.studio.mesh.PHOTO_WATCH_WINDOWS
 import dev.chungjungsoo.gptmobile.studio.mesh.afterFailure
 import dev.chungjungsoo.gptmobile.studio.mesh.allowSubmission
@@ -32,12 +33,16 @@ import dev.chungjungsoo.gptmobile.studio.mesh.reconcile
 import dev.chungjungsoo.gptmobile.studio.mesh.reconnectingPhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.stopTracking
 import dev.chungjungsoo.gptmobile.studio.mesh.str
+import java.io.File
 import java.nio.IntBuffer
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,6 +63,28 @@ class ImageMeshTest {
         imageShortcut = true,
         tripoSources = listOf(source)
     )
+
+    @Test
+    fun photoComparisonReusesOnlySmallUnchangedPreviewsUntilCleared() = runBlocking {
+        val file = File.createTempFile("inline-comparison", ".glb")
+        try {
+            file.writeBytes(OrbitSample.glb())
+            val cache = MeshPreviewCache()
+            val first = cache.open(file)
+            assertTrue(cache.populated)
+            assertSame(first, cache.open(file))
+            cache.clear()
+            assertFalse(cache.populated)
+            val reopened = cache.open(file)
+            assertNotSame(first, reopened)
+            val tiny = MeshPreviewCache(budget = 64)
+            assertNotSame(tiny.open(file), tiny.open(file))
+            file.writeBytes(byteArrayOf(1))
+            assertTrue(runCatching { cache.open(file) }.isFailure)
+        } finally {
+            file.delete()
+        }
+    }
 
     @Test
     fun conversionReplacesOnlyTheChosenCandidateAndKeepsItsScrollKey() {

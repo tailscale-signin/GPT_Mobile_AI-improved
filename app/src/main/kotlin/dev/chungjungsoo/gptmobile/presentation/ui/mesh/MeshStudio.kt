@@ -336,9 +336,21 @@ internal fun GatewayModelCard(
             }
             if (!expanded) original?.invoke()
             session.errorFor(row)?.let { Text(it, color = colors.error) }
-            // Retain only saveable controls across photo toggles. Release the GL surface and decoded asset.
+            // Keep only this card warm during a quick comparison. Changing cards, leaving chat or
+            // opening Studio drops the cache immediately. Photo always disposes the GL surface.
             if (ready) {
                 val controls = rememberSaveableStateHolder()
+                val cache = if (paired && !session.visible && (expanded || session.inlineModel == null)) {
+                    remember(row.id) { MeshPreviewCache() }
+                } else {
+                    null
+                }
+                if (!expanded && cache?.populated == true) {
+                    LaunchedEffect(cache) {
+                        kotlinx.coroutines.delay(15_000)
+                        cache.clear()
+                    }
+                }
                 if (expanded) {
                     session.store?.artifact(row)?.let { file ->
                         controls.SaveableStateProvider(row.id) {
@@ -347,6 +359,7 @@ internal fun GatewayModelCard(
                                 Modifier.fillMaxWidth().testTag("mesh.gateway.viewer"),
                                 compact = true,
                                 inlineTools = original != null,
+                                cache = cache,
                                 poster = poster
                             )
                         }

@@ -120,6 +120,7 @@ internal fun MeshViewer(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     inlineTools: Boolean = false,
+    cache: MeshPreviewCache? = null,
     poster: (@Composable () -> Unit)? = null
 ) {
     key(file.path) {
@@ -128,10 +129,10 @@ internal fun MeshViewer(
             val manager = context.getSystemService(ActivityManager::class.java)
             (manager?.deviceConfigurationInfo?.reqGlEsVersion ?: 0) >= 0x30000
         }
-        val result by produceState<Result<MeshPreview>?>(null, file, supported) {
+        val result by produceState<Result<MeshPreview>?>(null, file, supported, cache) {
             if (supported) {
                 value = try {
-                    Result.success(withContext(meshDecoder) { prepareMeshPreview(file) })
+                    Result.success(withContext(meshDecoder) { cache?.open(file) ?: prepareMeshPreview(file) })
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {

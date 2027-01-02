@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "43ee37e5afd0b580f3faeac1bd6720b686a4372adf7cc30b796b784761feefe7",
+  "source_digest": "ecd03e940438f5c26184d3cee5c07d4faf725a0df645e7e66d7ba22442726ed2",
   "file_count": 4912,
-  "indexed_line_count": 900380,
+  "indexed_line_count": 900423,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1041,
-      "indexed_line_count": 207204
+      "indexed_line_count": 207247
     },
     {
       "id": "accessibility_and_localization",
@@ -24545,8 +24545,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshStudio.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5ab76728cc6eba5d0cfe33a2a1042eb311749a67f56c8e7e0f487840c4bac555",
-      "indexed_lines": 1239
+      "sha256": "8d004cf4059a42ba2f3940d674483dcfea36feaaf7a73f9a2606d547841304ed",
+      "indexed_lines": 1252
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshTripoProfile.kt",
@@ -24566,15 +24566,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshViewer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fb58f29f92867acc3c4424a126114ef7c915e95719e325ff980e681d620cc276",
-      "indexed_lines": 754
+      "sha256": "97b1c9bbbca8cb2a3c8b6ee097d7eb512db163f4a2a766cd72ab49a94398cb87",
+      "indexed_lines": 755
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshViewerRenderer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "79377d9c415677edae66afb892d7d5399160f1b61f79ded396b472a175deb7d2",
-      "indexed_lines": 453
+      "sha256": "48489df7a3e6bdc6a09cc8f056d33592108449f32c5bb9463eb5796f299b62ae",
+      "indexed_lines": 482
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshWorkbench.kt",

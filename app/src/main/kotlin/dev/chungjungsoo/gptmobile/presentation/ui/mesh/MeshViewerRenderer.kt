@@ -65,6 +65,35 @@ internal data class MeshCamera(
 
 internal data class MeshPreview(val scene: GlbScene, val images: List<Bitmap>, val layout: GlbPreviewLayout)
 
+/** One card may reuse its CPU buffers for a quick comparison. Never retain a surface or GL context. */
+internal class MeshPreviewCache(private val budget: Long = 16L * 1024 * 1024) {
+    private class Entry(val file: File, val length: Long, val modified: Long, val preview: MeshPreview)
+
+    @Volatile
+    private var entry: Entry? = null
+    val populated: Boolean get() = entry != null
+
+    fun clear() {
+        entry = null
+    }
+
+    // Called on the serial decoder dispatcher. The library publishes a completed GLB by atomic rename.
+    suspend fun open(file: File): MeshPreview {
+        val length = file.length()
+        val modified = file.lastModified()
+        entry?.let {
+            if (length > 0 && modified > 0 && it.file == file && it.length == length && it.modified == modified) return it.preview
+        }
+        clear()
+        val preview = prepareMeshPreview(file)
+        val bytes = preview.images.sumOf { it.allocationByteCount.toLong() } +
+            preview.scene.parts.sumOf { it.vertices.capacity().toLong() * Float.SIZE_BYTES + it.indices.capacity().toLong() * Int.SIZE_BYTES }
+        coroutineContext.ensureActive()
+        if (bytes <= budget) entry = Entry(file, length, modified, preview)
+        return preview
+    }
+}
+
 /** Decode off the main and GL threads. Retain sampled images for EGL context restoration. */
 internal suspend fun prepareMeshPreview(file: File): MeshPreview {
     val scene = readGlbScene(file)

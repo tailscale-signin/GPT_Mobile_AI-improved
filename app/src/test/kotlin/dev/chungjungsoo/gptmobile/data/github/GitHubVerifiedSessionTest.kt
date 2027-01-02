@@ -1627,9 +1627,11 @@ class GitHubVerifiedSessionTest {
     private fun recordCriterionCorrection(request: JsonObject, batch: Int, primary: Collection<Int>, corrected: MutableSet<Int>): Boolean {
         if ("format_correction" !in request) return false
         assertEquals(batch, primary.last())
-        val id = request.getValue("requirements").jsonArray.single().jsonObject.getValue("id")
+        val targets = request.getValue("requirements").jsonArray.map { it.jsonObject.getValue("id") }
+        assertTrue(targets.size in 1..GitHubClaimBatches.REQUIREMENTS_PER_BATCH)
+        assertEquals(targets.size, targets.toSet().size)
         val slots = request.getValue("criterion_evidence").jsonArray
-        assertTrue(slots.isNotEmpty() && slots.all { it.jsonObject.getValue("requirement_id") == id })
+        assertEquals(targets.toSet(), slots.map { it.jsonObject.getValue("requirement_id") }.toSet())
         assertTrue("Only one targeted correction per batch", corrected.add(batch))
         return true
     }
@@ -3736,7 +3738,7 @@ class GitHubVerifiedSessionTest {
                 val catalog = Json.parseToJsonElement(prompt).jsonObject.getValue("catalog").jsonArray
                 assertTrue(catalog.size in 1 until 20)
                 assertEquals(JsonPrimitive(19), catalog.first().jsonObject.getValue("facts").jsonObject["/count"])
-                answer("""{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}""")
+                singleCriterionAnswer(prompt, """{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}""")
             }, {}, {}, { 1000 })
             assertEquals("PARTIAL", (gate.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed).taskOutcome)
             assertEquals(if (shrink) 0 else 1, extractions)

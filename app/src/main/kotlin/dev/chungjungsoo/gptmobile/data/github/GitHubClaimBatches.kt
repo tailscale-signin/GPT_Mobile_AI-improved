@@ -400,7 +400,19 @@ internal object GitHubClaimBatches {
                 put("format_correction", "The other criterion findings are retained. Address only the supplied missing criterion using exact catalog observations; map only its claims and acceptance groups. If evidence is insufficient, return an explicit not_measured claim. Do not repeat the entire report.")
             } else {
                 val offered = eligible.values.flatten().toSet()
-                put("catalog", JsonArray((payload.getValue("catalog") as JsonArray).filterIsInstance<JsonObject>().filter { it.string("receipt_id") in offered }))
+                val catalog = payload.getValue("catalog") as JsonArray
+                // The selected revisions and comparison endpoints remain authoritative on retries.
+                // Keep only compact mandatory facts for rows outside the target evidence slots.
+                val mandatory = GitHubVerificationCatalog.mandatory(catalog, payload["review_state"] as? JsonObject)
+                    .associateBy { it.string("receipt_id") }
+                val selected = catalog.filterIsInstance<JsonObject>().mapNotNull { row ->
+                    val id = row.string("receipt_id")
+                    if (id in offered) row else mandatory[id]
+                }
+                put("catalog", JsonArray(selected))
+                (payload["retained_receipts"] as? JsonPrimitive)?.intOrNull?.let { retained ->
+                    put("omitted_from_context", (retained - selected.size).coerceAtLeast(0))
+                }
                 put("format_correction", "Keep prior findings. For each supplied ID, map only exact observations from its own evidence slots or an explicit not_measured claim. Reuse a claim index only when it answers both criteria.")
             }
         }

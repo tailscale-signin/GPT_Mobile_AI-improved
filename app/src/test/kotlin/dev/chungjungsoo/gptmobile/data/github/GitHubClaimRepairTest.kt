@@ -209,6 +209,30 @@ class GitHubClaimRepairTest {
         assertEquals(result, GitHubClaimBatches.validate(result, ciGaps()))
     }
 
+    @Test fun multiCriterionRepairKeepsCompactComparisonEndpointsWithoutGrantingEvidenceSlots() = runBlocking {
+        val request = ciGaps().let {
+            it.copy(
+                payload = it.payload.replace(
+                    """"catalog":[""",
+                    """"review_state":{"comparison_receipt_ids":["first","last"]},"retained_receipts":10,"omitted_from_context":4,
+                    "catalog":[{"receipt_id":"first","trusted":true,"facts":{"/base_sha":"base","/page":1,"/unrelated":1}},
+                    {"receipt_id":"last","trusted":true,"facts":{"/head_sha":"head","/page":11}},"""
+                )
+            )
+        }
+        val harness = Harness(request)
+        val unrelated = """{"kind":"fact","receipt_id":"first","pointer":"/page","value":1}"""
+        val result = harness.collect { completed(if (it == 1) originalTargeted else mappedCi.replace(runFact, unrelated)) }
+        assertEquals(listOf(8, 3), harness.limits())
+        val retry = harness.prompts.last()
+        val rows = (retry.getValue("catalog") as JsonArray).map { it.jsonObject }
+        assertEquals(listOf("first", "last", "run", "job", "log"), rows.map { it.getValue("receipt_id").jsonPrimitive.content })
+        assertEquals(Json.parseToJsonElement("""{"/base_sha":"base","/page":1}"""), rows.first()["facts"])
+        assertEquals(Json.parseToJsonElement("""{"/head_sha":"head","/page":11}"""), rows[1]["facts"])
+        assertEquals(JsonPrimitive(5), retry["omitted_from_context"])
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"c":[1],"d":[2]}"""), result["requirement_claims"])
+    }
+
     @Test fun sevenPriorClaimsAndFifteenObservationsDoNotForceAnotherFullExtraction() = runBlocking {
         val prior = (1..7).map { """{"kind":"fact","receipt_id":"extra$it","pointer":"/id","value":$it}""" }
         val otherRows = (1..11).joinToString(",") { """{"receipt_id":"extra$it","trusted":true,"success":true,"facts":{"/id":$it}}""" }

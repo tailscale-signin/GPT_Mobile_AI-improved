@@ -97,6 +97,28 @@ class VerifiedImageDownloads(unittest.TestCase):
         self.assertEqual(error.exception.code, 'IMAGE_DOWNLOAD_CHANGED')
         self.assertEqual(self.target.read_bytes(), b'x' * len(self.payload))
 
+    def test_cached_component_rewrite_with_identical_stat_is_rejected(self):
+        self.target.write_bytes(self.payload)
+        before = self.target.lstat()
+        with self.target.open('rb') as stream:
+            handle = os.fstat(stream.fileno())
+        changed = b'x' * len(self.payload)
+        events = []
+
+        def rewrite(update):
+            events.append(update.progress['phase'])
+            if len(events) == 2:
+                self.target.write_bytes(changed)
+
+        # Both Windows clocks can return the original tick after an in-place edit.
+        with patch.object(Path, 'lstat', return_value=before), \
+             patch.object(os, 'fstat', return_value=handle), \
+             self.assertRaises(image_download.DownloadError) as error:
+            image_download.verified_download('https://unused', self.digest, self.target, rewrite)
+        self.assertEqual(error.exception.code, 'IMAGE_DOWNLOAD_CHANGED')
+        self.assertEqual(events[:2], ['verifying', 'verifying'])
+        self.assertEqual(self.target.read_bytes(), changed)
+
     def test_partial_replacement_after_hash_is_never_activated(self):
         partial = self.target.with_suffix('.partial')
         partial.write_bytes(self.payload)

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "bad5d69dfacf6400a52e915d6f8844fda58e7c5075b37621c6f4b292001b108d",
+  "source_digest": "ed59b9753ea4befb0ab1ed01592c17f2e12d46c3e027c2dbbf44d9b0f700fe2b",
   "file_count": 4913,
-  "indexed_line_count": 900750,
+  "indexed_line_count": 900756,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 479,
-      "indexed_line_count": 146506
+      "indexed_line_count": 146512
     },
     {
       "id": "authentication_service",
@@ -32896,8 +32896,8 @@
       "path": "gateway/v14/image_download.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "509d30c6aa10e80157b8c0cefe56182b43ec617fbd1c842ecc7ca835393365f0",
-      "indexed_lines": 250
+      "sha256": "0119ce942c72a91b37150366bc00f25c2a60e22d073ea2e4ad9c439b6b6860bd",
+      "indexed_lines": 256
     },
     {
       "path": "gateway/v14/image_jobs.py",

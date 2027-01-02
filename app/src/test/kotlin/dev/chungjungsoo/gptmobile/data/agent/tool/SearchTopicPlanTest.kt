@@ -9,6 +9,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchTopicPlanTest {
+    @Test fun generatedFiltersFitWithoutOverwritingUserBoundariesOrRejectingTheQuery() {
+        val exclusions = listOf("publisher.example", "other.example")
+        for (field in listOf("includeDomains", "excludeDomains")) {
+            val original = buildJsonObject {
+                put(field, kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("approved.example"))))
+                put("recencyDays", 7)
+            }
+            val next = SearchTopicPlan.followUp(original, "new evidence", exclusions)
+            assertEquals(original, next.filterKeys { it != "query" })
+            assertEquals(original, SearchTopicPlan.followUp(original, "more", prefer = exclusions).filterKeys { it != "query" })
+        }
+        val unrestricted = buildJsonObject {}
+        for (query in listOf("a".repeat(600), List(75) { "word" }.joinToString(" "))) {
+            assertEquals(buildJsonObject { put("query", query) }, SearchTopicPlan.followUp(unrestricted, query, exclusions))
+        }
+        assertFalse("excludeDomains" in SearchTopicPlan.followUp(unrestricted, "valid", listOf("host/path", "bad domain")))
+        assertTrue("excludeDomains" in SearchTopicPlan.followUp(unrestricted, "valid", exclusions))
+        assertTrue("includeDomains" in SearchTopicPlan.followUp(unrestricted, "valid", prefer = exclusions))
+    }
+
     @Test fun broaderPublicEventsGetRelevantInterviewsAndImpactWithoutObituarySearches() {
         val task = "What happened in the Orion Transit strike and how did service change?"
         val initial = listOf("original evidence", "service changes")

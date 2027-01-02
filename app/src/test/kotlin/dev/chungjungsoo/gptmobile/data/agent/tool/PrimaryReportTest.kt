@@ -27,6 +27,12 @@ class PrimaryReportTest {
         )
     }
 
+    @Test fun singlePageWithoutOffsetsHasAnExactBoundaryButCombinedTextNeverDoes() {
+        assertEquals(mapOf(6 to "Findings"), PrimaryReport.split("Findings", 6, 6, emptyList()))
+        assertThrows(IllegalArgumentException::class.java) { PrimaryReport.split("Findings", 6, 7, emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { PrimaryReport.split("Findings", 6, 6, listOf(3)) }
+    }
+
     @Test fun legalNameMustBeBoundToTheSubjectBeforeItCanIdentifyAReport() {
         val names = PrimaryReport.aliases(question, "Orion Example, whose real name was Evan Smith, died in July.")
         val record = listOf(PrimaryReport.Page(1, "Report on the death of Evan Smith."))

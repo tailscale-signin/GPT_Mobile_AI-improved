@@ -969,7 +969,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(listOf(0, 3), history.select(queue, 4))
         history.observe(0, "SOURCE_ACCESS_BLOCKED", false)
         assertEquals(listOf(2, 3), history.select(queue, 4))
-        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
+        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "UNAVAILABLE", "STREAM_INTERRUPTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "NETWORK_DISCONNECTED", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
             history.observe(2, failure, false)
             assertEquals(listOf(3, 2), history.select(queue, 4))
             history.observe(2, "READ", true)
@@ -2983,6 +2983,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val followUps = requests.drop(1)
         assertEquals(6, followUps.size)
         assertTrue(followUps.count { "apnews.com" in it["excludeDomains"].toString() } >= 4)
+        assertTrue(followUps.any { "excludeDomains" !in it && "includeDomains" !in it })
         assertEquals(7, requireNotNull(state.evidenceReceipt).publisherCount)
     }
 

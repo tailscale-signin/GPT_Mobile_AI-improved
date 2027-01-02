@@ -95,8 +95,38 @@ internal object GitHubVerificationExecution {
                 (it["required"] != JsonPrimitive(false)) == (criterion["required"] != JsonPrimitive(false))
             } ?: criterion
         } + reported.filterNot { it.text("id") in acceptedIds }
-        val pending = rows.filter { row -> row["required"] != JsonPrimitive(false) && (row.text("acceptance_state") ?: row.text("state") ?: row.text("status")) !in completedStates }
-        val next = pending.singleOrNull { row -> selected != null && (row.text("requirement") ?: row.text("text"))?.let(GitHubEvidenceBook::digest) == selected } ?: pending.firstOrNull() ?: return null
+        fun JsonObject.state() = text("acceptance_state") ?: text("state") ?: text("status")
+        val pending = rows.filter { row -> row["required"] != JsonPrimitive(false) && row.state() !in completedStates }
+        // A partial report may omit dependency edges. Preserve the accepted plan
+        // as well as any live blockers and require unambiguous completion.
+        val completedIds = rows.groupBy { it.text("id") }.mapNotNull { (id, matches) ->
+            id?.takeIf { matches.singleOrNull()?.state() in completedStates }
+        }.toSet()
+        val plannedById = planned.groupBy { it.text("id") }
+        fun available(row: JsonObject): Boolean {
+            if (row.state() in setOf("BLOCKED", "WAITING_FOR_APPROVAL", "WAITING_FOR_INPUT") ||
+                row["waiting_for_approval"] == JsonPrimitive(true) ||
+                (row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()
+            ) {
+                return false
+            }
+            return (plannedById[row.text("id")].orEmpty() + listOf(row)).all { criterion ->
+                val dependencies = criterion["depends_on"] ?: return@all true
+                dependencies is JsonArray && dependencies.all { it is JsonPrimitive && it.isString && it.content in completedIds }
+            }
+        }
+        // The native active decision still owns the next step when present.
+        // Current decisions digest the criterion ID. Older saved decisions may
+        // use its wording instead. Never substitute a text match for a known ID.
+        val selectedById = if (selected == null) emptyList() else rows.filter { it.text("id")?.let(GitHubEvidenceBook::digest) == selected }
+        val focused = if (selectedById.isNotEmpty()) {
+            selectedById.singleOrNull()?.takeIf { it in pending }
+        } else {
+            pending.singleOrNull { row -> selected != null && (row.text("requirement") ?: row.text("text"))?.let(GitHubEvidenceBook::digest) == selected }
+        }
+        val next = focused
+            ?: pending.firstOrNull(::available)
+            ?: pending.firstOrNull() ?: return null
         val step = when (decision?.text("action")) {
             "RECONCILE" -> "Reconcile the previous operation before any retry."
             "WAIT" -> "Wait for the pending check or decision."

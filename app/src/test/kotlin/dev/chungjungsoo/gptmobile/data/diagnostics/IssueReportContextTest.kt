@@ -49,6 +49,20 @@ class IssueReportContextTest {
         assertTrue(IssueReportContext.validDiagnosticsIn(IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context)))
     }
 
+    @Test fun dispatchedBuiltInFailuresKeepOnlyTheirPublicOperation() {
+        for (tool in listOf("repository_workspace", "delegate_to_model", "discover_available_tools", "read_recovery_context", "local_assist_plan", "show_photos")) {
+            val context = IssueReportContext.fromFields("TOOL_RESULT", mapOf("tool" to "${tool}__private", "dispatched" to true))
+            assertEquals(tool, context.operation)
+            assertNull(context.retryable)
+            assertNull(context.remoteAcceptance)
+            assertNull(context.requiresReconciliation)
+            val report = IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context)
+            assertTrue(IssueReportContext.validDiagnosticsIn(report))
+            assertTrue("private" !in report.toString())
+        }
+        assertNull(IssueReportContext.fromFields("TOOL_RESULT", mapOf("tool" to "private__delegate_to_model")).operation)
+    }
+
     @Test fun inspectionToolsUseTheirPublicOperationFamily() {
         for ((tool, expected) in listOf("github_context_inspect__selected" to "github_context", "github_pr_inspect__selected" to "github_pr")) {
             val context = IssueReportContext.fromFields("TOOL_RESULT", mapOf("tool" to tool))

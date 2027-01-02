@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 /** The repair replaces only the unfinished suffix; completed text and tool effects stay committed. */
 internal fun responseContinuationInstruction(trigger: ContinuationTrigger, draft: String): String = when {
     trigger == ContinuationTrigger.REPETITIVE_OUTPUT -> "\n\nThe previous stream was stopped because it repeated the same prose without progress. Continue after the saved useful text with the next unfinished topic. Do not repeat the last list, names, phrase or earlier sections; do not restart the answer. This is the one permitted repair attempt. "
+    trigger == ContinuationTrigger.TOOL_REJECTION -> "\n\nWrite the answer using only the search evidence already supplied. Identify any gaps. Do not request tools or imply further actions were performed. "
     trigger == ContinuationTrigger.NO_PROGRESS -> "\n\nThe prior continuation added no new answer. Regenerate only new continuation after the exact saved tail; never restart or duplicate earlier sections. "
     draft.isBlank() -> "\n\nThe previous packet contained no visible answer. Write the first substantive section now with minimal reasoning. "
     else -> "\n\nContinue the same answer. Preserve spacing. "

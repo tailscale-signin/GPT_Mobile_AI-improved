@@ -30,10 +30,11 @@ internal object PrimaryReportReader {
         val pages = mutableMapOf<Int, PrimaryReport.Page>()
         var next = 1
         var batches = 0
+        var batchSize = 100
         while (next <= end && batches++ < 12 && (deadline?.remainingMillis() ?: Long.MAX_VALUE) > 1500L) {
             currentCoroutineContext().ensureActive()
             val result = try {
-                runInterruptible { DocumentExtraction.extract(context, file, "application/pdf", next, minOf(100, end - next + 1)) }
+                runInterruptible { DocumentExtraction.extract(context, file, "application/pdf", next, minOf(batchSize, end - next + 1)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -41,9 +42,14 @@ internal object PrimaryReportReader {
                 break
             }
             val last = requireNotNull(result.lastPage)
-            require(result.firstPage == next && result.totalPages == total && last in next..end)
-            // A legacy companion cannot certify page boundaries from a combined string.
-            if (result.pageEnds.isEmpty()) break
+            require(result.firstPage == next && result.totalPages == total && last in next..minOf(end, next + batchSize - 1))
+            // A legacy companion may return valid text but no offsets. Ask for
+            // one page at a time from the same file under the original limits.
+            if (result.pageEnds.isEmpty() && last > next) {
+                if (batchSize == 1) break
+                batchSize = 1
+                continue
+            }
             for ((number, text) in PrimaryReport.split(result.text, next, last, result.pageEnds)) {
                 val partial = number == last && result.warnings.any { "partial" in it || "text limit" in it }
                 pages[number] = PrimaryReport.Page(number, text, incomplete = partial)

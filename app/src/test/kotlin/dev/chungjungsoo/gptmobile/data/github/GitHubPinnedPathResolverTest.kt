@@ -45,6 +45,31 @@ class GitHubPinnedPathResolverTest {
         assertEquals(JsonPrimitive(blob), candidate["sha"])
     }
 
+    @Test fun movedSourceIsNotObscuredByUnrelatedSiblingsAndAmbiguousNamesStayAmbiguous() {
+        val entries = listOf(entry("new/Config.kt"), entry("old/Other.kt")).associateBy { (it.getValue("path") as JsonPrimitive).content }
+        val moved = rejected("old/Config.kt", entries).details
+        assertEquals(JsonPrimitive("new/Config.kt"), (moved.getValue("candidates") as JsonArray).single().jsonObject["path"])
+        val ambiguous = rejected("old/Config.kt", entries + ("test/Config.kt" to entry("test/Config.kt"))).details
+        assertEquals(2, (ambiguous.getValue("candidates") as JsonArray).size)
+        val absent = rejected("old/Absent.kt", entries).details
+        assertEquals(JsonPrimitive("old/Other.kt"), (absent.getValue("candidates") as JsonArray).single().jsonObject["path"])
+    }
+
+    @Test fun directorySuggestionsStayWithinTheRequestedPrefixAndOnlyListRegularFiles() {
+        val entries = listOf(
+            entry("src", "tree", "040000"),
+            entry("src/a.kt"),
+            entry("src/lib/b.kt"),
+            entry("src/link", mode = "120000"),
+            entry("src2/outside.kt")
+        ).associateBy { (it.getValue("path") as JsonPrimitive).content }
+        val result = rejected("src", entries).details
+        assertEquals(JsonPrimitive(false), result["read_dispatched"])
+        val candidates = result.getValue("candidates") as JsonArray
+        assertEquals(listOf("src/a.kt", "src/lib/b.kt"), candidates.map { (it.jsonObject.getValue("path") as JsonPrimitive).content })
+        assertTrue(candidates.all { it.jsonObject["sha"] == JsonPrimitive(blob) })
+    }
+
     @Test fun incompleteTreeDoesNotClaimTheRequestedPathIsAbsent() {
         val failure = rejected("src/Unknown.kt", emptyMap(), complete = false)
         assertEquals("GITHUB_TREE_INCOMPLETE", failure.code)

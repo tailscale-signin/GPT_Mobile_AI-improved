@@ -576,7 +576,16 @@ PHASES = {
     'voice_recognition',
 }
 
-OPERATIONS = {
+BUILTIN_TOOL_OPERATIONS = {
+    'delegate_to_model',
+    'discover_available_tools',
+    'local_assist_plan',
+    'read_recovery_context',
+    'repository_workspace',
+    'show_photos',
+}
+
+OPERATIONS = BUILTIN_TOOL_OPERATIONS | {
     'github_ci',
     'github_commit',
     'github_context',

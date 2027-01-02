@@ -696,13 +696,7 @@ internal object GitHubExecutionContinuation {
                 row["repository"] == JsonPrimitive(repository) &&
                 row["binding"] == JsonPrimitive(binding) &&
                 row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
-                when (family) {
-                    "github_context" -> row["error_code"] == JsonPrimitive("GITHUB_TASK_SOURCE_MISMATCH") &&
-                        (row["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("status")
-                    "github_issue" -> row["error_code"] == JsonPrimitive("INVALID_ARGUMENTS") &&
-                        (row["arguments"] as? JsonObject)?.keys == setOf("view_cursor", "view_query")
-                    else -> false
-                }
+                GitHubIssueSourceOrder.independentReadRefusal(family, row)
             row["remote_mutation"] == JsonPrimitive(true) || state != GitHubExecutionLedger.ReceiptState.COMPLETED && !localRefusal
         }
         if (blocked) return null

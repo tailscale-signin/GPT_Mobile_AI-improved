@@ -12,6 +12,26 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_dispatched_builtin_failures_keep_the_public_operation_without_private_suffixes(self):
+        native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt').read_text()
+        declared = re.search(r'val operations = setOf\(([^)]+)\)', native)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', declared.group(1))), CONTEXT_ENUMS_V7["operation"])
+        for operation in ("delegate_to_model", "discover_available_tools", "read_recovery_context",
+                          "repository_workspace", "local_assist_plan", "show_photos"):
+            with self.subTest(operation=operation):
+                report = self.report(self.capture(values={"incident_phase": "tool_execution", "causal_failure_code": "APP_ERROR"}))
+                report["errorCode"] = "APP_ERROR"
+                context = report["context"]
+                context.update(operation=operation, dispatched=True, stage="tool_execution")
+                context["unavailableFields"] = sorted(CONTEXT_FIELDS_V5 - context.keys())
+                original = copy.deepcopy(report)
+                _, issue = issue_from_report(report)
+                self.assertIn(operation, issue["body"])
+                self.assertEqual(original, report)
+                context["operation"] += "__private"
+                with self.assertRaises(ReportError):
+                    issue_from_report(report)
+
     def test_permission_revision_and_silenced_capture_causes_roundtrip_as_closed_observations(self):
         native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt').read_text()
         self.assertIn('const val CAUSAL_IDENTITY_FEATURE = "' + capsule.CAUSAL_IDENTITY_FEATURE + '"', native)

@@ -20,6 +20,34 @@ import org.junit.Test
 class GitHubVerificationExecutionTest {
     private val criteria = JsonArray(listOf(criterion("source", "Read the accepted source"), criterion("check", "Verify the changed behavior", "source"), criterion("report", "Explain the remaining uncertainty", producer = "EVIDENCE_REPORT")))
 
+    @Test fun unsupportedInformationalClaimsCanSeekDifferentEvidenceWithoutReusingTheRejectedProof() {
+        val row = buildJsonObject {
+            put("state", "BLOCKED")
+            put("criterion_contract", buildJsonObject { put("evidence_producer", "SOURCE_OBSERVATION") })
+            put("acceptance_evaluator_branch", "INFORMATIONAL_CLAIMS")
+            put("acceptance_mismatch", "UNSUPPORTED_CLAIMS")
+            put("blocker_code", "REQUIRED_OPERATION_BLOCKED")
+            put("receipt_count_scope", "LINKED_CRITERION_EVIDENCE")
+            put("eligible_receipt_count", 1)
+            put("excluded_receipt_count", 0)
+        }
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(row))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(row))
+        assertEquals(listOf("github_search", "github_read"), GitHubAcceptanceWork.step(row)?.tools)
+        for ((key, value) in listOf(
+            "waiting_for_approval" to JsonPrimitive(true),
+            "pending_dependencies" to JsonArray(listOf(JsonPrimitive("prior"))),
+            "blocker_code" to JsonPrimitive("OPERATION_FAILED"),
+            "evaluation_state" to JsonPrimitive("INVALIDATED"),
+            "eligible_receipt_count" to JsonPrimitive("1"),
+            "excluded_receipt_count" to JsonPrimitive(1),
+            "state" to JsonPrimitive("PASS"),
+            "criterion_contract" to buildJsonObject { put("evidence_producer", "REVISION_AND_TESTS") }
+        )) {
+            assertFalse(key, GitHubAcceptanceWork.readOnlyGap(JsonObject(row + (key to value))))
+        }
+    }
+
     @Test fun retainedCiObservationWithNoLinkedEvidenceTargetsAnExistingRunOnly() {
         val gap = buildJsonObject {
             put("state", "NOT_TESTED")
@@ -397,6 +425,41 @@ class GitHubVerificationExecutionTest {
         assertTrue(text.contains("Reconcile"))
         assertFalse(text.contains("inspect the source range"))
         assertEquals(JsonPrimitive(false), blocked["completion_verified"])
+    }
+
+    @Test fun aBlockedFirstCriterionDoesNotObscureIndependentWorkOrCompleteItsDependents() {
+        val blocked = JsonObject(criterion("first", "Read source") + ("acceptance_state" to JsonPrimitive("BLOCKED")))
+        val dependent = criterion("second", "Verify change", "first")
+        val other = criterion("third", "Read an independent issue")
+        val report = buildJsonObject { put("requirements", JsonArray(listOf(blocked, dependent, other))) }
+        val next = requireNotNull(GitHubVerificationExecution.nextRequirement(report, null))
+        assertEquals(JsonPrimitive("third"), next["id"])
+        assertEquals(JsonPrimitive(false), next["execution_authority"])
+        val partial = buildJsonObject {
+            put("requirements", JsonArray(listOf(blocked, JsonObject(dependent - "depends_on"), other)))
+        }
+        assertEquals(JsonPrimitive("third"), GitHubVerificationExecution.nextRequirement(partial, report)?.get("id"))
+        val awaitingApproval = JsonObject(blocked + ("acceptance_state" to JsonPrimitive("NOT_TESTED")) + ("waiting_for_approval" to JsonPrimitive(true)))
+        val gated = buildJsonObject { put("requirements", JsonArray(listOf(awaitingApproval, dependent, other))) }
+        assertEquals(JsonPrimitive("third"), GitHubVerificationExecution.nextRequirement(gated, null)?.get("id"))
+        val waiting = buildJsonObject { put("requirements", JsonArray(listOf(blocked, dependent))) }
+        assertEquals(JsonPrimitive("first"), GitHubVerificationExecution.nextRequirement(waiting, null)?.get("id"))
+    }
+
+    @Test fun activeCriterionIdTakesPriorityOverAnotherRowsText() {
+        val decoy = criterion("earlier", "report")
+        val selected = criterion("report", "Check the retained observations")
+        val report = buildJsonObject {
+            put("requirements", JsonArray(listOf(decoy, selected)))
+            put(
+                "next_action_decision",
+                buildJsonObject {
+                    put("mode", "ACTIVE")
+                    put("criterion_digest", GitHubEvidenceBook.digest("report"))
+                }
+            )
+        }
+        assertEquals(JsonPrimitive("report"), GitHubVerificationExecution.nextRequirement(report, null)?.get("id"))
     }
 
     @Test fun nextRequirementFollowsTheNativeActiveDecisionDigest() {

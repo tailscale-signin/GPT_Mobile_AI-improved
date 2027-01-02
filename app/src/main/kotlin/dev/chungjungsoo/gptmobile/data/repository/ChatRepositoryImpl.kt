@@ -9965,12 +9965,16 @@ class ChatRepositoryImpl @Inject constructor(
                     initialDraft = restoredDraft,
                     allowInternalToolRecovery = editorialPass,
                     continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE || recoverEmptyContributor,
+                    recoverRejectedSearchAnswer = ordinaryIntelligenceAccounting &&
+                        platform.compatibleType == ClientType.GROQ &&
+                        requestConstraints.finalResponseSchemaJson == null &&
+                        !requestConstraints.sourceTranslation,
                     recoverReasoningOnly = ordinaryIntelligenceAccounting &&
                         platform.compatibleType == ClientType.OPENROUTER &&
                         requestConstraints.allowReasoning &&
                         !requestConstraints.maximizeReasoning &&
                         requestConstraints.profileReasoningPreference?.mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON &&
-                        requestConstraints.reasoningModeOverride == null,
+                        requestConstraints.reasoningModeOverride in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO),
                     effectiveOutputCap = resolvedOutputCap,
                     maxAnswerCharacters = budgetSettings.responseCharacterLimit,
                     combined = chatToolConfig?.combined,

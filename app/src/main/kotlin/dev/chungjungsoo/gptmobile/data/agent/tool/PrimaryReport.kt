@@ -83,6 +83,9 @@ internal object PrimaryReport {
     }
 
     fun split(text: String, first: Int, last: Int, ends: List<Int>): Map<Int, String> {
+        // Older extractors can prove a single requested page by its returned range.
+        // Never invent page offsets for a multi-page string.
+        if (first >= 1 && last == first && ends.isEmpty()) return mapOf(first to text.trim())
         require(first >= 1 && last >= first && ends.size == last - first + 1 && ends.last() == text.length)
         var begin = 0
         return ends.mapIndexed { index, end ->

@@ -1996,7 +1996,8 @@ internal object AppAssistedSearch {
             val terminal = outcomes.firstOrNull { it.terminal }
             if (terminal != null) return Enrichment(updated, attempts, terminal.reason)
             if (outcomes.any { it.reason == "DNS_RECOVERY" }) reason = "DNS_RECOVERY"
-            slow = outcomes.count { it.reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "DNS_RECOVERY", "READ_DEADLINE") } * 2 >= wave.size
+            slow = outcomes.any { it.reason == "READ_DEADLINE" } ||
+                outcomes.count { it.reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "DNS_RECOVERY", "CONNECTION_ABORTED", "TRANSPORT_EOF", "NETWORK_DISCONNECTED") } * 2 >= wave.size
             acquired += arrivals
             // Match the sequential Instant stopping rule after the admitted wave
             // settles. Do not abandon required corroboration or a pending correction.
@@ -2494,13 +2495,25 @@ internal object AppAssistedSearch {
                 if (!suppressed && !unavailableSharedPage) attemptedReads++
                 // A subsequent gap crawl must not retry a refused or already attempted source
                 // through a different reader. Unsent health suppression keeps other leads usable.
-                if (!suppressed) enriched[index] = JsonObject(source + ("acquisitionPageAttempted" to JsonPrimitive(true)))
+                if (!suppressed || page.errorCode == "READ_DEADLINE") enriched[index] = JsonObject(source + ("acquisitionPageAttempted" to JsonPrimitive(true)))
                 finishRead(readCall, page)
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
                     return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)
                 }
                 if (nativeRead && page.errorCode == "READ_DEADLINE" && !page.dispatched) {
+                    // A worker can expire while waiting for a parser even though
+                    // independent leads still have time. Never replay this URL.
+                    if (suppressed &&
+                        policy != null &&
+                        !policy.instant &&
+                        policy.remainingAcquisitionMillis() > 0 &&
+                        (deadline?.optionalMillis() ?: Long.MAX_VALUE) > 0
+                    ) {
+                        stopReason = "READ_DEADLINE"
+                        history.observe(index, stopReason, false)
+                        continue
+                    }
                     stopReason = "PAGE_BUDGET_EXHAUSTED"
                     break
                 }
@@ -2847,20 +2860,15 @@ internal object AppAssistedSearch {
                         round == 2 -> plan.missingObjective(initial + additional) ?: directions[round - 1]
                         else -> directions[round - 1]
                     }
-                    val query = JsonPrimitive(task.take(1300) + " " + objective)
-                    val scope = if (round == 1 && contract.shouldSeekCorroboration(initial)) {
-                        mapOf("excludeDomains" to JsonArray(listOf(JsonPrimitive(leadHost))))
-                    } else {
-                        emptyMap()
-                    }
-                    JsonObject(arguments + scope + ("query" to query))
+                    val exclude = if (round == 1 && contract.shouldSeekCorroboration(initial)) listOf(leadHost) else emptyList()
+                    SearchTopicPlan.followUp(arguments, task.take(1300) + " " + objective, exclude)
                 }
                 // Some engines only accept plain text. Keep each wire query distinct
                 // even when the adapter has to apply domain filters locally.
-                round == 1 -> JsonObject(arguments + ("query" to JsonPrimitive(task.take(1300) + " independent report")) + ("excludeDomains" to JsonArray(listOf(JsonPrimitive(leadHost)))))
-                round == 2 && preferred.isNotEmpty() -> JsonObject(arguments + ("query" to JsonPrimitive(task.take(1300) + " official confirmation")) + ("includeDomains" to JsonArray(preferred.map(::JsonPrimitive))))
+                round == 1 -> SearchTopicPlan.followUp(arguments, task.take(1300) + " independent report", listOf(leadHost))
+                round == 2 && preferred.isNotEmpty() -> SearchTopicPlan.followUp(arguments, task.take(1300) + " official confirmation", prefer = preferred)
                 round == 2 -> JsonObject(arguments + ("query" to JsonPrimitive(task.take(1300) + " independent reporting primary source")))
-                else -> JsonObject(arguments + ("query" to JsonPrimitive(task.take(1300) + " correction clarification official statement")) + ("excludeDomains" to JsonArray(origins.map(::JsonPrimitive))))
+                else -> SearchTopicPlan.followUp(arguments, task.take(1300) + " correction clarification official statement", origins)
             }
             if (!tried.add(request)) continue
             val callId = if (pageConflict) "$runId:verify:page-conflict" else "$runId:verify:$round"
@@ -3010,7 +3018,10 @@ internal object AppAssistedSearch {
             val openOrigin = if (correction) {
                 null
             } else {
-                topics.indices.firstOrNull { (!corroborate || it != 0) && EditorialEvidence.preserveOrigins(topics[it]) }
+                // Even when no topic is labelled as primary, keep one query
+                // usable by engines that cannot apply generated domain filters.
+                val available = topics.indices.filter { !corroborate || it != 0 }
+                available.firstOrNull { EditorialEvidence.preserveOrigins(topics[it]) } ?: available.firstOrNull()
             }
             val requests = topics.mapIndexed { index, topic ->
                 if (index == 0 && corroborate) {
@@ -3077,10 +3088,8 @@ internal object AppAssistedSearch {
         if (rejected.isNotEmpty()) emit(ApiState.Notice(SearchProgressText.keyNotice(rejected), true))
     }
 
-    private fun topicRequest(arguments: JsonObject, task: String, topic: String, excludedHosts: List<String> = emptyList()): JsonObject = JsonObject(
-        arguments + ("query" to JsonPrimitive(SearchTopicPlan.query(task, topic))) +
-            if (excludedHosts.isEmpty()) emptyMap() else mapOf("excludeDomains" to JsonArray(excludedHosts.map(::JsonPrimitive)))
-    )
+    private fun topicRequest(arguments: JsonObject, task: String, topic: String, excludedHosts: List<String> = emptyList()): JsonObject =
+        SearchTopicPlan.followUp(arguments, SearchTopicPlan.query(task, topic), excludedHosts)
 
     internal data class TopicOutcome(
         val call: ProviderEvent.ToolCall,

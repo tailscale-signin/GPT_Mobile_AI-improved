@@ -123,6 +123,7 @@ internal class ReadUrlDeadline(timeoutMillis: Long) : AbstractCoroutineContextEl
 
 /** Only a bound local precheck may leave the physical page slot unused. */
 internal fun JsonObject.suppressedPage(expectedId: String, code: String?): Boolean {
+    if (code == "READ_DEADLINE") return this == readUrlFailureReceipt(expectedId, false, false, code)
     if (code == "READER_FAILED") return this == readUrlDocumentFailure(expectedId, cached = true)
     if (code !in setOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "RATE_LIMITED", "SOURCE_SERVER_ERROR")) return false
     if (get("schema") != JsonPrimitive("gptmobile.search-operation.v1") ||

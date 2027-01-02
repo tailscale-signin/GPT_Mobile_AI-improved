@@ -140,7 +140,7 @@ internal class ResearchAcquisitionPlan(
 
                 reason in setOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "PAGE_ACCESS_CHALLENGE", "APP_ERROR", "UNAVAILABLE", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "SHARED_READ_UNAVAILABLE") -> deprioritized.add(origin)
 
-                reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "READ_DEADLINE", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "SOURCE_SERVER_ERROR") -> {
+                reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "READ_DEADLINE", "CONNECTION_FAILED", "CONNECTION_ABORTED", "NETWORK_DISCONNECTED", "TRANSPORT_EOF", "STREAM_INTERRUPTED", "SOURCE_SERVER_ERROR") -> {
                     val failures = (transientFailures[origin] ?: 0) + 1
                     transientFailures[origin] = failures
                     if (failures >= 2) unavailable.add(origin)

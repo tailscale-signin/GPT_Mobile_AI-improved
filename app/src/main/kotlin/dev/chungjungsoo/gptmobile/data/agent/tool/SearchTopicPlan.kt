@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import java.util.Locale
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -135,6 +136,37 @@ internal object SearchTopicPlan {
             if (!repeated) seen += current
             !repeated
         }
+    }
+
+    /** Publisher diversity is optional. An existing source filter belongs to the
+     * caller, and a generated filter must fit alongside the complete query. */
+    fun followUp(arguments: JsonObject, query: String, exclude: Collection<String> = emptyList(), prefer: Collection<String> = emptyList()): JsonObject {
+        val request = JsonObject(arguments + ("query" to JsonPrimitive(query)))
+        if ("includeDomains" in arguments || "excludeDomains" in arguments) return request
+        val include = prefer.isNotEmpty()
+        val hosts = (if (include) prefer else exclude).distinct().take(8)
+        if (hosts.isEmpty()) return request
+        // Keep generated site operators inside the narrowest supported search
+        // envelope. Do not truncate the user's query to make room for them.
+        val filters = mutableListOf<JsonPrimitive>()
+        var characters = query.length
+        var words = query.trim().split(Regex("""\s+""")).size
+        for (host in hosts) {
+            if (host.isBlank() || host.length > 253 || runCatching { java.net.URI("https://$host").host }.getOrNull() != host) continue
+            val size = host.length + if (include && filters.isEmpty()) {
+                6
+            } else if (include) {
+                9
+            } else {
+                10
+            }
+            val addedWords = if (include && filters.isEmpty()) 1 else 2
+            if (characters + size > 600 || words + addedWords > 75) continue
+            filters += JsonPrimitive(host)
+            characters += size
+            words += addedWords
+        }
+        return if (filters.isEmpty()) request else JsonObject(request + ((if (include) "includeDomains" else "excludeDomains") to JsonArray(filters)))
     }
 
     /** Publishers that already fill the list. Later searches leave them out to make room for new ones. */

@@ -30,6 +30,30 @@ internal object GitHubIssueSourceOrder {
         return codes.sortedBy { attempts[it]?.size ?: 0 }
     }
 
+    /** A local rejection of a read cannot invalidate a different issue's pinned
+     * lookup. The caller still requires a trusted precheck for this repository
+     * and task. This does not correct or replay the rejected request. */
+    fun independentReadRefusal(family: String?, row: JsonObject): Boolean {
+        if (row["dispatched"] != JsonPrimitive(false) ||
+            row["remote_mutation"] == JsonPrimitive(true) ||
+            row["requires_reconciliation"] == JsonPrimitive(true)
+        ) {
+            return false
+        }
+        val args = row["arguments"] as? JsonObject ?: return false
+        val action = (args["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val code = (row["error_code"] as? JsonPrimitive)?.content
+        return when (family) {
+            "github_context" -> code == "GITHUB_TASK_SOURCE_MISMATCH" && action in setOf("status", "branch", "branch_context", "get_branch_head", "repo_status")
+            "github_ci" -> code == "GITHUB_TASK_SOURCE_MISMATCH" && action in setOf("runs", "list_workflow_runs", "status", "get_commit_status_summary", "ci_failure_digest")
+            "github_search" -> code == "GITHUB_TASK_SOURCE_MISMATCH" && (action in setOf("search", "search_repository", "search_code") || "action" !in args && "query" in args)
+            "github_read" -> code in setOf("GITHUB_TASK_SOURCE_MISMATCH", "GITHUB_PATH_NOT_FOUND", "GITHUB_PATH_IS_DIRECTORY") &&
+                (action in setOf("ranges", "read_ranges", "read_code") || "action" !in args && "ranges" in args)
+            "github_issue" -> code == "INVALID_ARGUMENTS" && args.keys == setOf("view_cursor", "view_query")
+            else -> false
+        }
+    }
+
     /**
      * An unrelated branch's literal search cannot spend this branch's allowance.
      * Uncertain or malformed identity stays in the retry history. It cannot

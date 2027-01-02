@@ -10,6 +10,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubIssueSourceOrderTest {
+    @Test fun rejectedSourceReadsLeaveOtherIssuesReachableWithoutReplayingTheRefusedCall() {
+        for ((family, action, code) in listOf(
+            Triple("github_search", "search", "GITHUB_TASK_SOURCE_MISMATCH"),
+            Triple("github_context", "branch", "GITHUB_TASK_SOURCE_MISMATCH"),
+            Triple("github_ci", "runs", "GITHUB_TASK_SOURCE_MISMATCH"),
+            Triple("github_read", "ranges", "GITHUB_PATH_NOT_FOUND"),
+            Triple("github_read", "ranges", "GITHUB_PATH_IS_DIRECTORY")
+        )) {
+            val row = buildJsonObject {
+                put("dispatched", false)
+                put("error_code", code)
+                put("arguments", buildJsonObject { put("action", action) })
+            }
+            assertTrue(GitHubIssueSourceOrder.independentReadRefusal(family, row))
+            for (flag in listOf("dispatched", "remote_mutation", "requires_reconciliation")) {
+                assertFalse(GitHubIssueSourceOrder.independentReadRefusal(family, JsonObject(row + (flag to JsonPrimitive(true)))))
+            }
+            assertFalse(GitHubIssueSourceOrder.independentReadRefusal(family, JsonObject(row + ("error_code" to JsonPrimitive("PERMISSION_DENIED")))))
+            assertFalse(GitHubIssueSourceOrder.independentReadRefusal(family, JsonObject(row + ("arguments" to buildJsonObject { put("action", "rerun") }))))
+            assertFalse(GitHubIssueSourceOrder.independentReadRefusal("github_write", row))
+        }
+    }
+
     @Test fun oneLongBatchCannotStarveAnotherReportOrDuplicateLookupWork() {
         val first = listOf("TOOL_ERROR", "TOOL_ERROR", "SOURCE_UNAVAILABLE", "NETWORK_TIMEOUT")
         val other = listOf("JVM_CRASH", "NETWORK_TIMEOUT")

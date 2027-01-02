@@ -98,7 +98,7 @@ work_path = base + 'github/GitHubAcceptanceWork.kt'
 work = read(work_path)
 write(work_path, header('github') + 'internal object GitHubAcceptanceWork {\n' +
       line(work, 'data class Step(') + '\n' +
-      between(work, '    private fun gated(', '    fun recoverableProofGap(') +
+      between(work, '    private fun gated(', '    /** A zero tool count describes') +
       between(work, '    fun step(', '    fun projection(') +
       line(work, 'private fun JsonObject.text(') + '\n}\n' +
       'internal object GitHubOperationAcceptance { fun supports(value: String): Boolean = error("Operation parsing outside progress tests") }\n', 'declaration_slices')

@@ -283,15 +283,8 @@ class ReadUrlTool(
             health.acquire(start.host, learningEpoch)
                 ?: return sourceUnavailable(callId, "This host is cooling down or already has a recovery probe. Choose another source.", "HOST_COOLDOWN", null)
         }
-        if (!metadata && policy?.reservePage() == false) {
-            healthLease?.let(health::release)
-            return AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
-        }
-        if (!metadata && !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
-            healthLease?.let(health::release)
-            return AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
-        }
         var responseReceived = false
+        var enteredReader = false
         var requestStarted = false
         var learningTicket: SearchPerformanceLearning.Ticket? = null
         var learningStarted = 0L
@@ -321,6 +314,16 @@ class ReadUrlTool(
             }
             val acquired = kotlinx.coroutines.withTimeoutOrNull(minOf(remainingMillis(), health.deadline(start.host, ceiling, predicted, SearchPerformanceLearning.epoch()))) {
                 dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("read_url") {
+                    // Waiting behind another parser is not a page attempt. Recheck
+                    // the shared clock before charging either content-page ledger.
+                    requirePageWindow()
+                    if (!metadata && policy?.reservePage() == false) {
+                        return@run AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
+                    }
+                    if (!metadata && !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
+                        return@run AgentToolResult(callId, ToolResultContent.Text(PAGES_SPENT), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
+                    }
+                    enteredReader = true
                     read(
                         callId,
                         start,
@@ -339,7 +342,7 @@ class ReadUrlTool(
                     ) { responseReceived = true }
                 }
             }
-            if (acquired == null && !requestStarted && remainingMillis() == 0L) {
+            if (acquired == null && !requestStarted && (!enteredReader || remainingMillis() == 0L)) {
                 return error(callId, "Page reading stopped before dispatch. Keep the preview.", code = "READ_DEADLINE")
             }
             if (acquired == null) {

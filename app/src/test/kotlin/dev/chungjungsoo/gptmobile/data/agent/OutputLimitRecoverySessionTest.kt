@@ -629,6 +629,76 @@ class OutputLimitRecoverySessionTest {
         }
     }
 
+    @Test fun aRejectedOptionalToolCanUseSavedSearchEvidenceOnceWithoutAnyToolReplay() = runTest {
+        for (scenario in listOf("ok", "again", "length", "required", "missing", "pending", "unknown", "denied", "disabled", "untyped", "partial")) {
+            var attempts = 0
+            val refusal = ProviderEvent.Failed(
+                "Tool rejected",
+                errorCode = "tool_use_failed",
+                failureDetails = buildJsonObject {
+                    if (scenario != "untyped") put("provider_tool_rejection", "TOOL_USE_FAILED")
+                    put("rejected_tool_choice", if (scenario == "required") "REQUIRED" else "AUTO")
+                    if (scenario == "unknown") put("remote_acceptance", "UNKNOWN")
+                    if (scenario == "denied") put("request_replay_allowed", false)
+                }
+            )
+            val first = object : AgentProviderSession {
+                override val supportsAnswerOnlySynthesis = true
+                override val hasPreparedSearchEvidence = scenario != "missing"
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    if (scenario == "pending") emit(ProviderEvent.ToolCall("call", "search", buildJsonObject {}))
+                    if (scenario == "partial") emit(ProviderEvent.TextDelta("Partial answer"))
+                    emit(refusal)
+                }
+            }
+            val wrapper = OutputLimitRecoverySession(
+                first,
+                maxContinuations = 5,
+                adaptToObservedOutput = true,
+                targetWords = if (scenario == "length") 4000 else null,
+                recoverRejectedSearchAnswer = scenario != "disabled",
+                onContinuationTrigger = { assertEquals(ContinuationTrigger.TOOL_REJECTION, it) }
+            ) { draft, evidence ->
+                attempts++
+                assertTrue(draft.isEmpty() && evidence.isEmpty())
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        assertTrue(tools.isEmpty() && exchanges.isEmpty())
+                        if (scenario == "again") {
+                            emit(refusal)
+                        } else if (scenario == "length") {
+                            emit(ProviderEvent.TextDelta("Saved first paragraph."))
+                            emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+                        } else {
+                            emit(ProviderEvent.TextDelta("From the saved sources."))
+                            emit(ProviderEvent.Completed)
+                        }
+                    }
+                }
+            }
+            val events = wrapper.streamRound(listOf(AgentToolDefinition("search", "search", buildJsonObject {})), emptyList()).toList()
+            assertEquals(scenario, if (scenario in setOf("ok", "again", "length")) 1 else 0, attempts)
+            assertTrue(events.none { it is ProviderEvent.ToolCall })
+            assertEquals(scenario, scenario == "ok", events.last() == ProviderEvent.Completed)
+        }
+    }
+
+    @Test fun meteredShortReasoningResponsesAcceptProviderLengthAliases() = runTest {
+        for (finish in listOf("LENGTH", "max_tokens", "output_limit")) {
+            val first = session {
+                emit(ProviderEvent.Usage(outputTokens = 256, reasoningTokens = 256, finishReason = finish))
+                emit(ProviderEvent.Failed("Output limit", errorCode = "OUTPUT_LIMIT", transportComplete = true))
+            }
+            val wrapper = OutputLimitRecoverySession(first, recoverReasoningOnly = true, continueEmptyOutput = false) { _, _ ->
+                session {
+                    emit(ProviderEvent.TextDelta("Answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            assertEquals(ProviderEvent.Completed, wrapper.streamRound(emptyList(), emptyList()).toList().last())
+        }
+    }
+
     @Test fun reasoningOnlyOrdinaryRequestDoesNotContinueAnAbsentAnswer() = runTest {
         val wrapper = OutputLimitRecoverySession(
             session {

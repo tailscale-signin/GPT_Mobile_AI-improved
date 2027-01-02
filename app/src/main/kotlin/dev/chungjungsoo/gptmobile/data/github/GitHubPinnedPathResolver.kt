@@ -8,6 +8,8 @@ import kotlinx.serialization.json.put
 
 /** Discover candidates only from the selected immutable tree; never silently read a different file. */
 internal object GitHubPinnedPathResolver {
+    private val blobId = Regex("[a-fA-F0-9]{40}")
+
     fun resolve(path: String, entries: Map<String, JsonObject>, commitSha: String, treeComplete: Boolean): JsonObject {
         GitHubWorkspaceClient.filePath(path)
         val entry = entries[path]
@@ -30,7 +32,25 @@ internal object GitHubPinnedPathResolver {
                         put("entry_type", entry.text("type"))
                         put("entry_mode", entry.text("mode"))
                         put("message", if (directory) "The requested path is a directory in the pinned tree. Discover a regular file beneath it before reading a line range." else "The requested path is not a regular file in the pinned tree. Symlinks and submodules are not followed by source reads.")
-                        put("candidates", JsonArray(emptyList()))
+                        // A directory is a discovery result, never a file read. Reuse the pinned
+                        // tree so the next call can name a real file without another search.
+                        val children = if (directory) {
+                            entries.asSequence().filter { (name, child) ->
+                                name.startsWith("$path/") &&
+                                    name == child.text("path") &&
+                                    child.text("type") == "blob" &&
+                                    child.text("mode") in setOf("", "100644", "100755") &&
+                                    child.text("sha").matches(blobId)
+                            }.take(12).map { (name, child) ->
+                                buildJsonObject {
+                                    put("path", name)
+                                    put("sha", child.text("sha"))
+                                }
+                            }.toList()
+                        } else {
+                            emptyList()
+                        }
+                        put("candidates", JsonArray(children))
                         put(
                             "corrective_actions",
                             JsonArray(
@@ -57,7 +77,11 @@ internal object GitHubPinnedPathResolver {
             return entry
         }
         val paths = entries.values.filter { it.text("type") == "blob" && it.text("mode") in setOf("", "100644", "100755") }.map { it.text("path") }
-        val candidates = GitHubSearchContext.missingPathCandidates(path, paths)
+        val suggestions = GitHubSearchContext.missingPathCandidates(path, paths)
+        // Same-directory hints with unrelated names must not make a unique move
+        // look ambiguous. Keep every same-name rival, including case variants.
+        val candidates = suggestions.filter { it.substringAfterLast('/').equals(path.substringAfterLast('/'), true) }
+            .ifEmpty { suggestions }
         val code = if (treeComplete) "GITHUB_PATH_NOT_FOUND" else "GITHUB_TREE_INCOMPLETE"
         throw GitHubReadValidation(
             code,

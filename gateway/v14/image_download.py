@@ -182,6 +182,11 @@ def verified_download(url, digest, target, report, *, access_root=None):
                     if response.status_code in (401, 403):
                         raise DownloadError('IMAGE_DOWNLOAD_PERMISSION',
                             help_text if authenticated else 'The publisher requires download permission. Check the model license and access on its website.')
+                    if response.status_code in (404, 410):
+                        raise DownloadError('IMAGE_DOWNLOAD_MISSING',
+                            'The publisher no longer offers this file. Update Gateway and check the model again.')
+                    if response.status_code == 429:
+                        raise DownloadError('IMAGE_DOWNLOAD_RATE_LIMIT', 'The publisher is limiting downloads. Wait a few minutes and resume.')
                     response.raise_for_status()
                     total = _resume_size(response, offset)
                     # Keep the saved prefix until a full restart can fit. A server

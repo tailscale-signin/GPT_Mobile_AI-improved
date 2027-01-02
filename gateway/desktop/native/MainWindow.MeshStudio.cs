@@ -167,28 +167,45 @@ public partial class MainWindow
         var panel = new Expander { Header = "Download 3D models   ·   16 GB GPU target",
             Content = Ui.Column(Ui.Text("Setup downloads the models, installs isolated ComfyUI and required nodes, then tests a sample on this PC. Allow about 43 GB for all weights plus runtime and build space. Shared files download once. Complex scenes can need more memory.", 14, "MutedBrush"),
                 Ui.Actions(all, check, Ui.Button("Hi3D terms", () => OpenWeb("https://huggingface.co/Aero-Ex/ComfyUI-Hi3D/blob/main/LICENSE"))),
-                new Expander { Header = "Kandinsky access and requirements", Content = setup }, list, status) };
+                new Expander { Header = "Kandinsky access and requirements", Content = setup }, status, list) };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        var watch = new RenderStudio.MeshDownloadWatch();
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        all.IsEnabled = false;
         bool updating = false;
+        bool VisiblePanel() => !closed && view == epoch && panel.IsExpanded && panel.IsLoaded;
+        void NextCheck(int seconds)
+        {
+            timer.Interval = TimeSpan.FromSeconds(seconds);
+            timer.Start();
+        }
         async Task Update(string action = "bundles", string? id = null)
         {
-            if (closed || view != epoch || !panel.IsExpanded) { timer.Stop(); return; }
-            if (updating) return;
+            timer.Stop();
+            if (!VisiblePanel() || updating) return;
             updating = true;
             all.IsEnabled = list.IsEnabled = check.IsEnabled = false;
+            if (id != null || list.Children.Count == 0)
+                status.Text = action switch
+                {
+                    "setup" => "Starting download on this PC…", "pause-setup" => "Requesting pause…",
+                    _ => "Checking 3D downloads…"
+                };
             try
             {
                 var request = new JsonObject { ["action"] = action };
-                if (id != null) request["model"] = id;
+                if (id != null)
+                {
+                    watch.Expect(id);
+                    request["model"] = id;
+                }
                 var data = await Call("gateway-3d-studio", request);
-                if (closed || view != epoch || !panel.IsExpanded) return;
-                var rows = RenderStudio.MeshDownloads(data);
-                bool active = rows.Any(row => row.Text("state") is "installing" or "pausing");
-                all.IsEnabled = !active && rows.Length == 4 && rows.Any(row => !row.Flag("verified"));
-                bool finished = timer.IsEnabled && !active;
-                if (active) timer.Start(); else timer.Stop();
+                if (!VisiblePanel()) return;
+                var rows = watch.Receive(data);
+                all.IsEnabled = !watch.Active && rows.Length == 4 && rows.Any(row => !RenderStudio.MeshTested(row));
                 list.Children.Clear();
-                status.Text = rows.Length == 0 ? "Update Windows Gateway for 3D downloads." : "";
+                status.Text = watch.Active ? "Setup is running on this PC. You can leave this screen." :
+                    rows.Any(row => row.Text("state") is "failed" or "paused") ? "Check the message under each unfinished model, then choose Resume." : "";
                 foreach (var row in rows)
                 {
                     var key = row.Text("id");
@@ -201,20 +218,55 @@ public partial class MainWindow
                     var label = state switch
                     {
                         "installing" => "Pause", "pausing" => "Pausing…",
-                        "paused" or "failed" => "Resume", "installed" when row.Flag("verified") => "GPU tested",
+                        "paused" or "failed" => "Resume", "installed" when RenderStudio.MeshTested(row) => "GPU tested",
                         "installed" => "Set up and test", _ => "Install and test"
                     };
-                    var button = Ui.Button(label, () => Run(() => Update(state == "installing" ? "pause-setup" : "setup", key)));
-                    button.IsEnabled = state == "installing" || (!active && label != "GPU tested");
+                    var button = StudioButton($"{title}    ·    {label}");
+                    button.Click += (_, _) =>
+                    {
+                        if (updating || !VisiblePanel()) return;
+                        bool pause = state == "installing";
+                        button.Content = title + (pause ? "    ·    Pausing…" : "    ·    Starting…");
+                        Run(() => Update(pause ? "pause-setup" : "setup", key));
+                    };
+                    button.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    button.IsEnabled = state == "installing" || (!watch.Active && !RenderStudio.MeshTested(row));
                     AutomationProperties.SetName(button, label + " " + title);
-                    list.Children.Add(Ui.Column(Ui.Text(title, 16, bold: true), Ui.Text(row.Text("memory"), 14, "MutedBrush"),
-                        Ui.Text(msg, 13, "MutedBrush"), Ui.Actions(button)));
+                    var entry = Ui.Column(button, Ui.Text(row.Text("memory"), 14, "MutedBrush"));
+                    if (RenderStudio.MeshFilePercent(row) is double percent)
+                    {
+                        var meter = StudioMeter(title + " file download");
+                        meter.Value = percent;
+                        meter.Visibility = Visibility.Visible;
+                        entry.Children.Add(meter);
+                        msg = $"{percent:0.#}%  ·  {msg}";
+                    }
+                    if (msg.Length > 0) entry.Children.Add(Ui.Text(msg, 14, state == "failed" ? "TextBrush" : "MutedBrush"));
+                    list.Children.Add(entry);
                 }
-                if (finished && rows.Any(r => r.Flag("verified"))) await refresh();
+                if (watch.Active) NextCheck(3);
+                list.IsEnabled = true;
             }
-            catch (Exception error) { timer.Stop(); status.Text = error.Message + " Refresh downloads to check progress."; }
-            finally { updating = false; list.IsEnabled = check.IsEnabled = true; }
+            catch (Exception error)
+            {
+                if (!VisiblePanel()) return;
+                if (watch.Missed() is int delay)
+                {
+                    status.Text = "Checking whether the download started. Reconnecting to Gateway…";
+                    NextCheck(delay);
+                }
+                else
+                {
+                    watch.StopWaiting();
+                    status.Text = error.Message + " Check Image Studio for other downloads, then refresh downloads.";
+                }
+                return;
+            }
+            finally { updating = false; check.IsEnabled = true; }
+            if (watch.RefreshEngines) await refresh();
         }
+        // A tick is always a read. A lost setup receipt must never repeat the command.
+        timer.Tick += (_, _) => Run(() => Update());
         all.Click += (_, _) => Run(() => Update("setup", "all"));
         check.Click += (_, _) => Run(() => Update());
         panel.Expanded += (_, e) => { if (e.OriginalSource == panel) Run(() => Update()); };

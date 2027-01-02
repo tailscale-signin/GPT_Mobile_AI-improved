@@ -182,7 +182,18 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=N
                     options = dict(access_root=root) if setup or offers[key]['family'] == 'flux3' else {}
                     observation = shared.get((target, asset.sha256))
                     if not observation or file_observation(target, asset.sha256) != observation:
-                        observation = verified_download(asset.url, asset.sha256, target, report, **options)
+                        # Retry only an interrupted asset transfer. The downloader checks the
+                        # partial file and resumes it. Never replay setup or a GPU submission.
+                        for attempt in range(3):
+                            try:
+                                observation = verified_download(asset.url, asset.sha256, target, report, **options)
+                                break
+                            except DownloadError as error:
+                                if not setup or error.code != 'IMAGE_DOWNLOAD_INTERRUPTED' or attempt == 2:
+                                    raise
+                                stage(f'Download interrupted. Reconnecting for file {index} of {len(assets)}…')
+                                if stop.wait(2 ** attempt) or not authorized():
+                                    raise InterruptedError() from None
                         shared[(target, asset.sha256)] = observation
                     with _guard:
                         if not authorized() or stop.is_set():

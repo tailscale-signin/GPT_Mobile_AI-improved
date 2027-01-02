@@ -40,6 +40,28 @@ internal static class RenderStudioTests
             """)!.AsObject();
         check(RenderStudio.MeshDownloads(packages).Length == 4 && RenderStudio.MeshDownloads(new()).Length == 0,
               "3D Studio shows only known packages from a compatible PC");
+        var downloads = new RenderStudio.MeshDownloadWatch();
+        downloads.Expect(RenderStudio.Trellis);
+        var active = downloads.Receive(packages).Single(item => item.Text("id") == RenderStudio.Trellis);
+        check(downloads.Active && !downloads.RefreshEngines, "Track setup until the PC reports completion");
+        active["progress"] = JsonNode.Parse("""{"phase":"downloading","downloadedBytes":3000000000,"totalBytes":6000000000}""");
+        check(RenderStudio.MeshFilePercent(active) == 50, "File progress supports multi-GB weights");
+        active["progress"]!["totalBytes"] = 0;
+        check(RenderStudio.MeshFilePercent(active) == null, "Unknown file length never reports a fake percentage");
+        check(downloads.Missed() == 3 && downloads.Missed() == 6 && downloads.Missed() == null, "Bounded receipt checks");
+        active["state"] = "installed";
+        active["verified"] = true;
+        downloads.Receive(packages);
+        check(!downloads.Active && !RenderStudio.MeshTested(active), "Installed bytes alone never qualify a model");
+        active["generationVerified"] = true;
+        downloads.Expect(RenderStudio.Trellis);
+        downloads.Receive(packages);
+        check(downloads.RefreshEngines && RenderStudio.MeshTested(active), "A confirmed test refreshes model choices");
+        bool missing = false;
+        downloads.Expect(RenderStudio.Hi3D);
+        downloads.Missed();
+        try { downloads.Receive(packages); } catch (InvalidOperationException) { missing = true; }
+        check(missing, "An unchanged available model cannot confirm an install");
         var multiple = observation.DeepClone().AsObject();
         multiple["models"] = JsonNode.Parse("""
             [{"id":"trellis_2_a.safetensors","available":true,"ready":true},

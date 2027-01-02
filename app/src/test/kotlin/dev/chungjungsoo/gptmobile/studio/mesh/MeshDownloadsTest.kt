@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.studio.mesh
 
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -8,6 +11,55 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MeshDownloadsTest {
+    @Test
+    fun downloadReceiptRecoversByReadingTheSelectedModelOnly() = runBlocking {
+        val rows = meshDownloads(
+            Json.parseToJsonElement(
+                """{"schemaVersion":1,"catalog":[
+                    {"id":"$MESH_REFINE","state":"installing","downloadGB":13.8,"progress":{
+                    "phase":"downloading","downloadedBytes":3000000000,"totalBytes":6000000000}}]}"""
+            ).jsonObject
+        )
+        assertEquals(0.5f, rows.single().fraction)
+        val action = rows.single().copy(state = "available")
+        val requests = mutableListOf<String?>()
+        val waits = mutableListOf<Long>()
+        val receipt = checkMeshDownload(action, {
+            requests.add(it?.path())
+            if (requests.size <= 2) throw IOException()
+            rows
+        }) { waits.add(it) }
+        assertEquals(listOf("/gateway/3d/bundles/$MESH_REFINE/install", null, null), requests)
+        assertEquals(listOf(3000L, 6000L), waits)
+        assertEquals(rows, receipt)
+        assertTrue(runCatching { checkMeshDownload(action, { listOf(action) }) {} }.isFailure)
+        assertTrue(runCatching { checkMeshDownload(action, { listOf(action.copy(id = MESH_GEO, state = "installing")) }) {} }.isFailure)
+        assertTrue(runCatching { checkMeshDownload(installAllMeshes, { rows }) {} }.isFailure)
+    }
+
+    @Test
+    fun downloadRecoveryStopsWhenCancelledOrOffline() = runBlocking {
+        var reads = 0
+        val action = installAllMeshes
+        val error = runCatching {
+            checkMeshDownload(action, {
+                reads++
+                throw CancellationException()
+            }) {}
+        }.exceptionOrNull()
+        assertTrue(error is CancellationException)
+        assertEquals(1, reads)
+        val commands = mutableListOf<MeshDownload?>()
+        val result = runCatching {
+            checkMeshDownload(action, {
+                commands.add(it)
+                throw IOException()
+            }) {}
+        }
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertEquals(listOf(action, null, null), commands)
+    }
+
     @Test
     fun knownDownloadsUseOnlyTheSelectedPCAndFixedRoute() {
         val rows = meshDownloads(

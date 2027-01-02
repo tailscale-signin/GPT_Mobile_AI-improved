@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -222,6 +223,75 @@ class ManagedMeshTest(unittest.TestCase):
             yield client
         finally:
             client.close()
+
+    def test_desktop_setup_streams_bytes_and_phone_tracks_the_same_download(self):
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from test_gateway_desktop_3d_studio import StudioTest, ROOT
+        from v14 import image_download
+        case = StudioTest()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        # Keep the real installer, redirect handling, checksum, storage and IPC routes.
+        # Only the network, Windows preflight and GPU are substituted.
+        first = threading.Event()
+        release = threading.Event()
+        data = b'x' * (1024 * 1024) + b'end'
+        asset = replace(mc.COMMON[0], sha256=hashlib.sha256(data).hexdigest())
+        calls = []
+
+        def stream():
+            yield data[:-3]
+            first.set()
+            if release.wait(10):
+                yield data[-3:]
+
+        def serve(request):
+            calls.append(str(request.url))
+            if str(request.url) == asset.url:
+                return httpx.Response(302, headers={'Location': 'https://files.example/model'})
+            if len(calls) == 2:
+                raise httpx.ConnectTimeout('Temporary interruption')
+            return httpx.Response(200, headers={'Content-Length': str(len(data))}, content=stream())
+
+        http = SimpleNamespace(Client=lambda **kw: httpx.Client(transport=httpx.MockTransport(serve), **kw),
+                               URL=httpx.URL, HTTPError=httpx.HTTPError)
+        self.enterContext(patch.object(image_download, 'httpx', http))
+        self.enterContext(patch.dict(mc.BUNDLES[mc.TRELLIS], assets=(asset,)))
+        self.enterContext(patch.object(mesh_setup, 'preflight'))
+        self.enterContext(patch.object(mesh_setup, 'prepare', side_effect=DownloadError('MESH_BUILD', 'Check 7-Zip.')))
+        with case.native_dispatch() as run, case.client(shared=True, peer='192.168.1.2') as phone:
+            try:
+                receipt = run('setup', model=mc.TRELLIS)
+                self.assertEqual(receipt['catalog'][0]['state'], 'installing')
+                self.assertTrue(first.wait(5))
+                for _ in range(2):
+                    item = phone.get('/v1' + ROOT + '/bundles').json()['catalog'][0]
+                    self.assertEqual(item['id'], mc.TRELLIS)
+                    self.assertEqual(item['progress']['downloadedBytes'], len(data) - 3)
+                    self.assertEqual(item['progress']['totalBytes'], len(data))
+            finally:
+                release.set()
+            deadline = time.monotonic() + 5
+            while image_market._installation_alive(self.root) and time.monotonic() < deadline:
+                time.sleep(.02)
+            item = run('bundles')['catalog'][0]
+            self.assertEqual((item['state'], item['message']), ('failed', 'Check 7-Zip.'))
+            self.assertFalse(item['verified'])
+            self.assertEqual((self.root / 'mesh-studio/models' / asset.destination).read_bytes(), data)
+            self.assertEqual(calls, [asset.url, 'https://files.example/model'] * 2)
+
+    def test_publisher_missing_is_not_a_paused_internet_connection(self):
+        from v14 import image_download
+        client = httpx.Client
+        def missing(request):
+            return httpx.Response(404, text='private upstream error')
+        with patch.object(httpx, 'Client', side_effect=lambda **kw: client(transport=httpx.MockTransport(missing), **kw)):
+            with self.assertRaises(DownloadError) as problem:
+                asset = mc.COMMON[0]
+                image_download.verified_download(asset.url, asset.sha256, self.root / 'model', lambda _: None)
+            self.assertEqual(problem.exception.code, 'IMAGE_DOWNLOAD_MISSING')
+            self.assertNotIn('private upstream', str(problem.exception))
 
     def test_batch_on_simulated_16_gib_routes_validates_glbs_and_reuses_shared_files(self):
         from test_gateway_desktop_3d_studio import StudioTest, ROOT, model, png

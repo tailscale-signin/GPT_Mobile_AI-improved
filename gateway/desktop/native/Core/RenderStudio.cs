@@ -109,6 +109,45 @@ internal static class RenderStudio
                            row.Text("state") is "available" or "paused" or "failed" or "installed" or "installing" or "pausing")
             .GroupBy(row => row.Text("id")).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray() : [];
 
+    internal sealed class MeshDownloadWatch
+    {
+        private int failures;
+        private string? awaiting;
+        public bool Active { get; private set; }
+        public bool RefreshEngines { get; private set; }
+        public int? Missed() => ++failures switch { 1 => 3, 2 => 6, _ => null };
+
+        public void Expect(string id) => awaiting = id;
+        public void StopWaiting() => awaiting = null;
+
+        public JsonObject[] Receive(JsonObject data)
+        {
+            var rows = MeshDownloads(data);
+            var requested = awaiting;
+            if (rows.Length == 0 || requested == "all" && (rows.Length != 4 || rows.All(r => r.Text("state") == "available")) ||
+                requested is not (null or "all") && !rows.Any(row => row.Text("id") == requested && row.Text("state") != "available"))
+                throw new InvalidOperationException("Gateway could not confirm the download. Check the PC and refresh downloads.");
+            awaiting = null;
+            failures = 0;
+            bool running = rows.Any(row => row.Text("state") is "installing" or "pausing");
+            RefreshEngines = (Active || requested != null) && !running && rows.Any(MeshTested);
+            Active = running;
+            return rows;
+        }
+    }
+
+    internal static bool MeshTested(JsonObject row) =>
+        row.Text("state") == "installed" && row.Flag("verified") && row.Flag("generationVerified");
+
+    internal static double? MeshFilePercent(JsonObject row)
+    {
+        var progress = row.Object("progress");
+        return row.Text("state") == "installing" && progress.Text("phase") == "downloading" &&
+            progress.Number("totalBytes") is > 0 and double total &&
+            progress.Number("downloadedBytes") is >= 0 and double bytes && bytes <= total
+            ? bytes / total * 100 : null;
+    }
+
     internal static JsonObject[] MeshModels(JsonObject engines) =>
         engines.Array("models").OfType<JsonObject>().Where(row =>
             row.Text("id") is Geometry or Refinement or Hi3D || row.Text("id").EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)).ToArray();

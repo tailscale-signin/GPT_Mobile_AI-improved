@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.studio.mesh
 
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -14,7 +16,14 @@ internal val meshPackNames = mapOf(
 
 internal val installAllMeshes = MeshDownload("all", "", "available", false, "")
 
-internal data class MeshDownload(val id: String, val size: String, val state: String, val verified: Boolean, val detail: String) {
+internal data class MeshDownload(
+    val id: String,
+    val size: String,
+    val state: String,
+    val verified: Boolean,
+    val detail: String,
+    val fraction: Float? = null
+) {
     val active get() = state == "installing" || state == "pausing"
     val label get() = when (state) {
         "installing" -> "Pause"
@@ -44,7 +53,48 @@ internal fun meshDownloads(doc: JsonObject): List<MeshDownload> {
         val index = progress.str("fileIndex").toIntOrNull()
         val total = progress.str("fileCount").toIntOrNull()
         val prefix = if (state == "installing" && index != null && total != null && index in 1..total) "File $index of $total · " else ""
-        val tested = row["verified"] == JsonPrimitive(true) && row["generationVerified"] == JsonPrimitive(true)
-        MeshDownload(id, "$size GB", state, tested, prefix + row.str("message").take(200))
+        val bytes = progress.str("downloadedBytes").toLongOrNull()
+        val length = progress.str("totalBytes").toLongOrNull()
+        val fraction = if (state == "installing" &&
+            progress.str("phase") == "downloading" &&
+            bytes != null &&
+            length != null &&
+            length > 0 &&
+            bytes in 0..length
+        ) {
+            bytes.toFloat() / length
+        } else {
+            null
+        }
+        val tested = state == "installed" && row["verified"] == JsonPrimitive(true) && row["generationVerified"] == JsonPrimitive(true)
+        MeshDownload(id, "$size GB", state, tested, prefix + row.str("message").take(200), fraction)
     }
+}
+
+// A lost POST can already have started a multi-gigabyte install. Only retry the catalog read.
+internal suspend fun checkMeshDownload(
+    action: MeshDownload?,
+    read: suspend (MeshDownload?) -> List<MeshDownload>,
+    reconnect: suspend (Long) -> Unit
+): List<MeshDownload> {
+    var command = action
+    repeat(3) { attempt ->
+        try {
+            val rows = read(command)
+            check(rows.isNotEmpty())
+            if (action === installAllMeshes) {
+                check(rows.size == meshPackNames.size && rows.any { it.state != "available" })
+            } else if (action != null) {
+                check(rows.any { it.id == action.id && it.state != "available" })
+            }
+            return rows
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            if (attempt == 2) throw error
+            command = null
+            reconnect(3000L shl attempt)
+        }
+    }
+    error("Could not check 3D downloads.")
 }

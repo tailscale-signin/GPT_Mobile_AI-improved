@@ -31,6 +31,20 @@ class AndroidMatrixTest(unittest.TestCase):
         lines.extend([identity + 'INSTRUMENTATION_STATUS_CODE: 0', 'INSTRUMENTATION_CODE: -1'])
         return '\n'.join(lines)
 
+    def test_native_smoke_runs_for_agent_only_changes(self):
+        from fnmatch import fnmatchcase
+        workflow = (live.ROOT / '.github/workflows/native-memory-smoke.yml').read_text()
+        paths = workflow.split('    paths:', 1)[1].split('  workflow_dispatch:', 1)[0]
+        patterns = [line.strip()[3:-1] for line in paths.splitlines() if line.strip().startswith("- '")]
+        for path in ('scripts/validation/ultra_android.py', 'scripts/tests/test_ultra_android.py',
+                     'gateway/v14/engineering_team.py', 'gateway/v14/inference_budget.py',
+                     'app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github/UltraAgentLiveTest.kt'):
+            with self.subTest(path=path):
+                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in patterns))
+        self.assertFalse(any(fnmatchcase('docs/unrelated.md', pattern) for pattern in patterns))
+        runner = (live.ROOT / 'scripts/run_native_memory_smoke.sh').read_text()
+        self.assertIn('python3 scripts/validation/ultra_android.py', runner)
+
     def test_both_rounds_have_twelve_separate_memories_and_goals_across_ten_roles(self):
         self.log.write_text(self.transcript())
         previous = live.receipts(self.log, self.packet)

@@ -401,6 +401,11 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsStressTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.ToolPrecheckIssueReportTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportIncidentProjectionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSubmissionTest.ultraDisabledWhilePendingBlocksTheFirstPost' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSubmissionTest.gatewayLosingTeamSupportCannotSilentlyDowngradeASavedRequest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSubmissionTest.supportedUltraDispatchKeepsItsRequestAndOriginalAdmission' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAgentNotebookTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubCommandJourneyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicyTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistFairnessTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScheduleTest' \

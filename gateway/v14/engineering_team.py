@@ -79,7 +79,7 @@ def extra_reviews(job, validation):
     if validation.get('status') == 'FAILED':
         roles.append(('CI debugger', 'Isolate the first observed failure. Give one falsifiable cause, disconfirming evidence and a focused retest.'))
     if any(UI.search(item) for item in subjects):
-        roles.append(('design reviewer', 'Compare adaptive layouts, hierarchy, alignment, icons, light/dark/AMOLED tokens, type scaling, accessibility and reduced motion. Distinguish source inference from observed rendering.'))
+        roles.append(('design reviewer', 'Compare hierarchy, spacing, typography and icon alignment against nearby components. Check light/dark/AMOLED tokens, contrast, large text, narrow screens, RTL, touch targets and reduced motion. Cite the affected state and a device check. Distinguish source inference from observed rendering.'))
     if any(PERF.search(item) for item in subjects):
         roles.append(('performance reviewer', 'Identify newly repeated work, main-thread stalls, retained memory or excess I/O. Give a workload, baseline and metric. Never invent measurements.'))
     return roles
@@ -179,7 +179,7 @@ def primary_inputs(role):
             'reviewer': ['builder', *SPECIALISTS]}[role]
 
 
-def primary_brief(job, model_role):
+def primary_brief(job, model_role, *, validation=None):
     role = PRIMARY.get(model_role)
     if not role or not enabled(job):
         return {}
@@ -187,7 +187,7 @@ def primary_brief(job, model_role):
     if role == 'lead' and (job['data'].get('ci') or {}).get('checks_failed'):
         item['failure_triage'] = ROLES['doctor'][1:]
     if role == 'reviewer':
-        item['additional_checks'] = [focus for _, focus in extra_reviews(job, {})]
+        item['additional_checks'] = [focus for _, focus in extra_reviews(job, validation if isinstance(validation, dict) else {})]
     return {'engineering_assignment': item}
 
 
@@ -247,12 +247,20 @@ def public(job):
     return result
 
 
+def worker_step(worker):
+    """Calls are charged before dispatch. A pending card must describe that same call."""
+    if worker['state'] == 'COMPLETED':
+        return 3
+    call = worker['calls'] + (worker['state'] != 'CALL_PENDING')
+    return 2 if call >= worker['budget'] else 1 if worker.get('personal_memory') else 0
+
+
 def worker_brief(job, name, worker):
     """Explicit workers are separate instances, including two reviewers on one patch."""
     role = WORKERS[worker['role']]
     goal, *tasks = ROLES[role]
     memory = worker.get('personal_memory', [])
-    index = 2 if worker['calls'] + 1 >= worker['budget'] else 1 if memory else 0
+    index = worker_step(worker)
     return dict(instance=name, role=role, goal=worker['objective'], specialty=goal, tasks=tasks,
                 next_task=tasks[index], exit_condition=worker.get('stopping_condition') or tasks[-1],
                 personal_memory=memory, handoffs=worker['depends_on'], authority='ADVISORY_ONLY',
@@ -272,7 +280,7 @@ def worker_summary(worker):
     memory = worker.get('personal_memory', [])
     return dict(role=WORKERS[worker['role']], observations=len(memory), failures=sum(r['failed'] for r in memory),
                 recent_states=['FAILED' if r['failed'] else 'OBSERVED' for r in memory[-3:]],
-                index=3 if worker['state'] == 'COMPLETED' else 2 if worker['calls'] >= worker['budget'] else 1 if memory else 0)
+                index=worker_step(worker))
 
 
 def lesson_owner(job, key):

@@ -2285,6 +2285,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github": [
       "GatewayEngineeringClientTest.kt",
+      "GatewayEngineeringSubmissionTest.kt",
       "GatewayIndexSyncEligibilityTest.kt",
       "GatewayLogicalMessageAssemblerTest.kt",
       "GitHubAcceptanceCompactionTest.kt",

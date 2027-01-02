@@ -110,6 +110,53 @@ class GitHubAgentNotebookTest {
         assertNull(claim("fourth", true))
     }
 
+    @Test fun commonDesignPathsIncludeTheDesignPassWithoutMatchingUnrelatedSource() {
+        for (path in listOf("ui/Card.kt", "src/components/Card.vue", "SettingsDialog.kt", "styles/spacing.xml", "Button.jsx", "AppView.swift")) {
+            val focus = GitHubReviewStages.focus(JsonArray(listOf(JsonObject(mapOf("path" to JsonPrimitive(path))))))
+            assertTrue(path, focus.contains(GitHubAgentRole.DESIGNER.goal))
+            assertTrue(focus.contains("RTL"))
+        }
+        val ordinary = GitHubReviewStages.focus(JsonArray(listOf(JsonObject(mapOf("path" to JsonPrimitive("core/Value.kt"))))))
+        assertEquals(GitHubAgentRole.REVIEWER.assignment(), ordinary)
+    }
+
+    @Test fun teamProtocolRequiresOptInAndExactSupportThroughFirstDispatch() {
+        for (version in listOf(0, 1, 2)) {
+            for (enabled in listOf(false, true)) {
+                val supported = enabled && version == 1
+                assertEquals(if (supported) 1 else null, GitHubTeamProtocol.negotiate(true, enabled, version))
+                assertNull(GitHubTeamProtocol.negotiate(false, enabled, version))
+                assertTrue(GitHubTeamProtocol.permits(null, enabled, version))
+                assertEquals(supported, GitHubTeamProtocol.permits(1, enabled, version))
+                assertFalse(GitHubTeamProtocol.permits(2, enabled, version))
+            }
+        }
+    }
+
+    @Test fun namedWorkersUseTheirAdmittedSpecialtyAndIgnorePeerOrConflictingRecords() {
+        val roles = mapOf(
+            "planner" to "lead",
+            "reviewer" to "reviewer",
+            "retrieval" to "scout",
+            "investigator" to "scout",
+            "editor" to "builder",
+            "implementation worker" to "builder",
+            "test worker" to "test"
+        )
+        for ((worker, role) in roles) {
+            val record = row("local", role, "WORKING", 1)
+            val book = requireNotNull(GitHubAgentNotebook.worker(record, worker, listOf("peer")))
+            assertEquals(role, book.role.name.lowercase())
+            assertEquals("Step 2 of 3", book.stepLabel)
+            assertEquals(listOf("peer"), book.handoffs)
+            assertNull(GitHubAgentNotebook.worker(record, "unknown", emptyList()))
+            assertNull(GitHubAgentNotebook.worker(record, if (role == "test") "editor" else "test worker", emptyList()))
+        }
+        val patch = JsonObject(row("patch reviewer", "reviewer") + ("review_focus" to JsonPrimitive("patch")))
+        assertNull(GitHubAgentNotebook.worker(patch, "reviewer", emptyList()))
+        assertNull(GitHubAgentNotebook.worker(row("done", "lead"), "planner", emptyList())?.stepLabel)
+    }
+
     @Test fun selectChecksFromPathsWithoutIncludingPatchText() {
         val excerpt = Json.parseToJsonElement("""{"path":"app/ui/AuthRenderScreen.kt","after":"private contents"}""")
         val focus = GitHubReviewStages.focus(JsonArray(listOf(excerpt)))

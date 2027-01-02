@@ -5,6 +5,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
+/** A saved team request must retain its negotiated version until first dispatch. */
+internal object GitHubTeamProtocol {
+    fun negotiate(requested: Boolean, enabled: Boolean, advertised: Int): Int? =
+        1.takeIf { requested && enabled && advertised == 1 }
+
+    fun permits(saved: Int?, enabled: Boolean, advertised: Int): Boolean =
+        saved == null || saved == negotiate(true, enabled, advertised)
+}
+
 /** Local copy for offline history. Never render server prose as a goal or a verification result. */
 internal enum class GitHubAgentRole(val title: String, val goal: String, vararg steps: String) {
     LEAD("Lead", "Cover the accepted requirements", "Map requirements to owners", "Order work by dependencies", "Record an actionable plan"),
@@ -43,6 +52,7 @@ internal data class GitHubAgentNotebook(
     val goal get() = reviewFocus?.goal ?: role.goal
     val tasks get() = reviewFocus?.tasks ?: role.tasks
     val next get() = tasks.getOrNull(index)
+    val stepLabel get() = next?.let { "Step ${index + 1} of ${tasks.size}" }
     val memory get() = when {
         observations == 0 -> "No observations retained for this revision"
         failures > 0 && recent.lastOrNull() == "Reported" -> "$observations observations · Recovered after $failures unsuccessful"
@@ -93,6 +103,18 @@ internal data class GitHubAgentNotebook(
                 recent = recent,
                 reviewFocus = reviewFocus
             )
+        }
+
+        fun worker(row: JsonObject, specialty: String?, handoffs: List<String>): GitHubAgentNotebook? {
+            val expected = when (specialty) {
+                "planner" -> GitHubAgentRole.LEAD
+                "investigator", "retrieval" -> GitHubAgentRole.SCOUT
+                "editor", "implementation worker" -> GitHubAgentRole.BUILDER
+                "reviewer" -> GitHubAgentRole.REVIEWER
+                "test worker" -> GitHubAgentRole.TEST
+                else -> return null
+            }
+            return parse(row, handoffs)?.takeIf { it.role == expected && it.reviewFocus == null }
         }
 
         private val titles = mapOf(
@@ -164,14 +186,20 @@ internal object GitHubReviewStages {
         return null
     }
 
+    private val design = Regex("""(?i)(^|/)(ui|presentation|res|views?|components?|styles?|themes?)/|theme|screen|layout|(dialog|view|composable)\.kt$|\.(css|tsx|jsx|vue|swift|xml)$""")
+    private val performance = Regex("(?i)(render|queue|cache|scroll|stream|database|scheduler|paging|latency|memory|allocation|jank|startup|recompos)")
+    private val security = Regex("(?i)(auth|permission|token|credential|privacy|secret)")
+
     fun focus(excerpts: JsonArray): String {
-        val paths = excerpts.mapNotNull { ((it as? JsonObject)?.get("path") as? JsonPrimitive)?.content }.joinToString(" ")
-        val roles = buildList {
-            add(GitHubAgentRole.REVIEWER)
-            if (Regex("(?i)(/ui/|/res/|theme|screen|layout|\\.(css|tsx|swift))").containsMatchIn(paths)) add(GitHubAgentRole.DESIGNER)
-            if (Regex("(?i)(render|queue|cache|scroll|stream|database|scheduler)").containsMatchIn(paths)) add(GitHubAgentRole.PERFORMANCE)
-            if (Regex("(?i)(auth|permission|token|credential|privacy|secret)").containsMatchIn(paths)) add(GitHubAgentRole.SECURITY)
-        }
-        return roles.joinToString(" ") { it.assignment() }
+        val paths = excerpts.mapNotNull { ((it as? JsonObject)?.get("path") as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+        return buildList {
+            add(GitHubAgentRole.REVIEWER.assignment())
+            if (paths.any(design::containsMatchIn)) {
+                add(GitHubAgentRole.DESIGNER.assignment())
+                add("Compare nearby components, light/dark/AMOLED tokens, large text, RTL, touch targets and reduced motion. Separate source findings from device observations.")
+            }
+            if (paths.any(performance::containsMatchIn)) add(GitHubAgentRole.PERFORMANCE.assignment())
+            if (paths.any(security::containsMatchIn)) add(GitHubAgentRole.SECURITY.assignment())
+        }.joinToString(" ")
     }
 }

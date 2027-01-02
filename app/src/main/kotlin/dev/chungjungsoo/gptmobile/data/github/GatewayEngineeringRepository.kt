@@ -630,7 +630,7 @@ class GatewayEngineeringRepository @Inject constructor(
                 clientConversationId = if (capability.supportsDurableChat) conversations.clientConversationId(chatId) else null, conversationId = remote?.conversationId,
                 expectedRevision = remote?.revision?.takeIf { it >= 0 }, sourceBranch = sourceBranch, sourceSha = sourceSha,
                 executionBudget = budgetSelection.effectiveBudget, draftRepair = draftRepair, samplingPolicy = preferences.sampling,
-                engineeringTeamProtocol = 1.takeIf { ultraTeam && capability.engineeringTeamProtocol == 1 && featuresAtAdmission.ultraIntelligenceEnabled },
+                engineeringTeamProtocol = GitHubTeamProtocol.negotiate(ultraTeam, featuresAtAdmission.ultraIntelligenceEnabled, capability.engineeringTeamProtocol),
                 executionMode = batchMode.takeUnless { it == "standard" },
                 batchPolicyVersion = 1.takeIf { batchMode == "full" },
                 contextVariant = contextVariant,
@@ -945,10 +945,16 @@ class GatewayEngineeringRepository @Inject constructor(
                 }
                 val current = settings.fetchPlatformV2s().singleOrNull { it.uid == binding.request.profileId && it.enabled }
                 val features = settings.getFeatureSettings()
-                if (!admissionAllowed() || current == null || current.disableAllTools || current.disableRemoteTools || features.githubProfileOverrides[current.uid]?.githubTools != true) {
+                val teamAllowed = GitHubTeamProtocol.permits(binding.request.engineeringTeamProtocol, features.ultraIntelligenceEnabled, capability.engineeringTeamProtocol)
+                if (!teamAllowed || !admissionAllowed() || current == null || current.disableAllTools || current.disableRemoteTools || features.githubProfileOverrides[current.uid]?.githubTools != true) {
                     val uncertain = store.admissionState(requestId) != "PENDING"
                     if (!uncertain) store.markAdmission(requestId, "REJECTED:403")
-                    throw GatewayEngineeringRequestRejected(403, "Remote GitHub tool permission changed before gateway dispatch. The saved command was not sent.", commandOutcomeUnknown = uncertain)
+                    val reason = if (teamAllowed) {
+                        "Remote GitHub tool permission changed before gateway dispatch. The saved command was not sent."
+                    } else {
+                        "Ultra or Gateway team support changed. Review the saved command before sending again."
+                    }
+                    throw GatewayEngineeringRequestRejected(403, reason, commandOutcomeUnknown = uncertain)
                 }
                 try {
                     conversations.requireSavedSelection(binding)

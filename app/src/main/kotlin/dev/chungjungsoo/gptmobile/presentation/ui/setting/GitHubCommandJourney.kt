@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,7 @@ internal data class JourneyWorker(
     val repairCandidate: String? = null,
     val notebook: GitHubAgentNotebook? = null
 ) {
+    val needsAttention: Boolean get() = status == "Needs recovery" || status == "Linked CI failure"
     val affectedChecks: List<String> get() = requirements.flatMap { it.failedChecks }.distinct()
     val pendingChecks: List<String> get() = requirements.flatMap { it.pendingChecks }.distinct()
     val progress: Float? get() = requirements.takeIf { it.isNotEmpty() && it.none { row -> row.status == DashboardRequirementStatus.UNBOUND } }
@@ -107,20 +109,24 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         if (explicit != null && legacy != null && explicit != legacy) return null
         return (explicit ?: legacy)?.takeIf { it.isNotBlank() }
     }
+    val packages = journeyPackages(job, head, requirements)
     return job.workspaceWorkers.mapNotNull { row -> identity(row)?.let { it to row } }.groupBy({ it.first }, { it.second }).mapNotNull { (id, records) ->
         val row = records.distinct().singleOrNull() ?: return@mapNotNull null
         val workerHead = row.string("head_sha")
         val jobCurrent = head.isNotBlank() && job.headSha.equals(head, true)
-        val current = jobCurrent && workerHead.equals(head, true)
+        val schedule = row["scheduling"] as? JsonObject
+        val scheduleState = schedule?.string("state")
         val assignment = row["task_assignment"] as? JsonObject
         val assignmentState = row.string("assignment_state")
         val packageId = assignment?.string("package_id")
-        val packages = journeyPackages(job, head, requirements)
         val linkedPackage = packages.singleOrNull { it.id == packageId }
         val sameRevision = assignment?.get("head_sha") == JsonPrimitive(head) && assignment?.get("plan_revision") == job.workspaceTaskPlan?.get("plan_revision")
         val assignedIds = row.strings("requirement_ids").toSet()
         val sameCriteria = linkedPackage?.requirements?.map { it.id }?.toSet() == assignedIds && assignment?.strings("requirement_ids")?.toSet() == assignedIds
-        val explicit = assignmentState == "CURRENT" && sameRevision && sameCriteria
+        val sameScope = linkedPackage != null && linkedPackage.role == row.string("role") && linkedPackage.paths == row.strings("paths").toSet()
+        val explicit = assignmentState == "CURRENT" && sameRevision && sameCriteria && sameScope
+        val stale = scheduleState in setOf("STALE", "STALE_ASSIGNMENT") || assignmentState == "STALE" || assignmentState == "CURRENT" && !explicit
+        val current = !stale && jobCurrent && workerHead.equals(head, true)
         val ids = if (explicit) row.strings("requirement_ids").toSet() else emptySet()
         val assigned = requirements.filter { it.id in ids }.distinctBy { it.id }.takeIf { it.size == ids.size }.orEmpty()
         val scoped = if (current) {
@@ -128,8 +134,6 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
         } else {
             assigned.map { it.copy(status = DashboardRequirementStatus.UNBOUND, failedChecks = emptyList(), pendingChecks = emptyList()) }
         }
-        val schedule = row["scheduling"] as? JsonObject
-        val scheduleState = schedule?.string("state")
         val blockedBy = if (current) schedule?.strings("blocked_by").orEmpty().distinct() else emptyList()
         val repair = (row["repair_candidate"] as? JsonObject)?.takeIf {
             current && explicit && it.string("worker_id") == id && it.string("head_sha") == head
@@ -137,7 +141,7 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
             it["authorizes_mutation"] == JsonPrimitive(false) && it["completion_authority"] == JsonPrimitive(false)
         }?.string("path")?.takeIf { it in row.strings("paths") }
         val status = when {
-            !jobCurrent || workerHead != null && !current || assignmentState == "STALE" || assignmentState == "CURRENT" && !explicit -> "Revision not verified"
+            !jobCurrent || workerHead != null && !current || stale -> "Revision not verified"
             row.string("state") in setOf("ACTION_FAILED", "BUDGET_REACHED", "DEPENDENCY_FAILED", "CANCELLED") -> "Needs recovery"
             scoped.any { it.failedChecks.isNotEmpty() } -> "Linked CI failure"
             scoped.any { it.pendingChecks.isNotEmpty() } -> "Awaiting linked CI"
@@ -151,9 +155,9 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
             else -> "Last observed"
         }
         val detail = when {
+            stale -> "Previous assignment is stale"
             explicit && row.string("assignment_origin") == "AUTOMATIC_EXACT_SCOPE" -> "Automatically assigned · $packageId · parent verification only"
             explicit -> "Assigned package · $packageId · parent verification, not independent worker proof"
-            assignmentState == "STALE" -> "Previous assignment is stale"
             workerHead == null -> "Worker revision not supplied; no verification credit"
             else -> "Worker revision · ${workerHead.take(12)} · no verified assignment"
         }
@@ -166,8 +170,8 @@ internal fun journeyWorkers(job: GatewayEngineeringJob?, head: String, requireme
             detail,
             blockedBy,
             repair,
-            (row["agent_record"] as? JsonObject)?.takeIf { current && scheduleState != "STALE" }?.let {
-                GitHubAgentNotebook.parse(it, row.strings("depends_on"))
+            (row["agent_record"] as? JsonObject)?.takeIf { current }?.let {
+                GitHubAgentNotebook.worker(it, row.string("role"), row.strings("depends_on"))
             }
         )
     }
@@ -255,7 +259,7 @@ internal fun journeyPublication(job: GatewayEngineeringJob?): List<String> {
     )
 }
 
-internal data class JourneyPackage(val id: String, val role: String, val requirements: List<DashboardRequirement>, val dependencies: List<String>)
+internal data class JourneyPackage(val id: String, val role: String, val requirements: List<DashboardRequirement>, val dependencies: List<String>, val paths: Set<String>)
 
 internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirements: List<DashboardRequirement>): List<JourneyPackage> {
     val plan = job?.workspaceTaskPlan ?: return emptyList()
@@ -275,7 +279,7 @@ internal fun journeyPackages(job: GatewayEngineeringJob?, head: String, requirem
         if (linked.isEmpty() || linked.distinct().size != linked.size) return@mapNotNull null
         if (linked.any { it !in accepted }) return@mapNotNull null
         if (dependencies.any { it !in ids || it == row.string("id") }) return@mapNotNull null
-        JourneyPackage(requireNotNull(row.string("id")), row.string("role") ?: "Work package", linked.map { requireNotNull(accepted[it]) }, dependencies)
+        JourneyPackage(requireNotNull(row.string("id")), row.string("role") ?: "Work package", linked.map { requireNotNull(accepted[it]) }, dependencies, row.strings("paths").toSet())
     }.takeIf { it.size == items.size && it.flatMap { item -> item.requirements.map { it.id } }.toSet() == accepted.keys }.orEmpty()
     val remaining = packages.toMutableList()
     val seen = mutableSetOf<String>()
@@ -326,7 +330,9 @@ internal fun CommandJourney(
     } else {
         latest
     }
-    val ultra = recordedUltra(state, command) || !selectedJob?.engineeringAgents.isNullOrEmpty()
+    val ultra = recordedUltra(state, command) ||
+        !selectedJob?.engineeringAgents.isNullOrEmpty() ||
+        selectedJob?.workspaceWorkers?.any { it["agent_record"] is JsonObject } == true
     val packages = remember(selectedJob, evidenceHead, projection.requirements) { journeyPackages(selectedJob, evidenceHead, projection.requirements) }
     val total = projection.totalRequirements
     val verified = projection.verifiedRequirements
@@ -385,8 +391,9 @@ internal fun CommandJourney(
                 journeyDelegations(state, projection, activity, if (historical) emptySet() else activeRunIds)
         }
         if (agents.isNotEmpty()) {
-            Text("Ultra agents", style = MaterialTheme.typography.titleMedium)
-            agents.forEach { agent -> key(agent.id) { JourneyAgentCard(agent, allowMotion) } }
+            key(state.chatId, command, selectedJob?.id, evidenceHead) {
+                JourneyTeam(agents, selectedJob?.executionMode, allowMotion)
+            }
         }
     }
     JourneySurface("Command timeline") {
@@ -496,15 +503,47 @@ private fun JourneyProgress(value: Float, color: Color, motion: Boolean) {
 }
 
 @Composable
+private fun JourneyTeam(agents: List<JourneyWorker>, mode: String?, motion: Boolean) {
+    val attention = agents.filter { it.needsAttention }
+    val active = agents.count { it.status == "Active" }
+    val notebooks = agents.count { it.notebook != null }
+    var focused by rememberSaveable(attention.isNotEmpty()) { mutableStateOf(false) }
+    JourneySurface("Ultra agents") {
+        Text("Active $active · Flagged ${attention.size} · Notebooks $notebooks", style = MaterialTheme.typography.bodyMedium)
+        if (notebooks > 0) {
+            val hint = when (mode) {
+                "full" -> "Full Integration Batch · Specialist calls depend on the changes and available budget."
+                "standard" -> "Standard · The main reviewer handles relevant specialist checks."
+                "smart" -> "Smart Batch · The main reviewer handles relevant specialist checks."
+                else -> null
+            }
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (attention.isNotEmpty() && attention.size < agents.size) {
+            FilterChip(
+                selected = focused,
+                onClick = { focused = !focused },
+                label = { Text(if (focused) "Show all agents" else "Show only agents needing attention") }
+            )
+        }
+    }
+    val visibleAgents = if (focused && attention.isNotEmpty()) attention else agents
+    visibleAgents.forEach { agent -> key(agent.id) { JourneyAgentCard(agent, motion) } }
+}
+
+@Composable
 private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
     var visible by remember(agent.id) { mutableStateOf(false) }
     val active = motion && visible && agent.status == "Active"
-    val purple = Color(0xFFB778FF)
+    val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val light = surface.luminance() > .45f
+    val purple = if (light) Color(0xFF6224A5) else Color(0xFFCA9AFF)
+    val warning = if (light) Color(0xFF864400) else Color(0xFFFFC66D)
     val accent = when (agent.status) {
-        "Needs recovery", "Linked CI failure" -> Color(0xFFFFC66D)
-        "Linked requirements verified" -> Color(0xFF69D9A5)
+        "Needs recovery", "Linked CI failure" -> warning
+        "Linked requirements verified" -> if (light) Color(0xFF106342) else Color(0xFF69D9A5)
         "Active", "Work reported complete", "Awaiting linked CI" -> purple
-        else -> MaterialTheme.colorScheme.outline
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     var expanded by rememberSaveable(agent.id) { mutableStateOf(false) }
     val pulse: Float
@@ -523,7 +562,6 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
         nebula = 0f
         orbit = 0f
     }
-    val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val tint = if (agent.status in setOf("Active", "Linked requirements verified", "Work reported complete")) purple else surface
     Surface(
         modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
@@ -552,7 +590,7 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                         }
                     }
                 }
-                Text(agent.status, color = accent)
+                Text(agent.status, color = accent, style = MaterialTheme.typography.labelLarge)
                 if (agent.affectedChecks.isNotEmpty()) {
                     Text("${agent.affectedChecks.size} linked checks failed · repair owner not confirmed", color = accent, style = MaterialTheme.typography.bodySmall)
                 }
@@ -563,24 +601,42 @@ private fun JourneyAgentCard(agent: JourneyWorker, motion: Boolean) {
                     Text("Waiting for ${agent.blockedBy.size} workers", style = MaterialTheme.typography.bodySmall)
                 }
                 if (agent.repairCandidate != null) {
-                    Text("Suggested repair candidate · verified source location", color = Color(0xFFFFC66D), style = MaterialTheme.typography.bodySmall)
+                    Text("Suggested repair candidate · verified source location", color = warning, style = MaterialTheme.typography.bodySmall)
                 }
-                agent.notebook?.next?.let { Text("Next · $it", style = MaterialTheme.typography.bodySmall) }
+                if (!expanded) {
+                    agent.notebook?.let { book ->
+                        Text(book.goal, style = MaterialTheme.typography.bodyMedium)
+                        book.next?.let { Text("${book.stepLabel} · $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
                 val progress = agent.progress
                 if (progress != null) {
                     Text("${(progress * 100).toInt()}% linked requirements verified")
                     JourneyProgress(progress, purple, motion)
-                } else {
-                    Text(if (agent.notebook == null) "Assigned-task verification not recorded" else "Acceptance tracked separately", style = MaterialTheme.typography.bodySmall)
+                } else if (agent.notebook == null) {
+                    Text("Assigned-task verification not recorded", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide evidence" else "Inspect tasks") }
+                TextButton(onClick = { expanded = !expanded }) {
+                    val label = when {
+                        expanded -> "Hide details"
+                        agent.notebook != null -> "Tasks and memory"
+                        else -> "Inspect evidence"
+                    }
+                    Text(label)
+                }
                 if (expanded) {
                     agent.notebook?.let { book ->
                         Text("Goal · " + book.goal, style = MaterialTheme.typography.titleSmall)
                         if (book.focus.isNotEmpty()) Text("Focus · " + redactLogMessage(book.focus.joinToString()), style = MaterialTheme.typography.bodySmall)
                         Text("Task list", style = MaterialTheme.typography.labelMedium)
                         book.tasks.forEachIndexed { index, task ->
-                            Text((if (index == book.index) "Next · " else "${index + 1}. ") + task, style = MaterialTheme.typography.bodySmall)
+                            if (index == book.index) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = accent.copy(alpha = .10f), modifier = Modifier.fillMaxWidth()) {
+                                    Text("${book.stepLabel} · $task", Modifier.padding(8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            } else {
+                                Text("${index + 1}. $task", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         Text("Personal memory", style = MaterialTheme.typography.labelMedium)
                         Text(book.memory, style = MaterialTheme.typography.bodySmall)

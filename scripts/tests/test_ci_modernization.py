@@ -206,6 +206,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsStressTest',
             'dev.chungjungsoo.gptmobile.data.diagnostics.ToolPrecheckIssueReportTest',
             'dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportIncidentProjectionTest',
+            'dev.chungjungsoo.gptmobile.data.github.GitHubAgentNotebookTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubCommandJourneyTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicyTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistFairnessTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScheduleTest',
@@ -390,6 +392,9 @@ class WorkflowPolicyTest(unittest.TestCase):
         for name in expected:
             self.assertTrue((SCRIPTS.parent / 'app/src/test/kotlin' / (name.replace('.', '/') + '.kt')).is_file(), name)
         method_selectors = {
+            'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSubmissionTest.ultraDisabledWhilePendingBlocksTheFirstPost',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSubmissionTest.gatewayLosingTeamSupportCannotSilentlyDowngradeASavedRequest',
+            'dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSubmissionTest.supportedUltraDispatchKeepsItsRequestAndOriginalAdmission',
             'dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority',
             'dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts',
             'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogTest.productionRunnerReportsRejectedProposalsWithoutInventingPhysicalExecution',

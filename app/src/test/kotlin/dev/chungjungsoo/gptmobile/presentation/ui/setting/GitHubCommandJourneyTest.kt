@@ -46,6 +46,27 @@ class GitHubCommandJourneyTest {
         assertNull(journeyWorkers(worker, "b".repeat(40), rows).single().progress)
     }
 
+    @Test fun staleWorkersNeverShowCurrentTasksChecksOrLiveActivityOnTheSameHead() {
+        val rows = listOf(DashboardRequirement("r", listOf("check"), DashboardRequirementStatus.VERIFIED))
+        fun member(schedule: String, assignment: String = "CURRENT", role: String = "editor"): JourneyWorker {
+            val worker = job(
+                """{"id":"code","role":"$role","head_sha":"$sha","state":"COMPLETED","requirement_ids":["r"],
+                    "assignment_state":"$assignment","task_assignment":{"package_id":"pkg","plan_revision":0,"head_sha":"$sha","requirement_ids":["r"]},
+                    "scheduling":{"state":"$schedule"},"agent_record":{"role":"builder","index":3,"observations":1,"failures":0}}"""
+            ).copy(
+                workspaceTaskPlan = Json.parseToJsonElement("""{"head_sha":"$sha","plan_revision":0,"state":"CURRENT","completion_authority":false,"items":[{"id":"pkg","role":"editor","requirement_ids":["r"]}]}""").jsonObject
+            )
+            return journeyWorkers(worker, sha, rows, live = true).single()
+        }
+        assertEquals(1f, member("COMPLETED").progress)
+        assertTrue(member("COMPLETED").notebook != null)
+        for (stale in listOf(member("STALE"), member("STALE_ASSIGNMENT"), member("COMPLETED", "STALE"), member("COMPLETED", role = "reviewer"))) {
+            assertEquals("Revision not verified", stale.status)
+            assertNull(stale.progress)
+            assertNull(stale.notebook)
+        }
+    }
+
     @Test fun ultraHistoryUsesOriginalMessage() {
         val marker = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, ultraPrompt = true)
         val state = GitHubProgrammerState(

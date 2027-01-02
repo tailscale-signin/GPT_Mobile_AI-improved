@@ -10,7 +10,7 @@ import test_gateway_v14_engineering as durable
 import test_gateway_v14_engineering_memory as history
 import test_gateway_workspace_intelligence as workspace
 from v14 import engineering_team as team, workspace_workers
-from v14.engineering import EngineeringStore, public_job, validate_request
+from v14.engineering import EngineeringStore, command_journey_worker, public_job, validate_request
 from v14.engineering_specialists import investigate
 
 
@@ -225,6 +225,30 @@ class TeamTests(unittest.TestCase):
             team.observe(job, 'CI', 'CI', dict(head_sha=data['head_sha'], checks_passed=True))
             self.assertNotEqual('REPORTED', data['engineering_team']['verifier']['state'])
 
+    def test_worker_card_tracks_the_dispatched_and_next_step_on_a_short_budget(self):
+        job = self.ultra()
+        _, worker = workspace_workers.admit(job, dict(worker_id='one', objective='Inspect', role='reviewer', budget=2))
+        worker['personal_memory'] = [dict(failed=False)]
+        worker['calls'] = 1
+        brief = team.worker_brief(job, 'one', worker)
+        for state, calls in [('ACTIVE', 1), ('CALL_PENDING', 2)]:
+            worker.update(state=state, calls=calls)
+            card = command_journey_worker(job, 'one', worker)
+            self.assertEqual(brief['next_task'], brief['tasks'][card['agent_record']['index']])
+        worker['state'] = 'COMPLETED'
+        self.assertEqual(3, team.worker_summary(worker)['index'])
+
+    def test_replaced_task_plan_hides_the_notebook_even_when_the_head_is_unchanged(self):
+        job = self.ultra()
+        _, worker = workspace_workers.admit(job, dict(worker_id='one', objective='Inspect', role='reviewer', budget=2))
+        self.assertIn('agent_record', command_journey_worker(job, 'one', worker))
+        worker['task_assignment'] = {'package_id': 'removed'}
+        for state in ('ACTIVE', 'CALL_PENDING', 'COMPLETED'):
+            worker['state'] = state
+            card = command_journey_worker(job, 'one', worker)
+            self.assertEqual('STALE', card['assignment_state'])
+            self.assertNotIn('agent_record', card)
+
     def test_same_role_separate_goals_memory_and_capped_tasks(self):
         job = self.ultra()
         for name, path in [('one', 'src/a.py'), ('two', 'src/b.py')]:
@@ -341,6 +365,33 @@ class TeamTests(unittest.TestCase):
 class TransportTests(unittest.TestCase):
     setUp = transport.EngineeringBackendTests.setUp
     api = transport.EngineeringBackendTests.api
+
+    def test_primary_review_sees_the_live_failure_and_design_checks_without_batch_calls(self):
+        from v14.batch import digest
+        job, backend = self.job, self.backend
+        job['state'] = 'REVIEW'
+        job['request'].update(engineering_team_protocol=1, objective='Polish settings')
+        job['data'].update(permission_revision=digest({'pull': True, 'push': True}),
+                           files={}, tree={}, plan={}, changes=[dict(path='ui/Card.kt', content='adjust')],
+                           local_validation={'status': 'PASSED'})
+        seen = []
+        def execute(local, role, payload, cancellation):
+            body = json.loads(payload['messages'][-1]['content'])
+            seen.append((role, body['evidence']['engineering_assignment']))
+            return dict(choices=[dict(finish_reason='stop', message=dict(content='{"approved":true,"issues":[]}'))])
+        backend.model_executor = execute
+        for mode in ('standard', 'smart'):
+            job['request']['execution_mode'] = mode
+            for status in ('FAILED', 'PASSED'):
+                backend.model(job, 'selected-model reviewer', {'validation': {'status': status}, 'diff': ['patch']})
+                role, assignment = seen[-1]
+                self.assertEqual('selected-model reviewer', role)
+                checks = ' '.join(assignment['additional_checks'])
+                self.assertEqual(status == 'FAILED', 'first observed failure' in checks)
+                self.assertIn('RTL', checks)
+                self.assertIn('AMOLED', checks)
+                self.assertEqual('ADVISORY_ONLY', assignment['authority'])
+        self.assertEqual(4, len(seen))
 
     def test_review_uses_real_dispatch_and_local_failure_overrules_model_approval(self):
         from v14.batch import digest

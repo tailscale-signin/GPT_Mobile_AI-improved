@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "93ff86b4b30d788378994b9bd28fb4b81010e4c560b95186acffdc8e6566e26e",
+  "source_digest": "c0e6c0130194f793f199238c290a2ba0c0b71d7ebea26feabf47435feb45054c",
   "file_count": 4909,
-  "indexed_line_count": 898888,
+  "indexed_line_count": 898990,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1039,
-      "indexed_line_count": 206536
+      "indexed_line_count": 206592
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 589,
-      "indexed_line_count": 115125
+      "indexed_line_count": 115159
     },
     {
       "id": "research",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 479,
-      "indexed_line_count": 146422
+      "indexed_line_count": 146434
     },
     {
       "id": "authentication_service",
@@ -9495,8 +9495,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3a64ab8a662d69d771461d16b64d51d43854d802ab475a23baf97daba5c34e63",
-      "indexed_lines": 1170
+      "sha256": "eb5ea532887481d5ed8d7dafdfa63aa2a90b4f9702e72268d33c386f0d9455bb",
+      "indexed_lines": 1176
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt",
@@ -9929,8 +9929,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentNotebook.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "09d7e825d8ac5ddcabb19bd0bbdf2da8004f20a3a79d9969e21ed2f4ec4982ea",
-      "indexed_lines": 177
+      "sha256": "d40ebcd85eff3d72a105fa06c5806a1754b48f40a2073474f8804351405b250c",
+      "indexed_lines": 205
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnalysisEvidenceScope.kt",
@@ -25672,8 +25672,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubCommandJourney.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f2f21f05fd5807ca3e5bac55f014ca786b4efc170f175b67196cc49fc4602118",
-      "indexed_lines": 604
+      "sha256": "0d1f1de36411012a1aef10c7953af11450dd163dfd8eaab6ea0675f0372b6137",
+      "indexed_lines": 660
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubConnectionSetupScreen.kt",
@@ -32357,8 +32357,8 @@
       "path": "gateway/v14/engineering.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "13cd606542971df790c5d196e433de1e7d53d03fe058e99c350852d294dbfac5",
-      "indexed_lines": 2905
+      "sha256": "a67d3155c82898e94a6617a79f4fa3ffb534a5f9914faaa4fa3ed494fb36c941",
+      "indexed_lines": 2909
     },
     {
       "path": "gateway/v14/engineering_acceptance.py",
@@ -32385,7 +32385,7 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "34f6ff2a02a1652173aede80712c3b4fc7ccefc9b726ce8e88c364d0ca94e0dd",
+      "sha256": "81ad1f5b8284151859c6b1da114d596c8f547513092b8152e28f816f0e4eca97",
       "indexed_lines": 2163
     },
     {
@@ -32658,8 +32658,8 @@
       "path": "gateway/v14/engineering_team.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ecd876a32b77e83f78397f5a9d2d16714d236d3aefbec28e922e42e7a07c133c",
-      "indexed_lines": 356
+      "sha256": "28a9085fbdc53d6684499370055d62da012759cf44e57455e06f1ec271030d46",
+      "indexed_lines": 364
     },
     {
       "path": "gateway/v14/engineering_trace.py",

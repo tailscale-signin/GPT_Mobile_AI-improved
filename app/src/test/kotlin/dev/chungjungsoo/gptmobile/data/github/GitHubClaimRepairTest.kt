@@ -231,6 +231,17 @@ class GitHubClaimRepairTest {
         assertEquals(Json.parseToJsonElement("""{"/head_sha":"head","/page":11}"""), rows[1]["facts"])
         assertEquals(JsonPrimitive(5), retry["omitted_from_context"])
         assertEquals(Json.parseToJsonElement("""{"a":[0],"c":[1],"d":[2]}"""), result["requirement_claims"])
+
+        // An upgrade must neither discard the interrupted task nor widen an already reserved dispatch.
+        val saved = harness.checkpoints.first { "criterion_correction_sha256" in it && it["attempt_state"] == JsonPrimitive("READY") }
+        val current = GitHubClaimRepair(request, saved).request()
+        assertEquals(retry, Json.parseToJsonElement(current.payload))
+        val priorPayload = JsonObject(retry + mapOf("catalog" to JsonArray(rows.drop(2)), "omitted_from_context" to JsonPrimitive(4)))
+        val prior = current.copy(payload = priorPayload.toString())
+        val legacy = JsonObject(saved + ("criterion_correction_sha256" to JsonPrimitive(GitHubClaimRepair.identity(prior))))
+        val restored = GitHubClaimRepair(request, legacy)
+        assertEquals(prior, restored.request())
+        assertEquals(legacy["criterion_correction_sha256"], restored.checkpoint()["criterion_correction_sha256"])
     }
 
     @Test fun sevenPriorClaimsAndFifteenObservationsDoNotForceAnotherFullExtraction() = runBlocking {

@@ -86,7 +86,13 @@ internal class GitHubClaimRepair(
                                 "CRITERION_MAPPING" -> {
                                     // Legacy reservations were for one criterion. Never widen a saved dispatch.
                                     val expected = saved["criterion_correction_sha256"]
-                                    criterionCorrection = criterionRequest(it, requireNotNull(savedLimit), allowMultiple = expected != null)
+                                    val count = requireNotNull(savedLimit)
+                                    criterionCorrection = criterionRequest(it, count, allowMultiple = expected != null)
+                                    // A reservation from before review context was retained may
+                                    // only resume with the exact payload it originally reserved.
+                                    if (expected != null && criterionCorrection?.let { request -> JsonPrimitive(identity(request)) } != expected) {
+                                        criterionCorrection = criterionRequest(it, count, allowMultiple = true, legacyCatalog = true)
+                                    }
                                     criterionCorrection?.let { request -> expected == null || expected == JsonPrimitive(identity(request)) } == true
                                 }
                                 else -> false
@@ -112,10 +118,10 @@ internal class GitHubClaimRepair(
         }
     }
 
-    private fun criterionRequest(findings: JsonObject, count: Int, allowMultiple: Boolean): GitHubClaimBatches.Request? {
+    private fun criterionRequest(findings: JsonObject, count: Int, allowMultiple: Boolean, legacyCatalog: Boolean = false): GitHubClaimBatches.Request? {
         val selected = if (count < original.maxClaims) GitHubClaimBatches.withClaimLimit(original, count) else original
         return try {
-            GitHubClaimBatches.withMissingCriterionCorrection(selected, findings, allowMultiple)
+            GitHubClaimBatches.withMissingCriterionCorrection(selected, findings, allowMultiple, legacyCatalog)
         } catch (_: IllegalArgumentException) {
             null
         }

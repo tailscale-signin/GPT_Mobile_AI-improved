@@ -370,7 +370,12 @@ internal object GitHubClaimBatches {
     }
 
     /** One durable repair for the batch. Older reservations retain their original single target. */
-    fun withMissingCriterionCorrection(request: Request, findings: JsonObject, allowMultiple: Boolean = true): Request {
+    fun withMissingCriterionCorrection(
+        request: Request,
+        findings: JsonObject,
+        allowMultiple: Boolean = true,
+        legacyCatalog: Boolean = false
+    ): Request {
         val eligible = missingCriteria(findings, request)
         require(eligible.isNotEmpty())
         val targets = if (allowMultiple) eligible.keys else setOf(eligible.keys.first())
@@ -401,17 +406,22 @@ internal object GitHubClaimBatches {
             } else {
                 val offered = eligible.values.flatten().toSet()
                 val catalog = payload.getValue("catalog") as JsonArray
-                // The selected revisions and comparison endpoints remain authoritative on retries.
-                // Keep only compact mandatory facts for rows outside the target evidence slots.
-                val mandatory = GitHubVerificationCatalog.mandatory(catalog, payload["review_state"] as? JsonObject)
-                    .associateBy { it.string("receipt_id") }
-                val selected = catalog.filterIsInstance<JsonObject>().mapNotNull { row ->
-                    val id = row.string("receipt_id")
-                    if (id in offered) row else mandatory[id]
-                }
-                put("catalog", JsonArray(selected))
-                (payload["retained_receipts"] as? JsonPrimitive)?.intOrNull?.let { retained ->
-                    put("omitted_from_context", (retained - selected.size).coerceAtLeast(0))
+                if (!legacyCatalog) {
+                    // The selected revisions and comparison endpoints remain authoritative on retries.
+                    // Keep only compact mandatory facts for rows outside the target evidence slots.
+                    val mandatory = GitHubVerificationCatalog.mandatory(catalog, payload["review_state"] as? JsonObject)
+                        .associateBy { it.string("receipt_id") }
+                    val selected = catalog.filterIsInstance<JsonObject>().mapNotNull { row ->
+                        val id = row.string("receipt_id")
+                        if (id in offered) row else mandatory[id]
+                    }
+                    put("catalog", JsonArray(selected))
+                    (payload["retained_receipts"] as? JsonPrimitive)?.intOrNull?.let { retained ->
+                        put("omitted_from_context", (retained - selected.size).coerceAtLeast(0))
+                    }
+                } else {
+                    // Only for replay of an exact saved pre-upgrade identity, including its original omission count.
+                    put("catalog", JsonArray(catalog.filterIsInstance<JsonObject>().filter { it.string("receipt_id") in offered }))
                 }
                 put("format_correction", "Keep prior findings. For each supplied ID, map only exact observations from its own evidence slots or an explicit not_measured claim. Reuse a claim index only when it answers both criteria.")
             }

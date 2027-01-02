@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "036776fe62d2ff00459288473eed83f3326dc5638dc9a06f5871bab15ee02f6d",
+  "source_digest": "af78d7219e4b9ebc236f45a71d24981d0ca8c021cd61ff3b77a58d7f9cbae6bf",
   "file_count": 4913,
-  "indexed_line_count": 900530,
+  "indexed_line_count": 900551,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 156,
-      "indexed_line_count": 38919
+      "indexed_line_count": 38923
     },
     {
       "id": "mcp_plugins",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 129,
-      "indexed_line_count": 23413
+      "indexed_line_count": 23430
     },
     {
       "id": "diagnostics_and_export",
@@ -4875,8 +4875,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchEngineAdapter.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "51c090cf06614ba5c343e6cf5dafb86481eb428b488c50cfc07c46742020bd76",
-      "indexed_lines": 292
+      "sha256": "858810e93fc64f1aa380edc3921260c54c561d2f510a5d06b420e54fcf37a9b2",
+      "indexed_lines": 296
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchResults.kt",
@@ -17160,8 +17160,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "616cbce221a6686d3d5fc0b73f70a93433ad732c8686471fb4f595dc3e6d5b46",
-      "indexed_lines": 3556
+      "sha256": "84ed9cd16aa207ad3f418022983ad023b398003080ac58f606c1624e2f4cb612",
+      "indexed_lines": 3557
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -17398,8 +17398,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorder.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "a9bbf354abe5df49b84542b32f54ae2d47637c76dacf6f3d8c20300108b5bca4",
-      "indexed_lines": 350
+      "sha256": "48f9a358fe52d0eb5d4e6a73d767c8c8b5ad3af9dcd60878c4e56c6df1a8adec",
+      "indexed_lines": 366
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolPrecheckEvidence.kt",

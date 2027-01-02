@@ -795,7 +795,8 @@ internal object AppAssistedSearch {
                 ToolResultContent.Text("Optional photo research interrupted or withheld."),
                 true,
                 errorCode = "CANCELLED",
-                dispatched = dispatched
+                dispatched = dispatched,
+                executionReceipt = buildJsonObject { put("optional_photo_cancelled", call.callId) }
             )
             try {
                 val prepared = prepare { leads ->

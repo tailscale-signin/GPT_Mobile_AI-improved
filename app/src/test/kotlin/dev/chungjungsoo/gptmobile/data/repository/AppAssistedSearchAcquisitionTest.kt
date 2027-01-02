@@ -126,7 +126,18 @@ class AppAssistedSearchAcquisitionTest {
         coVerify(exactly = 1) { fixture.recorder.startTool(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { fixture.recorder.finishTool(any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) {
-            fixture.recorder.finishTool("photo-event", match { it.isError && !it.dispatched && it.errorCode == "CANCELLED" }, any(), any(), any())
+            fixture.recorder.finishTool(
+                "photo-event",
+                match { result ->
+                    result.isError &&
+                        !result.dispatched &&
+                        result.errorCode == "CANCELLED" &&
+                        result.executionReceipt == buildJsonObject { put("optional_photo_cancelled", result.callId) }
+                },
+                any(),
+                any(),
+                any()
+            )
         }
     }
 

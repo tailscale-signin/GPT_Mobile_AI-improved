@@ -196,7 +196,21 @@ class ToolEventRecorder @Inject constructor(
             normalizedResult.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
             startedEvent?.takeIf { it.callId == normalizedResult.callId }?.copy(result = stored, resultType = resultType, isError = normalizedResult.isError)
                 ?.let(dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint::waitingForUserChoice) == true
-        val failure = normalizedResult.isError && !waitingForChoice
+        // The text answer can finish before its optional illustration. Retain the
+        // cancellation and dispatch receipt without reporting an application error.
+        // Check the owner marker before receipt enrichment. A generic CANCELLED
+        // response from another tool, or even a manual photo call, is insufficient.
+        val photoCancelled = startedEvent != null &&
+            startedEvent.runId.isNotBlank() &&
+            startedEvent.connectionUidSnapshot == null &&
+            startedEvent.toolName == "show_photos" &&
+            startedEvent.modelToolName == "show_photos" &&
+            startedEvent.callId == result.callId &&
+            result.callId == "${startedEvent.runId}:editorial-photo" &&
+            result.isError &&
+            result.errorCode == "CANCELLED" &&
+            result.executionReceipt == buildJsonObject { put("optional_photo_cancelled", result.callId) }
+        val failure = normalizedResult.isError && !waitingForChoice && !photoCancelled
 
         val affectedRows = dao.finishToolEvent(
             eventId = eventId,
@@ -204,17 +218,19 @@ class ToolEventRecorder @Inject constructor(
             result = stored,
             resultType = resultType,
             status = when {
+                photoCancelled -> ToolEventStatus.CANCELED
                 waitingForChoice -> ToolEventStatus.WAITING_FOR_USER
                 failure -> ToolEventStatus.FAILED
                 else -> ToolEventStatus.COMPLETED
             },
-            isError = normalizedResult.isError,
+            isError = normalizedResult.isError && !photoCancelled,
             completedAt = completedAt,
             error = if (failure) safeError else null,
             expectedWaitingResult = startedEvent?.takeIf(dev.chungjungsoo.gptmobile.data.agent.ToolResultCheckpoint::waitingForUserChoice)?.result
         )
         if (affectedRows != 1) return null
-        val informational = ToolReportDiagnostics.archivedSourceFailure(startedEvent, normalizedResult) ||
+        val informational = photoCancelled ||
+            ToolReportDiagnostics.archivedSourceFailure(startedEvent, normalizedResult) ||
             runnerTempPrecheck(startedEvent, normalizedResult)
         val withheldRead = ((normalizedResult.content as? ToolResultContent.Json)?.value as? JsonObject)
             ?.get("result_delivery") == JsonPrimitive("WITHHELD_BY_RESULT_BUDGET") &&

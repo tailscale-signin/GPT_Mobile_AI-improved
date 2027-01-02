@@ -34,6 +34,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun seededResearchNeverReceivesAQueryOnlySearchOrMasksAChallenge() = runBlocking {
+        var queries = 0
+        val dispatched = mutableListOf<JsonObject>()
+        val controller = engine("crawler") { id, args ->
+            dispatched += args
+            AgentToolResult(id, ToolResultContent.Text("Explicit research job"), false)
+        }
+        val job = dev.chungjungsoo.gptmobile.data.crawl.WebIntelligenceTool("web_research", controller.tool)
+        val research = ResolvedAgentTool(job, null, "Web Intelligence", "web_research", "web_research")
+        val source = readEngine("native") { id ->
+            queries++
+            AgentToolResult(id, ToolResultContent.Text("Challenge"), true, errorCode = "CHALLENGE", dispatched = true)
+        }
+        val tools = aggregateWebSearch(listOf(source, research))
+        val search = tools.single { it.realToolName == "web_search" }
+        val args = buildJsonObject {
+            put("query", "reported timeline")
+            put("excludeDomains", JsonArray(listOf(JsonPrimitive("example.org"))))
+        }
+        val result = search.tool.execute("search", args)
+        assertEquals(1, queries)
+        assertTrue(dispatched.isEmpty())
+        assertEquals("CHALLENGE", result.errorCode)
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("attemptCount"))
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("dispatchedAttemptCount"))
+        assertEquals(listOf("challenge"), outcomes(result))
+
+        // Explicit jobs still reach their normal permission and Gateway checks.
+        val retained = tools.single { it.realToolName == "web_research" }
+        val seeds = JsonArray(listOf(JsonPrimitive("https://example.com/report")))
+        retained.tool.execute("seeded", buildJsonObject { put("seeds", seeds) })
+        retained.tool.execute("resume", buildJsonObject { put("jobId", "job") })
+        assertEquals(seeds, dispatched.first()["seeds"])
+        assertEquals(listOf(JsonPrimitive("start"), JsonPrimitive("resume")), dispatched.map { it["action"] })
+        assertTrue(engine("native", "web_research") { _, _ -> error("Classification only") }.isWebSearchEngine())
+    }
+
     @Test fun effortPreflightCountsRefusedEnginesWithoutInventingDispatchOrCallDebt() = runBlocking {
         val search = MultiEngineSearchTool(
             listOf("a", "b").map { name -> engine(name) { _, _ -> error("An exhausted search cannot dispatch") } }

@@ -227,6 +227,10 @@ internal class WebSearchEngineAdapter private constructor(
             val name = safety.name
             val schema = definition.inputSchema
             val properties = schema["properties"] as? JsonObject ?: return null
+            // The native research job accepts a ranking query alongside URL seeds.
+            // Only its own Gateway can authorize a seedless job. Keep that explicit
+            // operation out of text-search fan-out, even when its help mentions Web search.
+            if (name == "web_research" && "seeds" in properties && "jobId" in properties) return null
             val queryKeys = if (name == "deep_search_exa") listOf("objective") else listOf("query", "q", "search_query", "searchQuery", "queries", "searches", "search_query_batch")
             val queryKey = queryKeys.firstOrNull { it in properties && it in requiredKeys(schema) } ?: queryKeys.firstOrNull { it in properties } ?: return null
             val querySchema = properties[queryKey] as? JsonObject ?: return null

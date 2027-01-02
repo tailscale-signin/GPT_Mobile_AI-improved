@@ -81,6 +81,18 @@ class StudioFormTest {
     }
 
     @Test
+    fun reselectingAPinKeepsTheDraftButAutoRechecksTheResolvedModel() {
+        val pinned = StudioRequest(gateway, "Sky", ratio = "2:3", seed = 17L).retryForm()
+        assertEquals(pinned, pinned.switchRenderer(gateway.route, gateway.key))
+        val automatic = pinned.switchRenderer(null)
+        assertEquals(17L, automatic.request(gateway).seed)
+        assertEquals(listOf("Aspect ratio", "Seed"), automatic.incompatibleSettings(device))
+        assertTrue(runCatching { automatic.request(device) }.isFailure)
+        assertEquals("Sky", automatic.resetIncompatible(device).request(device).prompt)
+        assertEquals(17L, automatic.request(gateway).seed)
+    }
+
+    @Test
     fun automaticNeverFallsBackToCloudAndRespectsAPin() {
         val automatic = StudioForm(prompt = "Lamp on a desk")
         assertEquals(gateway, automatic.select(automatic.available(options, false)))

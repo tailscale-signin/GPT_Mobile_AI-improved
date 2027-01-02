@@ -126,7 +126,8 @@ internal data class StudioForm(
 
     /** User-directed switches retain the draft. Only an explicit reset may discard output settings. */
     fun switchRenderer(destination: StudioRoute?, id: String? = null) =
-        if (destination == route && id == key) this else copy(route = destination, key = id, requireSupportedOptions = true)
+        // Only an exact pin identifies the same renderer. Auto can resolve to a different model after a refresh.
+        if (id != null && destination == route && id == key) this else copy(route = destination, key = id, requireSupportedOptions = true)
 
     fun incompatibleSettings(model: StudioModel): List<String> = buildList {
         if (custom && !model.supportsSize) add("Custom size")

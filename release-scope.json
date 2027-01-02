@@ -874,6 +874,7 @@
       "InteractiveResponseInstrumentedTest.kt",
       "MeshChatEntryInstrumentedTest.kt",
       "MeshStageScenario.kt",
+      "PublicEventLiveTest.kt",
       "ReplySuggestionsInstrumentedTest.kt",
       "ResearchRunOptionsInstrumentedTest.kt",
       "ResearchWindowsInstrumentedTest.kt",
@@ -1553,6 +1554,7 @@
       "ThemeSettingProvider.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat": [
+      "AnswerSourcePresentation.kt",
       "GitHubDecisionResumeQueue.kt",
       "QuestionAppearance.kt",
       "StudioItem.kt",
@@ -2538,6 +2540,7 @@
       "AnswerChartRenderRouteTest.kt",
       "AnswerChartRouteTest.kt",
       "AnswerDatasetSweepTest.kt",
+      "AnswerSourcePresentationTest.kt",
       "AnswerSweepMotionTest.kt",
       "AnswerTextSweepTest.kt",
       "AnswerVisualRenderTest.kt",

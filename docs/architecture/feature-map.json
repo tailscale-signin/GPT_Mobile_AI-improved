@@ -298,7 +298,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt":"4d5fc432a368cb57f521813aa7a1f1619c54f8c7",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextModels.kt":"13b0d7a743fa09c202cf9c391429b7a9325bce44",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubContextSymbols.kt":"b0e9f395aaec7545980f173b5916076628d1de02",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt":"a384a2b29fbf1ebcca0546d589cca61802fd005d",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt":"71c3ddbf26226cdaf7fe55971d210de54a787261",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotDefaults.kt":"5ac70ea4182ba34fc87834c4d8d672b0a777be9b",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotProgress.kt":"01910c19e64494de0a73b2b9854f0826fd346e46",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt":"be9d5d7a74fcf5e85d24d5f0cbe151cc59321091",

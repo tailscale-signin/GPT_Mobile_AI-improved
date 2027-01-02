@@ -662,6 +662,7 @@ for test in (
     'incomingSummaryIsWhiteBetweenRowsOnItsFirstFrame',
     'liveAndReopenedSummariesUseOpaqueInkAcrossThemes',
     'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
+    'citationsWaitForAnAnswerTapAndSlideInWithoutReflow',
     'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',
     'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',
 ):

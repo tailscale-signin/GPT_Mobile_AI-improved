@@ -492,8 +492,12 @@ class BatchExplorerInstrumentedTest {
         compose.onNodeWithTag("batch_use_tokens").assertIsNotEnabled()
         compose.onNodeWithTag("batch_expected_tokens").performTextReplacement("1024")
         compose.onNodeWithText("Discounted costs about", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("batch_use_tokens").performScrollTo().performClick()
+        // As in the planner, the keyboard can move this sheet during pointer dispatch on API 36.
+        compose.onNodeWithTag("batch_use_tokens").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+        compose.onNodeWithTag("batch_use_tokens").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1024, tokens.intValue) }
+        compose.onNodeWithText("1024 output tokens each", substring = true).assertIsDisplayed()
     }
 
     @Test

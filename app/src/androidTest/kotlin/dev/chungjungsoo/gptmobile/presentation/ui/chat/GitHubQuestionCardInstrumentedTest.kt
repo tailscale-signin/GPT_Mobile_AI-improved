@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -222,7 +223,8 @@ class GitHubQuestionCardInstrumentedTest {
             }
             compose.setContent {
                 MaterialTheme {
-                    GitHubDecisionDock(store.decisions.value, null, 760.dp) { item ->
+                    val waiting = store.decisions.collectAsState().value.filter { it.requiresAnswer }
+                    GitHubDecisionDock(waiting, null, 760.dp) { item ->
                         GitHubDecisionCard(item, false, { option, text -> answers.add(option to text) }, {}, {}, compact = true)
                     }
                 }
@@ -251,6 +253,8 @@ class GitHubQuestionCardInstrumentedTest {
                 restored.delivered(saved.id)
                 assertTrue(restored.decisions.value.none { it.awaitingDelivery || it.requiresAnswer })
             }
+            compose.onNodeWithTag("github_decision_queue").assertDoesNotExist()
+            compose.onNodeWithTag("github_decision_send").assertDoesNotExist()
         } finally {
             dir.deleteRecursively()
         }

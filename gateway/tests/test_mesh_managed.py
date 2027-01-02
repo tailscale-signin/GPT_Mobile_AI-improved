@@ -177,6 +177,76 @@ class ManagedMeshTest(unittest.TestCase):
             launch.assert_called_once()
             create.assert_called_once_with()
 
+    def test_repair_replaces_incomplete_managed_components_and_preserves_previous_files(self):
+        _, comfy, node = mesh_setup.runtime(self.root, mc.HI3D)
+        base = comfy.parent
+        base.mkdir(parents=True)
+        (base / 'original').write_text('preserve')
+        archives = []
+
+        def download(root, package, report, suffix='.zip', *, label):
+            archives.append(package)
+            archive = root / (label + suffix)
+            with zipfile.ZipFile(archive, 'w') as bundle:
+                if package == mesh_setup.HI:
+                    for name in mesh_setup.HI_FILES:
+                        bundle.writestr('node/' + name, 'node')
+            return archive
+
+        def extract(args, tmp, env, report, message):
+            for name in mesh_setup.PORTABLE_FILES:
+                target = Path(tmp) / 'ComfyUI_windows_portable' / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b'component')
+
+        self.enterContext(patch.object(mesh_setup, 'source', side_effect=download))
+        self.enterContext(patch.object(mesh_setup, 'run', side_effect=extract))
+        self.enterContext(patch.object(mesh_setup, 'environment', return_value={}))
+        self.enterContext(patch.dict(os.environ, ProgramFiles=str(self.root), SystemRoot=str(self.root)))
+        stamp = mesh_setup.prepare(self.root, mc.HI3D, lambda _: None)
+        folder = comfy / 'custom_nodes' / node
+        (folder / 'hi3d/loader.py').unlink()
+        (folder / 'original').write_text('preserve')
+        self.assertIsNone(mesh_setup.signature(self.root, mc.HI3D))
+        self.assertEqual(mesh_setup.prepare(self.root, mc.HI3D, lambda _: None), stamp)
+        self.assertEqual(mesh_setup.prepare(self.root, mc.HI3D, lambda _: None), stamp)
+        self.assertEqual(archives, [mesh_setup.PORTABLE, mesh_setup.HI, mesh_setup.HI])
+        self.assertEqual(len(list(base.parent.glob('previous-*/original'))), 2)
+        self.assertFalse((folder / 'original').exists())
+
+    def test_incomplete_extraction_and_failed_switch_leave_existing_files_in_place(self):
+        _, comfy, node = mesh_setup.runtime(self.root, mc.HI3D)
+        for name in mesh_setup.PORTABLE_FILES:
+            target = comfy.parent / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'component')
+        folder = comfy / 'custom_nodes' / node
+        folder.mkdir(parents=True)
+        original = folder / 'notes'
+        original.write_text('keep')
+        partial = self.root / 'incomplete.zip'
+        with zipfile.ZipFile(partial, 'w') as bundle:
+            bundle.writestr('node/__init__.py', 'node')
+        with patch.object(mesh_setup, 'source', return_value=partial), self.assertRaises(DownloadError) as error:
+            mesh_setup.prepare(self.root, mc.HI3D, lambda _: None)
+        self.assertEqual(error.exception.code, 'MESH_NODE')
+        self.assertEqual(original.read_text(), 'keep')
+        with self.assertRaises(OSError):
+            mesh_setup._activate(self.root, self.root / 'missing', folder, lambda _: None)
+        self.assertEqual(original.read_text(), 'keep')
+
+    def test_kandinsky_marker_alone_cannot_skip_missing_dependencies(self):
+        base = kandinsky.layout(self.root)[1].parent
+        base.mkdir(parents=True)
+        (base / 'complete').write_text('ok')
+        with patch.object(kandinsky, 'configure_dino'), patch.object(kandinsky, 'toolchain',
+                side_effect=DownloadError('MESH_TOOLCHAIN', 'Check build tools.')) as check:
+            for step in (kandinsky.preflight, kandinsky.build):
+                with self.assertRaises(DownloadError) as error:
+                    step(self.root, lambda _: None)
+                self.assertEqual(error.exception.code, 'MESH_TOOLCHAIN')
+            self.assertEqual(check.call_count, 2)
+
     def test_model_with_failed_prerequisites_cannot_publish_a_gpu_pass(self):
         with patch.object(mesh_setup, 'preflight', side_effect=DownloadError('MESH_DINO_ACCESS', 'Needs approval')), \
                 patch.object(image_market, 'verified_download') as download:
@@ -281,6 +351,91 @@ class ManagedMeshTest(unittest.TestCase):
             self.assertEqual((self.root / 'mesh-studio/models' / asset.destination).read_bytes(), data)
             self.assertEqual(calls, [asset.url, 'https://files.example/model'] * 2)
 
+    def test_runtime_download_resumes_and_shows_named_progress_on_both_clients(self):
+        from types import SimpleNamespace
+        from v14 import image_download
+        data = b'a' * (1024 * 1024) + b'end'
+        digest = hashlib.sha256(data).hexdigest()
+        requests = []
+        snapshots = []
+
+        def serve(request):
+            requests.append(request.headers.get('range'))
+            if len(requests) == 1:
+                return httpx.Response(200, headers={'Content-Length': str(len(data))}, content=data[:-3])
+            return httpx.Response(206, headers={'Content-Range': f'bytes {len(data)-3}-{len(data)-1}/{len(data)}'},
+                                  content=data[-3:])
+
+        def prepare(root, model, stage):
+            def report(message):
+                stage(message)
+                snapshots.append(image_market.catalog(root, bundles=True)[0])
+            archive = mesh_setup.source(root, mesh_setup.PORTABLE, report, '.7z', label='ComfyUI for Windows')
+            self.assertEqual(archive.read_bytes(), data)
+            stage('Extracting ComfyUI for Windows')
+            self.assertNotIn('progress', image_market.catalog(root, bundles=True)[0])
+            return 'runtime'
+
+        http = SimpleNamespace(Client=lambda **kw: httpx.Client(transport=httpx.MockTransport(serve), **kw),
+                               URL=httpx.URL, HTTPError=httpx.HTTPError)
+        self.enterContext(patch.object(image_download, 'httpx', http))
+        self.enterContext(patch.object(mesh_setup, 'PORTABLE', ('https://example.test/runtime', digest)))
+        self.enterContext(patch.dict(mc.BUNDLES[mc.TRELLIS], assets=()))
+        self.enterContext(patch.object(mesh_setup, 'preflight'))
+        self.enterContext(patch.object(mesh_setup, 'prepare', side_effect=prepare))
+        sample = Mock(return_value='Passed')
+        image_market.install(self.root, 'auto-' + mc.TRELLIS, lambda: True, mesh=True, setup=sample,
+                             desktop_progress=lambda _: None)
+        self.assertEqual(requests, [None, 'bytes=1048576-'])
+        self.assertTrue(any('Reconnecting' in row['message'] for row in snapshots))
+        self.assertTrue(all(digest not in row['message'] for row in snapshots))
+        self.assertTrue(any('ComfyUI for Windows' in row['message'] and row.get('progress') == dict(
+            phase='downloading', totalBytes=len(data), downloadedBytes=len(data)-3) for row in snapshots))
+        sample.assert_called_once()
+
+    def test_archive_retry_stops_on_pause_access_or_verification_failure(self):
+        for code in ('IMAGE_DOWNLOAD_INTERRUPTED', 'IMAGE_DOWNLOAD_PERMISSION', 'IMAGE_DOWNLOAD_VERIFICATION_FAILED'):
+            def report(message):
+                if 'Reconnecting' in message:
+                    raise InterruptedError()
+            with patch.object(mesh_setup, 'verified_download', side_effect=DownloadError(code, 'Unavailable')) as download:
+                with self.assertRaises(InterruptedError if code == 'IMAGE_DOWNLOAD_INTERRUPTED' else DownloadError):
+                    mesh_setup.source(self.root, mesh_setup.HI, report, label='Hi3D extension')
+                download.assert_called_once()
+
+    def test_batch_pause_and_duplicate_requests_do_not_change_the_active_setup(self):
+        started, release = threading.Event(), threading.Event()
+        def check(root, model, stage):
+            started.set()
+            release.wait(5)
+            stage('Preparing')
+        self.enterContext(patch.object(mesh_setup, 'preflight', side_effect=check))
+        sample = Mock()
+        def install(key):
+            return image_market.install(self.root, 'auto-' + key, lambda: True, mesh=True, setup=sample)
+        try:
+            install('all')
+            self.assertTrue(started.wait(5))
+            rows = install('all')
+            self.assertIn('Model 1 of 4', rows[0]['message'])
+            image_market.pause(self.root, 'auto-' + mc.TRELLIS, mesh=True, setup=True)
+        finally:
+            release.set()
+            image_market.stop(self.root)
+        self.assertEqual(read_state(self.root)['auto-' + mc.TRELLIS]['state'], 'paused')
+        self.assertEqual(len(read_state(self.root)), 1)
+        started.clear()
+        release.clear()
+        try:
+            install(mc.TRELLIS)
+            self.assertTrue(started.wait(5))
+            with self.assertRaises(ImageError):
+                install('all')
+        finally:
+            release.set()
+            image_market.stop(self.root)
+        sample.assert_not_called()
+
     def test_publisher_missing_is_not_a_paused_internet_connection(self):
         from v14 import image_download
         client = httpx.Client
@@ -310,6 +465,8 @@ class ManagedMeshTest(unittest.TestCase):
             self.enterContext(patch.dict(mc.BUNDLES[key], assets=tuple(assets)))
 
         def fake_download(url, digest, target, report, **kw):
+            if target.is_file():
+                return file_observation(target, digest)
             downloaded.append(url)
             target.parent.mkdir(exist_ok=True, parents=True)
             target.write_bytes(cache[url])
@@ -360,7 +517,13 @@ class ManagedMeshTest(unittest.TestCase):
             self.assertTrue(all(item['operation'] == 'smoke' for item in client.get(ROOT + '/jobs').json()['jobs']))
             self.assertTrue(all(x['ready'] for x in client.get(ROOT + '/models').json()['models'] if x['id'] in mc.BUNDLES))
             self.assertEqual(len([k for k in read_state(self.root) if k.startswith('auto-')]), 4)
+            previous = read_state(self.root)
+            self.assertEqual(client.post(path + '/all/install', json={}).status_code, 200)
+            self.assertFalse(image_market._installation_alive(self.root))
+            self.assertEqual(read_state(self.root), previous)
+            self.assertEqual(len(case.backend.posts), 4)
             # A fresh cold start can generate with the same proof. A different GPU cannot receive the PNG.
+            original_gpu = case.backend.gpu
             for changed in (False, True):
                 if changed:
                     case.backend.gpu = 'Different GPU'
@@ -380,3 +543,14 @@ class ManagedMeshTest(unittest.TestCase):
             self.assertNotIn('passed', rows[mc.DIRECT]['message'])
             self.assertIsNone(mesh_setup.installed(self.root, mc.DIRECT))
             self.assertTrue(mesh_setup.installed(self.root, mc.HI3D))
+            case.backend.gpu = original_gpu
+            before = len(case.backend.posts)
+            self.assertEqual(client.post(path + '/all/install', json={}).status_code, 200)
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and image_market._installation_alive(self.root):
+                time.sleep(.05)
+            self.assertEqual(len(case.backend.posts), before + 1)
+            self.assertEqual(downloaded[25:], [mc._NATIVE[0].url])
+            self.assertTrue(all(row['generationVerified'] for row in client.get(path).json()['catalog']))
+            for key in (mc.TRELLIS, mc.HI3D, mc.KANDI):
+                self.assertEqual(previous['auto-' + key], read_state(self.root)['auto-' + key])

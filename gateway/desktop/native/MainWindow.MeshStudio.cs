@@ -202,10 +202,16 @@ public partial class MainWindow
                 var data = await send(request);
                 if (!VisiblePanel()) return;
                 var rows = watch.Receive(data);
-                all.IsEnabled = !watch.Active && rows.Length == 4 && rows.Any(row => !RenderStudio.MeshTested(row));
+                int remaining = rows.Count(row => !RenderStudio.MeshTested(row));
+                var allLabel = rows.Length != 4 || remaining == 4 ? "Install all 4 and test" :
+                    remaining == 0 ? "All 4 GPU tested" : $"Finish setup · {remaining} remaining";
+                all.Content = allLabel;
+                AutomationProperties.SetName(all, allLabel);
+                all.IsEnabled = !watch.Active && rows.Length == 4 && remaining > 0;
                 list.Children.Clear();
                 status.Text = watch.Active ? "Setup is running on this PC. You can leave this screen." :
-                    rows.Any(row => row.Text("state") is "failed" or "paused") ? "Check the message under each unfinished model, then choose Resume." : "";
+                    rows.Any(row => row.Text("state") is "failed" or "paused") ? "Check each unfinished model below. Resume one or use the button above to finish the rest." :
+                    remaining == 0 ? "All four models passed their GPU tests on this PC." : "";
                 foreach (var row in rows)
                 {
                     var key = row.Text("id");
@@ -281,6 +287,7 @@ public partial class MainWindow
         if (!captureMode) throw new InvalidOperationException("Download fixtures require UI smoke mode.");
         string[] keys = [RenderStudio.Trellis, RenderStudio.Hi3D, RenderStudio.Refinement, RenderStudio.Geometry];
         var sent = new List<(string, string)>();
+        bool firstTested = false;
         var polled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<JsonObject> Reply(JsonObject request)
         {
@@ -288,17 +295,23 @@ public partial class MainWindow
             var model = request.Text("model", "");
             if (action == "bundles")
             {
-                if (sent.Count > 0) polled.TrySetResult();
+                if (sent.Count > 0)
+                {
+                    firstTested = true;
+                    polled.TrySetResult();
+                }
             }
             else sent.Add((action, model));
             var catalog = new JsonArray();
             foreach (var key in keys)
             {
-                bool running = action == "setup" && (model == key || (model == "all" && key == keys[0]));
+                bool tested = firstTested && key == keys[0];
+                bool running = action == "setup" && (model == key || (model == "all" && key == keys[firstTested ? 1 : 0]));
                 catalog.Add(new JsonObject
                 {
                     ["id"] = key, ["name"] = key, ["downloadGB"] = 1,
-                    ["state"] = running ? "installing" : action == "pause-setup" && model == key ? "paused" : "available",
+                    ["state"] = tested ? "installed" : running ? "installing" : action == "pause-setup" && model == key ? "paused" : "available",
+                    ["verified"] = tested, ["generationVerified"] = tested,
                     ["progress"] = running ? new JsonObject { ["phase"] = "downloading", ["totalBytes"] = 100, ["downloadedBytes"] = 25 } : null
                 });
             }
@@ -339,6 +352,10 @@ public partial class MainWindow
             UpdateLayout();
             if (sent.Count != 9 || Ui.Descendants<ProgressBar>(fixture).Any(meter => meter.IsVisible))
                 throw new InvalidOperationException("A 3D progress check repeated setup or retained stale progress.");
+            Click("Finish setup · 3 remaining", "setup", "all");
+            UpdateLayout();
+            if (Ui.Descendants<Button>(fixture).Single(b => AutomationProperties.GetName(b).StartsWith("GPU tested ", StringComparison.Ordinal)).IsEnabled)
+                throw new InvalidOperationException("A tested model was enabled during resume.");
             panel.IsExpanded = false;
         }
         finally { page.Children.Remove(fixture); }

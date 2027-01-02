@@ -23,6 +23,23 @@ class DownloadError(ValueError):
         super().__init__(message)
 
 
+def retry_transfer(transfer, report, label, *, stop=None):
+    """Retry a resumable file read only. Never repeat a setup command or a GPU submission."""
+    for attempt in range(3):
+        try:
+            return transfer()
+        except DownloadError as error:
+            if error.code != 'IMAGE_DOWNLOAD_INTERRUPTED' or attempt == 2:
+                raise
+            message = f'Download interrupted. Reconnecting for {label}…'
+            report(message)
+            if stop is None:
+                time.sleep(2 ** attempt)
+            elif stop.wait(2 ** attempt):
+                raise InterruptedError() from None
+            report(message)  # Recheck permission and pause before opening a new connection.
+
+
 class DownloadProgress(str):
     """String-compatible progress for the existing desktop and structured phone UI."""
     def __new__(cls, message, *, downloaded=0, total=None, phase='downloading'):
@@ -141,7 +158,8 @@ def verified_download(url, digest, target, report, *, access_root=None):
         actual, observation, _ = _digest(target, report)
         if actual == digest:
             return observation
-        raise ValueError('An installed file differs from the verified package. Move it out before retrying.')
+        raise DownloadError('IMAGE_DOWNLOAD_CONFLICT',
+                            f'{target.name} differs from the verified package. Move this file out of the model folder and retry.')
     partial = target.with_suffix('.partial')
     offset = _saved_bytes(partial)
     if offset > _MAX_DOWNLOAD:
@@ -219,7 +237,7 @@ def verified_download(url, digest, target, report, *, access_root=None):
                         file.flush()
                         os.fsync(file.fileno())
                     if total is not None and size != total:
-                        raise ValueError('Download incomplete. Retry setup to resume.')
+                        raise DownloadError('IMAGE_DOWNLOAD_INTERRUPTED', 'Download incomplete. Resume to continue.')
                     actual, observation, change_time = _digest(partial, report)
                     if actual != digest:
                         partial.unlink(missing_ok=True)

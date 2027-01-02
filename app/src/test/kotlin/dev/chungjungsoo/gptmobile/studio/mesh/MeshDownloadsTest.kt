@@ -12,6 +12,23 @@ import org.junit.Test
 
 class MeshDownloadsTest {
     @Test
+    fun partialSetupShowsRuntimeProgressWithoutAWeightIndex() {
+        val rows = meshDownloads(
+            Json.parseToJsonElement(
+                """{"schemaVersion":1,"catalog":[
+                    {"id":"$MESH_REFINE","state":"installed","downloadGB":13.8,"verified":true,"generationVerified":true},
+                    {"id":"$MESH_GEO","state":"installing","downloadGB":18.48,"message":"Model 2 of 3 · Downloading ComfyUI",
+                    "progress":{"phase":"downloading","downloadedBytes":100,"totalBytes":400}}]}"""
+            ).jsonObject
+        )
+        assertEquals(1, rows.count { !it.verified })
+        val active = rows.single { it.active }
+        assertEquals(0.25f, active.fraction)
+        assertEquals("Model 2 of 3 · Downloading ComfyUI", active.detail)
+        assertEquals("/gateway/3d/bundles/$MESH_GEO/pause", active.path())
+    }
+
+    @Test
     fun downloadReceiptRecoversByReadingTheSelectedModelOnly() = runBlocking {
         val rows = meshDownloads(
             Json.parseToJsonElement(

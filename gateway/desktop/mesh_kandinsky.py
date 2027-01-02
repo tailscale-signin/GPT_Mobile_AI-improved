@@ -10,9 +10,9 @@ import tempfile
 import httpx
 
 from desktop import image_access
-from desktop.mesh_setup import checked, environment, mc_path, run, source, unpack
+from desktop.mesh_setup import checked, environment, mc_path, run, signature, source, unpack
 from v14.image_download import DINO_HELP, DownloadError
-from v14.mesh_catalog import _DINO
+from v14.mesh_catalog import KANDI as KANDINSKY_MODEL, _DINO
 
 UV = ('https://github.com/astral-sh/uv/releases/download/0.10.9/uv-x86_64-pc-windows-msvc.zip',
       'f58dc40896000229db7c52b8bdd931394040ef2ad59abd1eda841f6d70b13d7a')
@@ -105,7 +105,7 @@ def toolchain():
 def preflight(root, report):
     report('Checking Kandinsky requirements and Meta DINOv3 access')
     configure_dino(root)
-    if not (layout(root)[1].parent / 'complete').is_file():
+    if not signature(root, KANDINSKY_MODEL):
         toolchain()
 
 
@@ -113,18 +113,21 @@ def build(root, report):
     python, comfy, node = layout(root)
     base = comfy.parent
     marker = base / 'complete'
-    if marker.is_file():
+    if signature(root, KANDINSKY_MODEL):
         return
     env = toolchain()
     base.mkdir(parents=True, exist_ok=True)
+    if marker.exists():
+        marker.rename(base / ('previous-marker-' + os.urandom(6).hex()))
     profile = base / 'profile'
     profile.mkdir(exist_ok=True)
     env.update(UV_PYTHON_INSTALL_DIR=str(base / 'python'), UV_CACHE_DIR=str(base / 'uvcache'),
                PIP_CONFIG_FILE=os.devnull, PIP_DISABLE_PIP_VERSION_CHECK='1')
     with tempfile.TemporaryDirectory(dir=base) as tmp:
         work = Path(tmp)
-        for pkg, name in ((UV, ''), (KANDI, 'k'), (FLEX, 'flex'), (COMFY, 'comfy')):
-            unpack(source(root, pkg, report), work / name, single='uv.exe' if pkg == UV else None)
+        for pkg, name, label in ((UV, '', 'uv for Windows'), (KANDI, 'k', 'Kandinsky3D extension'),
+                                 (FLEX, 'flex', 'FlexGEMM'), (COMFY, 'comfy', 'ComfyUI for Kandinsky')):
+            unpack(source(root, pkg, report, label=label), work / name, single='uv.exe' if pkg == UV else None)
         uv = [work / 'uv.exe', '--no-config']
         lock = work / 'wheels.txt'
         lock.write_text('\n'.join(json.loads(LOCK.read_bytes())) + '\n', encoding='utf-8')

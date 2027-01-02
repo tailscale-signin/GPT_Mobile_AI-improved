@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1123ffa7fc81f13f983fdbdee4f37b14785eb17cedd7e1dbe1f6fc4cae984370",
+  "source_digest": "93ff86b4b30d788378994b9bd28fb4b81010e4c560b95186acffdc8e6566e26e",
   "file_count": 4909,
-  "indexed_line_count": 898779,
+  "indexed_line_count": 898888,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1039,
-      "indexed_line_count": 206535
+      "indexed_line_count": 206536
     },
     {
       "id": "accessibility_and_localization",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 479,
-      "indexed_line_count": 146314
+      "indexed_line_count": 146422
     },
     {
       "id": "authentication_service",
@@ -24468,8 +24468,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshDownloadsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a980d3a4a8d4c8ecced2a14bd8273ffa3730de62eaf38fb5543d82ae4febbcd4",
-      "indexed_lines": 154
+      "sha256": "8dc6b310ab55a4d6a3f3dfac388bbc14293bbc1bb54ba4814de1c6bcaaf92345",
+      "indexed_lines": 155
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshDraft.kt",
@@ -31118,15 +31118,15 @@
       "path": "gateway/desktop/mesh_kandinsky.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9e4585bf8303a0329f43db282257b2ff0ad118ca355d3e09d27ae44f206857ab",
-      "indexed_lines": 154
+      "sha256": "73830b8899c84a5baa916d61f269d88c0daea0e2888df133b7bc3fe15e7befe0",
+      "indexed_lines": 157
     },
     {
       "path": "gateway/desktop/mesh_setup.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "53740d8c5828ae5795fe641fc4f31f54cec3b7300d22610a8b5a6f76bd8ea58f",
-      "indexed_lines": 256
+      "sha256": "39f78caabf2a52c57ee969da61d54048f5e1a4c38a5b79a64f45ed7170d64e55",
+      "indexed_lines": 306
     },
     {
       "path": "gateway/desktop/mesh_studio.py",
@@ -31433,8 +31433,8 @@
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9a5eedb4a83d73ef43fcbdba483d2ecf7f759d2c68136bdf8d03eea80f9ed4a1",
-      "indexed_lines": 1024
+      "sha256": "14244b980e8f5860b71ab04a92c64f38185efeb19ddd0e0dd66d345aca3916ee",
+      "indexed_lines": 1041
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",
@@ -32868,8 +32868,8 @@
       "path": "gateway/v14/image_download.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6948ff32b81687ad0408d7618391975c46a4645f735dadc747471441d822ac8c",
-      "indexed_lines": 232
+      "sha256": "509d30c6aa10e80157b8c0cefe56182b43ec617fbd1c842ecc7ca835393365f0",
+      "indexed_lines": 250
     },
     {
       "path": "gateway/v14/image_jobs.py",
@@ -32882,8 +32882,8 @@
       "path": "gateway/v14/image_market.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "d3395ad2a869d15c0e3497bd6d62ab5fb04f1ec6fdc9a8801f3c7076ef664ea2",
-      "indexed_lines": 333
+      "sha256": "67f2e1f253c9a0dda62be75606761d40c2332a53e8ae696ae8c90430cc35351c",
+      "indexed_lines": 349
     },
     {
       "path": "gateway/v14/image_market_state.py",
@@ -33057,8 +33057,8 @@
       "path": "gateway/v14/mesh_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a88b8fac0cebb13694a10739d05434449faa711d11846c9294b2f3a42aa72445",
-      "indexed_lines": 215
+      "sha256": "fc30dc13c59a888ed6fb79c35e62a4159797e7045383e61bd422db71b812beb9",
+      "indexed_lines": 219
     },
     {
       "path": "gateway/v14/mirror_comparison.py",

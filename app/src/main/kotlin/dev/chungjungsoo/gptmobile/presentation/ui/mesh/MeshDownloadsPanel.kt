@@ -50,7 +50,7 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
         pending = when {
             row == null -> if (rows.isEmpty()) "Checking downloads…" else ""
             row.active -> "Requesting pause…"
-            row === installAllMeshes -> "Starting all four downloads…"
+            row === installAllMeshes -> "Starting setup for the remaining models…"
             else -> "Starting ${meshPackNames.getValue(row.id)}…"
         }
         failure = null
@@ -110,12 +110,13 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
                 Text(pending.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            if (rows.size == meshPackNames.size && rows.any { !it.verified }) {
+            val remaining = rows.count { !it.verified }
+            if (rows.size == meshPackNames.size && remaining > 0) {
                 OutlinedButton(
                     { scope.launch { update(installAllMeshes) } },
                     enabled = available && rows.none { it.active },
                     modifier = Modifier.testTag("mesh.download.all")
-                ) { Text("Install all 4 and test") }
+                ) { Text(if (remaining == rows.size) "Install all 4 and test" else "Finish setup · $remaining remaining") }
             }
             for (row in rows) {
                 val enabled = available && (row.state == "installing" || (!rows.any { it.active } && !row.verified))

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from v14.image_catalog import CATALOG, DOWNLOAD_GB
 from v14.image_comfy import require
-from v14.image_download import DownloadError, verified_download
+from v14.image_download import DownloadError, retry_transfer, verified_download
 from v14.image_market_state import (asset_target, file_observation, files_present, model_directory,
                                    public_progress, read_state, verified_files, write_state)
 from v14.mesh_catalog import MANAGED, PACKS
@@ -19,7 +19,7 @@ def _root(root):
     return Path(root).resolve()
 
 
-def _save(root, key, state, *, recover_pending=False):
+def _save(root, key, state, *, recover_pending=False, following=None):
     models = {k: v for k, v in read_state(root).items() if k in CATALOG or k in PACKS or k in MANAGED}
     if recover_pending:
         # The caller has acquired exclusive installer ownership. Any other
@@ -29,6 +29,8 @@ def _save(root, key, state, *, recover_pending=False):
                 models[previous] = dict(saved, state='paused', updatedAt=time.time(),
                                         message='Installation interrupted. Resume to verify and continue.')
     models[key] = dict(state, updatedAt=time.time())
+    if following:
+        models[following['model']] = dict(following, updatedAt=time.time())
     write_state(root, models)
 
 
@@ -100,15 +102,19 @@ def catalog(root, models=None, *, mesh=False, bundles=False):
             row['failureCode'] = state['failureCode'][:80]
         if bundles:
             row.update(id=key.removeprefix('auto-'), removable=False, oneClick=True, verified=False)
+            index, count = state.get('batchIndex'), state.get('batchCount')
+            if (status == 'installing' and type(index) is int and type(count) is int and
+                    1 <= index <= count <= len(MANAGED)):
+                row['message'] = f'Model {index} of {count} · {message}'[:200]
         rows.append(row)
     return rows
 
 
-def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=None):
+def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=None, already_tested=None):
     offers = MANAGED if setup else PACKS if mesh else CATALOG
-    queue = list(MANAGED) if setup and key == 'auto-all' else [key]
-    key = queue[0]
-    require(root is not None and key in offers, 'Choose a managed model.', 400)
+    request = key
+    batch = bool(setup and request == 'auto-all')
+    require(root is not None and (batch or key in offers), 'Choose a managed model.', 400)
     root = _root(root)
     require(mesh or (root / 'image-studio/ComfyUI_windows_portable/ComfyUI/main.py').is_file(),
             'Install the managed image renderer on the PC first.', 409)
@@ -117,24 +123,39 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=N
         active = _active.get(str(root))
         if active:
             require(desktop_progress is None, 'An image installation is already running on this PC.', 409)
-            require(active['model'] == key, 'Another image model is being installed.', 409)
+            require(active['request'] == request, 'Another image model is being installed.', 409)
             return catalog(root, mesh=mesh, bundles=bool(setup))
         lock = StateDirectoryLock(root / 'image-studio' / 'catalog-install')
         try:
             lock.acquire()
         except StateDirectoryAlreadyOwned:
-            prior = read_state(root).get(key, {})
-            require(desktop_progress is None and prior.get('state') in ('installing', 'pausing'),
+            prior = read_state(root)
+            duplicate = any(state.get('request', name) == request and state.get('state') in ('installing', 'pausing')
+                            for name, state in prior.items())
+            require(desktop_progress is None and duplicate,
                     'Another image installation is running on this PC.', 409)
             return catalog(root, mesh=mesh, bundles=bool(setup))
+        try:
+            queue = list(MANAGED) if batch else [key]
+            if batch and already_tested:
+                queue = [name for name in queue if not already_tested(name.removeprefix('auto-'))]
+            require(authorized(), 'Gateway permission changed. Reconnect before installing.', 403)
+        except BaseException:
+            lock.release()
+            raise
+        if not queue:
+            lock.release()
+            return catalog(root, mesh=mesh, bundles=True)
+        key = queue[0]
         stop = threading.Event()
-        active = dict(model=key, stop=stop, thread=None)
+        active = dict(model=key, request=request, stop=stop, thread=None)
         _active[str(root)] = active
 
         def initial(key):
             prior = read_state(root).get(key, {})
             receipts = prior.get('verifiedFiles') if isinstance(prior.get('verifiedFiles'), dict) else {}
-            return dict(model=key, state='installing', message='Checking model files and storage',
+            batch_info = dict(batchIndex=queue.index(key) + 1, batchCount=len(queue)) if batch else {}
+            return dict(model=key, request=request, state='installing', message='Checking model files and storage', **batch_info,
                         verifiedFiles={k: v for k, v in receipts.items() if k in {a.destination for a in offers[key]['assets']}})
 
         state = initial(key)
@@ -150,10 +171,13 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=N
             with _guard:
                 if not authorized() or stop.is_set():
                     raise InterruptedError()
-                state.pop('progress', None)
+                previous = state.pop('progress', None)
+                progress = getattr(message, 'progress', None)
+                if isinstance(progress, dict):
+                    state['progress'] = progress
                 if stamp:
                     state['runtime'] = stamp
-                if stamp or state['message'] != str(message):
+                if stamp or state['message'] != str(message) or previous != progress:
                     state['message'] = str(message)[:200]
                     _save(root, key, state)
 
@@ -182,18 +206,10 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=N
                     options = dict(access_root=root) if setup or offers[key]['family'] == 'flux3' else {}
                     observation = shared.get((target, asset.sha256))
                     if not observation or file_observation(target, asset.sha256) != observation:
-                        # Retry only an interrupted asset transfer. The downloader checks the
-                        # partial file and resumes it. Never replay setup or a GPU submission.
-                        for attempt in range(3):
-                            try:
-                                observation = verified_download(asset.url, asset.sha256, target, report, **options)
-                                break
-                            except DownloadError as error:
-                                if not setup or error.code != 'IMAGE_DOWNLOAD_INTERRUPTED' or attempt == 2:
-                                    raise
-                                stage(f'Download interrupted. Reconnecting for file {index} of {len(assets)}…')
-                                if stop.wait(2 ** attempt) or not authorized():
-                                    raise InterruptedError() from None
+                        def transfer():
+                            return verified_download(asset.url, asset.sha256, target, report, **options)
+                        observation = (retry_transfer(transfer, stage, f'file {index} of {len(assets)}', stop=stop)
+                                       if setup else transfer())
                         shared[(target, asset.sha256)] = observation
                     with _guard:
                         if not authorized() or stop.is_set():
@@ -232,8 +248,8 @@ def install(root, key, authorized, *, desktop_progress=None, mesh=False, setup=N
                             _save(root, key, state)
                             break
                         next_state = initial(following)
-                        _save(root, following, next_state)
-                        _save(root, key, state)
+                        # A restart must never expose two active models or an idle gap between them.
+                        _save(root, key, state, following=next_state)
                         key, state = following, next_state
                         active['model'] = key
             finally:

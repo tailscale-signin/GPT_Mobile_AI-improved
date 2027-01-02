@@ -97,20 +97,24 @@ def install_mesh_routes(app, runtime, authorized, factory=MeshJobs):
             root = mesh_catalog.desktop_root()
             require(root, 'Use Windows Gateway to set up 3D models.', 409)
             jobs = current()
+
+            def tested(model):
+                stamp = mesh_setup.installed(root, model)
+                return bool(stamp and jobs.qualified_models.get(model, '').startswith(stamp))
+
             if args:
                 key, operation, body = args
                 require(body.strip() in (b'', b'{}') and not request.url.query, 'Unexpected setup settings.', 400)
                 if operation == 'install':
                     image_market.install(root, 'auto-' + key,
                         lambda: authorized(principal.id) and mesh_catalog.desktop_root() == root, mesh=True,
-                        setup=lambda model, stage: qualify(jobs, principal.id, model, stage))
+                        setup=lambda model, stage: qualify(jobs, principal.id, model, stage), already_tested=tested)
                 else:
                     image_market.pause(root, 'auto-' + key, mesh=True, setup=True)
             rows = image_market.catalog(root, bundles=True)
             for row in rows:
                 key = row['id']
-                stamp = mesh_setup.installed(root, key)
-                qualified = bool(stamp and jobs.qualified_models.get(key, '').startswith(stamp))
+                qualified = tested(key)
                 if row['state'] == 'available' and row['message']:
                     row['message'] = 'Model files are missing. Run setup to restore them.'
                 if qualified and row.get('failureCode') == 'MESH_TEST':

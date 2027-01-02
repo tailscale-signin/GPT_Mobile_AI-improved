@@ -109,7 +109,11 @@ Use matching Android and Windows Gateway builds containing 3D Studio. Start Gate
 
 ### Download 3D models for a 16 GB NVIDIA PC
 
-Open **Marketplace → 3D Studio → Download 3D models** on Windows. On Android choose **3D Studio → Create → Check Gateway**, select the destination PC and tap **Download 3D models on this PC**. Tap the model name or **Install and test** on its button to start that download. **Install all 4 and test** starts the full local catalog. The Windows PC downloads shared files once, installs ComfyUI and the selected extensions, then runs the built-in sample mug through each workflow. The phone can close while setup runs. While the panel is open it checks progress every three seconds. The progress bar shows the current file when its size is known. Reopen downloads or choose **Refresh downloads** to check an interrupted connection without repeating the install. Both devices can pause the current setup. Resume a model or choose Install all again to check the full set. Setup shares the installation slot with Image Studio.
+On Windows, open **Marketplace → 3D Studio → Download 3D models**. On Android choose **3D Studio → Create → Check Gateway**, select the PC and tap **Download 3D models on this PC**. Select a model by name or choose **Install all 4 and test**. Windows downloads shared files once, installs ComfyUI and the required extensions, then runs a sample mug through each workflow. You can close the phone app while the PC works.
+
+While open, the panel checks progress every three seconds. It shows the current model, the file or extension being installed and the percentage when the size is known. Gateway retries interrupted weight and archive transfers twice using the saved bytes when the server supports resuming. If the connection to Gateway drops, reopen the panel or choose **Refresh downloads** to check progress.
+
+Use **Pause** on either device to stop the batch. **Resume** continues one model. **Finish setup** continues the remaining models and skips unchanged installations that passed their GPU test. After a restart, use the same controls. The installer checks for missing runtime files and preserves replaced folders under `mesh-studio/managed/previous-*`. Wait for any Image Studio downloads to finish before starting 3D setup.
 
 | Model | Weights from scratch | Output |
 | --- | --- | --- |

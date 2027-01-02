@@ -16,7 +16,7 @@ import httpx
 
 from v14 import mesh_catalog as mc
 from v14.image_comfy import ImageError, require
-from v14.image_download import DownloadError, verified_download
+from v14.image_download import DownloadError, DownloadProgress, retry_transfer, verified_download
 from v14.image_market_state import checked_target, read_state, verified_files
 from v14.voice_process import external_dll_search
 
@@ -24,6 +24,9 @@ PORTABLE = ('https://github.com/Comfy-Org/ComfyUI/releases/download/v0.50.0/Comf
             'ee186ed7678eba4ce4afde6c1d4c0ff8eff708043fa7bf926c2bdb28e7b59f1d')
 HI = ('https://codeload.github.com/Aero-Ex/ComfyUI-Hi3D/zip/d1ad696c461893e55e1069bcf956e488c80d2463',
       'c0fd903b0825ee04660c01d2b8c0c0d7eb4b7d6ef507f8d34af49a939a3cfe42')
+PORTABLE_FILES = ('python_embeded/python.exe', 'ComfyUI/main.py', 'ComfyUI/comfy/cli_args.py')
+HI_FILES = ('__init__.py', 'nodes_hi3d.py', 'hi3d/loader.py', 'hi3d/model.py', 'hi3d/vae.py',
+            'hi3d/voxelize.py', 'hi3d/flexicubes.py', 'hi3d/flexicubes_tables.py')
 
 
 def checked(root, relative):
@@ -31,10 +34,25 @@ def checked(root, relative):
     return checked_target(root, root / 'mesh-studio/managed', relative)
 
 
-def source(root, package, report, suffix='.zip'):
+def source(root, package, report, suffix='.zip', *, label):
     url, digest = package
     path = checked(root, 'cache/' + digest + suffix)
-    verified_download(url, digest, path, report)
+
+    def progress(message):
+        text = str(message).replace(path.name, label).replace(path.with_suffix('.partial').name, label)
+        if isinstance(message, DownloadProgress):
+            data = message.progress
+            text = DownloadProgress(text, downloaded=data['downloadedBytes'], total=data.get('totalBytes'),
+                                    phase=data['phase'])
+        report(text)
+
+    try:
+        retry_transfer(lambda: verified_download(url, digest, path, progress), report, label)
+    except DownloadError as error:
+        if error.code == 'IMAGE_DOWNLOAD_CONFLICT':
+            raise DownloadError(error.code, f'Check the {label} archive in mesh-studio/managed/cache. '
+                                f'Move {path.name} out and resume.') from None
+        raise
     return path
 
 
@@ -116,21 +134,48 @@ def runtime(root, model):
     return base / 'python_embeded/python.exe', base / 'ComfyUI', 'GatewayHi3D' if model == mc.HI3D else None
 
 
+def _complete(root, folder, names):
+    for name in names:
+        path = checked_target(root, folder, name)
+        if not path.is_file() or not 0 < path.stat().st_size <= 16 * 1024**2:
+            return False
+    return True
+
+
+def _activate(root, staging, target, report):
+    # Keep damaged components outside custom_nodes. Never overlay an incomplete
+    # installation with a mix of stale and newly extracted Python modules.
+    report('Finishing setup of ' + ('ComfyUI for Windows' if target.name.startswith('portable-') else 'Hi3D'))
+    checked_target(root, root, target.relative_to(root))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    previous = None
+    if target.exists():
+        previous = checked(root, 'previous-' + os.urandom(8).hex())
+        target.rename(previous)
+    try:
+        staging.rename(target)
+    except OSError:
+        if previous is not None and not target.exists():
+            previous.rename(target)
+        raise
+
+
 def signature(root, model):
     """Bind qualification to installed components. No cold-start hashing of multi-GB weights."""
     python, comfy, node = runtime(root, model)
     files = [python, comfy / 'main.py', comfy / 'comfy/cli_args.py']
     if node:
         folder = comfy / 'custom_nodes' / node
-        files.append(folder / '__init__.py')
         if model == mc.HI3D:
-            files.append(folder / 'nodes_hi3d.py')
+            files.extend(folder / name for name in HI_FILES)
+        else:
+            files.append(folder / '__init__.py')
     if model == mc.KANDI:
         files.extend([comfy.parent / 'complete', mc_path(root, 'dino/config.json')])
     digest = hashlib.sha256(b'gateway-mesh-setup-1')
     for path in files:
         checked_target(root, root, path.relative_to(root))
-        if not path.is_file() or path.stat().st_size > 16 * 1024**2:
+        if not path.is_file() or not 0 < path.stat().st_size <= 16 * 1024**2:
             return None
         digest.update(str(path).encode())
         digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -170,29 +215,34 @@ def prepare(root, model, report):
     if model == mc.KANDI:
         from desktop.mesh_kandinsky import build
         build(root, report)
-    elif not base.exists():
-        archive = source(root, PORTABLE, report, '.7z')
+    elif not _complete(root, base, PORTABLE_FILES):
+        archive = source(root, PORTABLE, report, '.7z', label='ComfyUI for Windows')
         with tempfile.TemporaryDirectory(dir=base.parent) as tmp:
             seven = Path(os.environ['ProgramFiles']) / '7-Zip/7z.exe'
             tar = Path(os.environ['SystemRoot']) / 'System32/tar.exe'
             args = [seven, 'x', '-y', archive] if seven.is_file() else [tar, '-xf', archive]
-            run(args, tmp, environment(), report, 'Extracting ComfyUI for Windows')
+            try:
+                run(args, tmp, environment(), report, 'Extracting ComfyUI for Windows')
+            except (DownloadError, FileNotFoundError) as error:
+                if isinstance(error, DownloadError) and error.code != 'MESH_BUILD':
+                    raise
+                raise DownloadError('MESH_EXTRACT', 'Check free space and install 7-Zip if needed, then resume ComfyUI setup.') from None
             staging = Path(tmp) / 'ComfyUI_windows_portable'
-            if not (staging / 'ComfyUI/main.py').is_file() or not (staging / 'python_embeded/python.exe').is_file():
+            if not _complete(root, staging, PORTABLE_FILES):
                 raise DownloadError('MESH_EXTRACT', 'Windows could not extract ComfyUI. Install 7-Zip and retry.')
-            staging.rename(base)
+            _activate(root, staging, base, report)
         archive.unlink(missing_ok=True)
     if model == mc.HI3D:
         target = checked_target(root, root, (comfy / 'custom_nodes' / node).relative_to(root))
-        if not target.exists():
-            archive = source(root, HI, report)
+        if not _complete(root, target, HI_FILES):
+            archive = source(root, HI, report, label='Hi3D extension')
             report('Installing Hi3D refinement nodes')
             with tempfile.TemporaryDirectory(dir=base.parent) as tmp:
                 package = Path(tmp) / 'nodes'
                 unpack(archive, package)
-                if not (package / '__init__.py').is_file():
+                if not _complete(root, package, HI_FILES):
                     raise DownloadError('MESH_NODE', 'The Hi3D extension is incomplete.')
-                package.rename(target)
+                _activate(root, package, target, report)
     stamp = signature(root, model)
     if not stamp:
         raise DownloadError('MESH_RUNTIME', 'The Windows 3D runtime is incomplete. Check storage and retry.')

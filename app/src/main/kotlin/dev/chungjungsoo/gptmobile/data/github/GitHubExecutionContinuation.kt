@@ -710,12 +710,13 @@ internal object GitHubExecutionContinuation {
         // search must not hide the next independently verified diagnostic report.
         val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
         val groups = work.groups.groupBy { it["issue_number"] }
-        val codes = queue.diagnosisCandidates().asSequence().flatMap { id ->
-            val group = groups[JsonPrimitive(id)]?.singleOrNull() ?: return@flatMap emptySequence()
+        val issueCodes = queue.diagnosisCandidates().mapNotNull { id ->
+            val group = groups[JsonPrimitive(id)]?.singleOrNull() ?: return@mapNotNull null
             val title = (group["title"] as? JsonPrimitive)?.content.orEmpty()
             val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1)
-            (sequenceOf(signal) + queue.reportedCodes(id).asSequence()).mapNotNull(IssueReportCodes::known)
-        }.distinct().take(32).toList()
+            (sequenceOf(signal) + queue.reportedCodes(id).asSequence()).mapNotNull(IssueReportCodes::known).toList()
+        }
+        val codes = GitHubIssueSourceOrder.interleave(issueCodes)
         if (codes.isEmpty()) return null
         // Index once, preserving receipt IDs and insertion order for frontier verification.
         val byCode = mutableMapOf<String, MutableMap<String, JsonObject>>()
@@ -724,6 +725,7 @@ internal object GitHubExecutionContinuation {
             val args = row["arguments"] as? JsonObject ?: continue
             if (args["mode"] != null && args["mode"] != JsonPrimitive("literal")) continue
             val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            if (query !in codes || !GitHubIssueSourceOrder.appliesToRevision(row, currentHeadSha)) continue
             byCode.getOrPut(query) { linkedMapOf() }[id] = row
         }
         // Complete issued reads before building or validating any new search.
@@ -734,11 +736,13 @@ internal object GitHubExecutionContinuation {
         // A read for one signature cannot close another case. After the first
         // read, keep two calls free for implementation and verification and
         // never page an already attempted query just to fill the budget.
-        val started = receipts.values.any { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" }
+        val started = receipts.values.any {
+            (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" && GitHubIssueSourceOrder.appliesToRevision(it, currentHeadSha)
+        }
         if (slots < (if (started) 4 else 2)) return null
         val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
-        return codes.firstNotNullOfOrNull { code ->
-            if (started && code in byCode) null else issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)
+        return GitHubIssueSourceOrder.lookups(codes, byCode, allowPaging = !started).firstNotNullOfOrNull { code ->
+            issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)
         }
     }
 

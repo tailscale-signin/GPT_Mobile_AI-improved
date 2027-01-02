@@ -33,7 +33,10 @@ internal enum class GitHubTurnOutcome {
         fun notice(report: JsonObject): String {
             val gaps = statusGaps(report)
             if (gaps.isNotEmpty()) {
-                val total = (report["status_coverage"] as JsonArray).size
+                // Multiple observations may satisfy one requirement. Match the durable
+                // export when the saved criteria include the unavailable policy.
+                val total = requiredCriteria(report)?.takeIf { rows -> rows.any { it.text("state") == "BLOCKED" } }?.size
+                    ?: (report["status_coverage"] as JsonArray).size
                 val missing = gaps.joinToString(", ") { if (it == "Required-check policy") "the required-check policy" else it }
                 return "Report ready · ${total - gaps.size} of $total checked. I couldn’t read $missing. Merge readiness remains unknown."
             }
@@ -57,6 +60,11 @@ internal enum class GitHubTurnOutcome {
                 kinds.filterKeys { it.startsWith("MUTATION_") || it in setOf("PROPOSAL_PREPARED", "PENDING_APPROVAL", "UNKNOWN_OUTCOME") }.values.all { it == JsonPrimitive(0) }
         }
 
+        private fun requiredCriteria(report: JsonObject): List<JsonObject>? {
+            val rows = (report["acceptance_ledger"] as? JsonObject)?.get("requirements") as? JsonArray ?: return null
+            return rows.filterIsInstance<JsonObject>().filter { it["required"] != JsonPrimitive(false) }
+        }
+
         /** Names of the missing status items, or nothing when even one of them lacks a recorded refusal. */
         private fun statusGaps(report: JsonObject): List<String> {
             if (report.text("task_kind") !in setOf("STATUS_HEALTH", "STATUS_SNAPSHOT")) return emptyList()
@@ -71,7 +79,30 @@ internal enum class GitHubTurnOutcome {
                 return emptyList()
             }
             val missing = items.filter { it["observed"] == JsonPrimitive(false) }
-            val explained = missing.all { row -> listOf("branch_protection_http_status", "branch_rules_http_status").any { row.number(it) in refused } }
+            val required = requiredCriteria(report)
+            if (required != null) {
+                val open = required.filter { it.text("state") != "PASS" }
+                if (open.size > missing.size ||
+                    open.any {
+                        it.text("state") != "BLOCKED" ||
+                            "acceptance_mismatch" in it &&
+                            it.text("acceptance_mismatch") != "MATCHING_OBSERVATION_INCOMPLETE"
+                    }
+                ) {
+                    return emptyList()
+                }
+            }
+            val explained = missing.all { row ->
+                // A refusal on one endpoint cannot settle an outage on the other.
+                // Older reports retained only the unavailable endpoint's HTTP code.
+                if (row.text("item") != "Required-check policy") return@all false
+                val statuses = listOf("branch_protection_http_status", "branch_rules_http_status").filter(row::containsKey)
+                statuses.any { row.number(it) in refused } &&
+                    statuses.all { row.number(it) in refused || row.number(it) == 200 } &&
+                    listOf("branch_protection_observation", "branch_rules_observation").none {
+                        it in row && row.text(it) !in setOf("ACCESS_DENIED", "NOT_FOUND_OR_INACCESSIBLE", "OBSERVED")
+                    }
+            }
             return if (missing.isEmpty() || missing.size == items.size || !explained) emptyList() else missing.map { it.text("item") }
         }
 

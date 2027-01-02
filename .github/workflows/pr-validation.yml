@@ -439,6 +439,11 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionSourceFallbackTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoiceSessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackStartTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubTurnOutcomeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIssueSourceOrderTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceContractTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusPlanningBudgetTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusCorrectnessTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubStatusReceiptCompletionTest' \

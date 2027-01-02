@@ -471,16 +471,7 @@ internal object GitHubStatusRequest {
     private fun incompleteObservation(operation: String, action: String, receipt: JsonObject, head: String?, branch: String?, needsReviews: Boolean): Boolean {
         val data = GitHubStatusEvidence.data(receipt) ?: return action in setOf("commits", "list", "branch", "runs")
         val inventoryRead = (operation to action) in setOf("github_context" to "commits", "github_context" to "branch", "github_pr" to "list", "github_ci" to "runs")
-        val envelope = receipt["result"] as? JsonObject
-        // "complete": false beside another page describes the length of the history, not a damaged page.
-        // Reading the same five rows again cannot change it.
-        val incomplete = listOfNotNull(data, envelope).any {
-            it["complete"] == JsonPrimitive(false) &&
-                it["has_more"] != JsonPrimitive(true) ||
-                it["pagination_inconsistent"] == JsonPrimitive(true) ||
-                it["observationTruncated"] == JsonPrimitive(true)
-        }
-        if (inventoryRead && incomplete) return true
+        if (inventoryRead && GitHubStatusEvidence.incompleteInventory(receipt, data)) return true
         fun intact(rows: JsonArray?): Boolean = rows != null &&
             (data["returned"] as? JsonPrimitive)?.intOrNull?.let { it == rows.size } != false &&
             rows.all { it is JsonObject }
@@ -512,7 +503,7 @@ internal object GitHubStatusRequest {
                         }
                 }
             }
-            "github_ci" to "runs" -> !intact(data["workflow_runs"] as? JsonArray)
+            "github_ci" to "runs" -> !GitHubStatusEvidence.validFailureRows(data, branch)
             else -> false
         }
     }

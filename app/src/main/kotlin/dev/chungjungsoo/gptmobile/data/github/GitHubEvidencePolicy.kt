@@ -955,14 +955,12 @@ internal object GitHubEvidencePolicy {
                 (!policy || currentSha != null && ((data?.get("branch") as? JsonObject)?.get("commit") as? JsonObject)?.get("sha") == currentSha)
         }
         val coverage = GitHubStatusEvidence.coverage(scopedReceipts, now, epoch, task, inventory)
-        val currentContextIds = coverage.single { it.item == "Selected branch and current commit" }.receiptIds
-        val currentPullIds = coverage.single { it.item == "Open pull requests (draft/ready)" }.receiptIds
-        val currentReviews = coverage.firstOrNull { it.item == "Outstanding review decisions" }?.receiptIds.orEmpty()
-        for ((id, receipt) in scopedReceipts.entries.reversed()) {
-            if (GitHubStatusEvidence.operation(receipt, "github_context", "status") && id !in currentContextIds) continue
-            if (GitHubStatusEvidence.operation(receipt, "github_pr", "list") && id !in currentPullIds) continue
-            if (GitHubStatusEvidence.operation(receipt, "github_pr", "context") && id !in currentReviews) continue
-            if (GitHubStatusEvidence.operation(receipt, "github_context", "checks") && id !in inventory.receiptIds) continue
+        // A matching pointer name alone cannot establish scope. Present only
+        // observations chosen by this exact status assessment. Keep all receipts
+        // in the evidence book for historical views and independent requests.
+        val selectedIds = coverage.flatMapTo(mutableSetOf(), GitHubStatusEvidence.Coverage::receiptIds)
+        val displayReceipts = scopedReceipts.filterKeys { it in selectedIds }
+        for ((id, receipt) in displayReceipts.entries.reversed()) {
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
             val observedFacts = facts(receipt["result"] ?: JsonNull)
@@ -1067,7 +1065,7 @@ internal object GitHubEvidencePolicy {
         }
         val collectionScope = (coverage.map { it.summary } + collectionPeriod(coverage, scopedReceipts)).filter(String::isNotBlank).joinToString("\n", prefix = "\n\n") { "- ${safe(it)}" }
         val details = text.substringAfter('\n').trimStart()
-        return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + displayScope + workflowText + GitHubAnswerPresentation.remainingWork(outcome) to outcome
+        return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(displayReceipts, now, epoch) + missingText + displayScope + workflowText + GitHubAnswerPresentation.remainingWork(outcome) to outcome
     }
 
     /** A long collection states its period, so its first pages are not mistaken for the present moment. */

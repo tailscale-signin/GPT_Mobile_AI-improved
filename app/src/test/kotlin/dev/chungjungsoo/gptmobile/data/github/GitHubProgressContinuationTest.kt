@@ -123,6 +123,17 @@ class GitHubProgressContinuationTest {
             val otherArgs = JsonObject(search.arguments + ("query" to JsonPrimitive("another error")))
             val other = JsonObject(observed + mapOf("call_id" to JsonPrimitive("independent"), "arguments" to otherArgs))
             assertEquals(firstId, proposed(other)?.callId)
+            val oldHead = "d".repeat(40)
+            val oldArgs = JsonObject(search.arguments + ("commit_sha" to JsonPrimitive(oldHead)))
+            val historical = JsonObject(
+                observed + mapOf(
+                    "call_id" to JsonPrimitive("earlier-revision"),
+                    "source_head_sha" to JsonPrimitive(oldHead),
+                    "arguments" to oldArgs
+                )
+            )
+            assertEquals(firstId, proposed(historical)?.callId)
+            assertNull(proposed(JsonObject(historical + ("trusted" to JsonPrimitive(false)))))
             for ((field, value) in mapOf(
                 "trusted" to JsonPrimitive(false),
                 "verification_eligible" to JsonPrimitive(false),

@@ -84,6 +84,12 @@ def _digest(path, report):
         _unchanged(done == total and _verify_handle(stream, before) == change_time and
                    file_observation(path, '') == before)
     digest = checksum.hexdigest()
+    # A same-length overwrite can occur within one Windows timestamp tick.
+    # Re-read small files against the computed digest after hashing so a
+    # mutation after the final progress callback can never be accepted.
+    after = file_observation(path, digest)
+    _unchanged(after is not None and all(after[key] == before[key]
+                                         for key in ('size', 'mtimeNs', 'ctimeNs', 'device', 'inode')))
     return digest, dict(before, sha256=digest), change_time
 
 

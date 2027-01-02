@@ -364,6 +364,23 @@ internal object GitHubAcceptanceWork {
         }
         val contract = row["criterion_contract"] as? JsonObject
         val producer = contract?.text("evidence_producer")
+        // A read-only CI question can have a generic request contract. Other
+        // claims in the same report do not establish this criterion's result.
+        // Keep the original contract and select only a read of existing runs.
+        if (producer == "REQUEST_SPECIFIC" &&
+            row.text("category") == "CI_OBSERVATION" &&
+            row.text("state") == "NOT_TESTED" &&
+            row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
+            row.text("blocker_code") == "MATCHING_EVIDENCE_MISSING" &&
+            row.text("receipt_count_scope") == "LINKED_CRITERION_EVIDENCE" &&
+            row["eligible_receipt_count"] == JsonPrimitive(0) &&
+            row["excluded_receipt_count"] == JsonPrimitive(0) &&
+            !invalidated(row) &&
+            row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
+        ) {
+            return Step("Check retained CI evidence for the accepted revision first. Read only missing workflow runs and link the latest matching attempt.", listOf("github_ci"))
+        }
         if (producer == "SOURCE_OBSERVATION" && contract.text("coverage_scope") == "EXHAUSTIVE") {
             return Step("Establish the full path inventory at the pinned revision, then read only uncovered ranges. Report any gaps alongside scoped findings.", listOf("github_search", "github_read"))
         }

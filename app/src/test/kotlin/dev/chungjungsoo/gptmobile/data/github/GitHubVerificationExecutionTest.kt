@@ -20,6 +20,37 @@ import org.junit.Test
 class GitHubVerificationExecutionTest {
     private val criteria = JsonArray(listOf(criterion("source", "Read the accepted source"), criterion("check", "Verify the changed behavior", "source"), criterion("report", "Explain the remaining uncertainty", producer = "EVIDENCE_REPORT")))
 
+    @Test fun retainedCiObservationWithNoLinkedEvidenceTargetsAnExistingRunOnly() {
+        val gap = buildJsonObject {
+            put("state", "NOT_TESTED")
+            put("category", "CI_OBSERVATION")
+            put("criterion_contract", buildJsonObject { put("evidence_producer", "REQUEST_SPECIFIC") })
+            put("acceptance_evaluator_branch", "INFORMATIONAL_CLAIMS")
+            put("acceptance_mismatch", "NO_MATCHING_CLAIMS")
+            put("blocker_code", "MATCHING_EVIDENCE_MISSING")
+            put("receipt_count_scope", "LINKED_CRITERION_EVIDENCE")
+            put("eligible_receipt_count", 0)
+            put("excluded_receipt_count", 0)
+        }
+        val step = requireNotNull(GitHubAcceptanceWork.step(gap))
+        assertEquals(listOf("github_ci"), step.tools)
+        assertTrue("accepted revision" in step.action)
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(gap))
+        for ((key, value) in listOf(
+            "waiting_for_approval" to JsonPrimitive(true),
+            "pending_dependencies" to JsonArray(listOf(JsonPrimitive("prior"))),
+            "eligible_receipt_count" to JsonPrimitive(1),
+            "eligible_receipt_count" to JsonPrimitive("0"),
+            "excluded_receipt_count" to JsonPrimitive(1),
+            "receipt_count_scope" to JsonPrimitive("ALL"),
+            "evaluation_state" to JsonPrimitive("INVALIDATED"),
+            "category" to JsonPrimitive("CI_VERIFICATION"),
+            "blocker_code" to JsonPrimitive("OPERATION_FAILED")
+        )) {
+            assertTrue(key, GitHubAcceptanceWork.step(JsonObject(gap + (key to value)))?.tools.isNullOrEmpty())
+        }
+    }
+
     @Test fun everyAcceptedCriterionHasAnEvidencePlanWithoutInventedCompletion() {
         val contract = contract()
         val plan = requireNotNull(GitHubVerificationExecution.plan(contract, null))

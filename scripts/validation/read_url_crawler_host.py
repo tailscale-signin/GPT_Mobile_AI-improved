@@ -95,7 +95,7 @@ def header(package):
 
 
 for path in [
-    'agent/tool/ReadUrlTool.kt', 'agent/tool/StructuredPageText.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ReadUrlFailureReceipt.kt',
+    'agent/tool/ReadUrlTool.kt', 'agent/tool/PrimaryReport.kt', 'agent/tool/StructuredPageText.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ReadUrlFailureReceipt.kt',
     'agent/tool/ChartImageReader.kt', 'agent/tool/ReadUrlRecovery.kt', 'agent/tool/CurrentTemperature.kt',
     'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt', 'agent/StatusAnswerPolicy.kt', 'retrieval/RetrievalDeadline.kt',
     'agent/tool/DocumentExtractionHandoff.kt', 'agent/tool/SearchFailureReceipt.kt',
@@ -121,6 +121,7 @@ whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFai
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlPerformanceTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/PageReadHealthTest.kt')
 declarations = {
+    'SanitizedCauses.kt': header('network') + 'import java.util.Collections\nimport java.util.IdentityHashMap\n' + selected('network/ProviderTransportFailure.kt', 'internal fun sanitizedCauseTypes(', '\n/**'),
     'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
     'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),
     'ReasoningMode.kt': header('context') + 'import kotlinx.serialization.Serializable\n' + selected('context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n'),
@@ -142,6 +143,11 @@ declarations = {
 for name, body in declarations.items():
     (source / name).write_text(body)
 ports = {
+    'ReportReaderPort.kt': header('agent.tool') + '''
+internal object PrimaryReportReader {
+    suspend fun read(context: android.content.Context, file: java.io.File, task: String, ultra: Boolean, direct: Boolean, aliases: Set<String>): dev.chungjungsoo.gptmobile.util.DocumentExtraction.Result = error("Android PDF extraction is outside this host fixture")
+}
+''',
     'AndroidHtml.kt': 'package android.text\nobject Html { const val FROM_HTML_MODE_LEGACY = 0; fun fromHtml(value: String, flags: Int): CharSequence = error("Android HTML is outside this host fixture") }\n',
     'AndroidContext.kt': 'package android.content\nopen class Context { val cacheDir: java.io.File get() = error("Android document storage is outside this fixture") }\n',
     'AgentPorts.kt': header('agent') + '''
@@ -215,7 +221,7 @@ receipt['compile_stages'] = []
 compile_log = []
 for module, paths in stages:
     output = out / (module + '.jar')
-    command = ['java', '-Xmx256m', '-XX:MaxMetaspaceSize=128m', '-XX:ReservedCodeCacheSize=32m', '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=2', '-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
+    command = ['java', '-Xmx256m', '-XX:MaxMetaspaceSize=128m', '-XX:ReservedCodeCacheSize=64m', '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=2', '-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
                '-no-stdlib', '-no-reflect', '-jvm-target', '21', '-module-name', 'read_url_' + module,
                '-Xplugin=' + str(args.dependencies.resolve() / 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar'),
                '-classpath', ':'.join([target_cp, *map(str, compiled_jars)]), '-d', str(output)]

@@ -89,6 +89,24 @@ class ReadUrlFailureReceiptTest {
         assertFalse(receipt.containsKey("requires_reconciliation"))
     }
 
+    @Test fun localExtractionCooldownCannotBeMistakenForAnotherDownload() {
+        val observed = readUrlDocumentFailure("first", cached = false, receivedBytes = true)
+        val local = readUrlDocumentFailure("retry", cached = true)
+        assertEquals(JsonPrimitive(true), observed["requestSent"])
+        assertEquals(JsonPrimitive(false), local["requestSent"])
+        assertEquals(JsonPrimitive(false), observed["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), local["request_replay_allowed"])
+        assertEquals(JsonPrimitive(true), observed["bodyReceived"])
+        assertEquals(JsonPrimitive(false), local["bodyReceived"])
+        assertEquals(JsonPrimitive("DOCUMENT_EXTRACTION_FAILED"), observed["reader_refusal"])
+        assertEquals(JsonPrimitive("DOCUMENT_EXTRACTION_COOLDOWN"), local["reader_refusal"])
+        assertFalse(observed.suppressedPage("first", "READER_FAILED"))
+        assertEquals(true, local.suppressedPage("retry", "READER_FAILED"))
+        assertFalse(local.suppressedPage("other", "READER_FAILED"))
+        assertFalse(local.suppressedPage("retry", "SOURCE_UNAVAILABLE"))
+        assertFalse(kotlinx.serialization.json.JsonObject(local + ("requestSent" to JsonPrimitive(true))).suppressedPage("retry", "READER_FAILED"))
+    }
+
     @Test fun invalidArgumentsRemainNonretryable() {
         val receipt = readUrlFailureReceipt("invalid", false, false, "INVALID_ARGUMENTS")
         assertEquals(JsonPrimitive(false), receipt["bodyReceived"])

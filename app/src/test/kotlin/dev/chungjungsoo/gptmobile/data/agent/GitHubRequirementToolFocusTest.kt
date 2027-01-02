@@ -654,6 +654,29 @@ class GitHubRequirementToolFocusTest {
         }
     }
 
+    @Test fun retainedCiObservationWithUnrelatedClaimsCanReadRunsButCannotRerunJobs() {
+        val item = JsonObject(
+            row("ci", "Inspect existing CI at the selected revision") + buildJsonObject {
+                put("category", "CI_OBSERVATION")
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "REQUEST_SPECIFIC") })
+                put("acceptance_evaluator_branch", "INFORMATIONAL_CLAIMS")
+                put("acceptance_mismatch", "NO_MATCHING_CLAIMS")
+                put("blocker_code", "MATCHING_EVIDENCE_MISSING")
+                put("receipt_count_scope", "LINKED_CRITERION_EVIDENCE")
+                put("eligible_receipt_count", 0)
+                put("excluded_receipt_count", 0)
+            }
+        )
+        val report = checkpoint(row("done", state = "PASS"), item)
+        val decision = GitHubNextActionPolicy.decide(report) { tool, action -> tool == "github_ci" && action == "runs" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals("ci", decision.focus?.criterion)
+        assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+        assertNull(GitHubNextActionPolicy.decide(report) { _, action -> action == "rerun" }.focus)
+        val gated = JsonObject(item + ("waiting_for_approval" to JsonPrimitive(true)))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, GitHubNextActionPolicy.decide(checkpoint(gated)) { _, _ -> true }.action)
+    }
+
     @Test fun incompleteTaskTargetsOnlyTheMissingCiReadAndPreservesOtherBlockers() {
         val missing = JsonObject(
             row("ci-proof", state = "BLOCKED") + buildJsonObject {

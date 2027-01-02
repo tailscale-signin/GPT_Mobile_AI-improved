@@ -48,6 +48,17 @@ internal fun readUrlFailureReceipt(
     }
 )
 
+/** A local conversion failed after a completed download. Its short cooldown is not another HTTP attempt. */
+internal fun readUrlDocumentFailure(callId: String, cached: Boolean, receivedBytes: Boolean = false): JsonObject = JsonObject(
+    readUrlFailureReceipt(callId, dispatched = !cached, requestSent = !cached, code = "READER_FAILED") + mapOf(
+        "bodyReceived" to JsonPrimitive(!cached && receivedBytes),
+        "reader_refusal" to JsonPrimitive(if (cached) "DOCUMENT_EXTRACTION_COOLDOWN" else "DOCUMENT_EXTRACTION_FAILED"),
+        "request_replay_allowed" to JsonPrimitive(false),
+        "retryable" to JsonPrimitive(false),
+        "recovery_action" to JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE")
+    )
+)
+
 /** A real host circuit is a local admission decision. No HTTP status or new page charge. */
 internal fun readUrlHostPause(callId: String): JsonObject = JsonObject(
     readUrlFailureReceipt(callId, dispatched = false, requestSent = false, code = "SOURCE_UNAVAILABLE") + mapOf(
@@ -71,6 +82,7 @@ internal class ReadUrlDeadline(timeoutMillis: Long) : AbstractCoroutineContextEl
 
 /** Only a bound local precheck may leave the physical page slot unused. */
 internal fun JsonObject.suppressedPage(expectedId: String, code: String?): Boolean {
+    if (code == "READER_FAILED") return this == readUrlDocumentFailure(expectedId, cached = true)
     if (code !in setOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "RATE_LIMITED", "SOURCE_SERVER_ERROR")) return false
     if (get("schema") != JsonPrimitive("gptmobile.search-operation.v1") ||
         get("callId") != JsonPrimitive(expectedId) ||

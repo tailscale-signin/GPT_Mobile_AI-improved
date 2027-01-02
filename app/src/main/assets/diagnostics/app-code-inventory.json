@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3d9d0467dd9aaa96598407f1afef21ecdd64ad068e140170a5848fcb4afbed65",
+  "source_digest": "fd29744f87a3c6f917dbd2ed3b0c9c1d7a8f9c456e902ff1157e014f42360500",
   "file_count": 4909,
-  "indexed_line_count": 897899,
+  "indexed_line_count": 897975,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 156,
-      "indexed_line_count": 38597
+      "indexed_line_count": 38645
     },
     {
       "id": "mcp_plugins",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 589,
-      "indexed_line_count": 115080
+      "indexed_line_count": 115097
     },
     {
       "id": "research",
@@ -151,7 +151,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 153,
-      "indexed_line_count": 25338
+      "indexed_line_count": 25349
     },
     {
       "id": "benchmark",
@@ -4532,8 +4532,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "b3ef75ba3c8bdafcacca8f8d115f669b9e22a3c086faf26b85e1eec8f85f880d",
-      "indexed_lines": 88
+      "sha256": "57b372d3be74927444a25367108f2c42064781cde95c860c130a8c2e7ecf4c28",
+      "indexed_lines": 100
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt",
@@ -4553,8 +4553,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "5a068eee76794fa4c0fd220050c5102a6c44c8abe80509c3bd9f0741641cc0a7",
-      "indexed_lines": 1221
+      "sha256": "3558a2520744fc73ce2f87bf5b2a97a6e0f57294100fa27c401d0da823a8464b",
+      "indexed_lines": 1257
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RecoveryBindingGrant.kt",
@@ -8851,8 +8851,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ToolReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "26e8ee1177c645755d8b2a1843389f37d803b7c2f8ff7d858e48d346830126a6",
-      "indexed_lines": 898
+      "sha256": "d0b0ff70b5de6a6775c687d03a8c019de579b475b404e1dc9f5967a96f943fc9",
+      "indexed_lines": 909
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/VoiceExecutionDiagnostics.kt",
@@ -9894,8 +9894,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "5f460881627f2d03c232cdb71fbc2775a73983dc5457430774d016b9d4a3bf22",
-      "indexed_lines": 443
+      "sha256": "98dc55c5e7fad7d21b190fe22daccac27fc017c3dcca413fa47bc836fa3e2319",
+      "indexed_lines": 460
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt",

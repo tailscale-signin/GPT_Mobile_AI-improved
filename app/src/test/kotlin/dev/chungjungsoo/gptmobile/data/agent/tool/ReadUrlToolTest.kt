@@ -307,7 +307,9 @@ class ReadUrlToolTest {
         try {
             val context = io.mockk.mockk<android.content.Context>()
             io.mockk.every { context.cacheDir } returns directory
+            val requests = AtomicInteger()
             val page = server { exchange ->
+                requests.incrementAndGet()
                 exchange.respond(200, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "private invalid document")
             }
             val reader = ReadUrlTool(
@@ -329,6 +331,31 @@ class ReadUrlToolTest {
             assertEquals(JsonPrimitive(true), result.executionReceipt?.get("requestSent"))
             assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
             assertFalse(result.text().contains("private"))
+            assertEquals(JsonPrimitive(true), result.executionReceipt?.get("bodyReceived"))
+            assertEquals(JsonPrimitive("DOCUMENT_EXTRACTION_FAILED"), result.executionReceipt?.get("reader_refusal"))
+            assertFalse(result.executionReceipt.toString().contains("private invalid document"))
+            val repeated = reader.withOutputLimit(2048).execute(
+                "retry",
+                buildJsonObject {
+                    put("url", page.url("fixture.test", "/private"))
+                    put("extractDocument", true)
+                }
+            )
+            assertFalse(repeated.dispatched)
+            assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("requestSent"))
+            assertEquals(JsonPrimitive("DOCUMENT_EXTRACTION_COOLDOWN"), repeated.executionReceipt?.get("reader_refusal"))
+            assertEquals(1, requests.get())
+            val pinned = reader.execute(
+                "new-pin",
+                buildJsonObject {
+                    put("url", page.url("fixture.test", "/private"))
+                    put("extractDocument", true)
+                    put("expectedDocumentSha256", "a".repeat(64))
+                }
+            )
+            assertTrue(pinned.dispatched)
+            assertEquals("SOURCE_CHANGED", pinned.errorCode)
+            assertEquals(2, requests.get())
             assertTrue(directory.listFiles().orEmpty().isEmpty())
         } finally {
             directory.deleteRecursively()

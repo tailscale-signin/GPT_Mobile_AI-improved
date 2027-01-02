@@ -554,14 +554,25 @@ internal object ToolReportDiagnostics {
         val genericExecution = caughtExecution &&
             result.errorCode != null &&
             (result.errorCode == "APP_ERROR" || IssueReportCodes.toolResult(result.errorCode) == null)
-        if (result.isError &&
+        val documentFailure = result.isError &&
+            result.dispatched &&
+            result.errorCode == "READER_FAILED" &&
+            event.modelToolName == "read_url" &&
+            receipt != null &&
+            receipt["reader_refusal"] == JsonPrimitive("DOCUMENT_EXTRACTION_FAILED") &&
+            receipt - "cause_types" == dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(
+                result.callId,
+                cached = false,
+                receivedBytes = receipt["bodyReceived"] == JsonPrimitive(true)
+            )
+        val toolFailure = result.isError &&
             (result.errorCode == "TOOL_FAILURE" && (githubPrecheck || caughtExecution) || genericExecution) &&
             receipt != null &&
             receipt["call_id"] == JsonPrimitive(result.callId) &&
             receipt["error_code"] == JsonPrimitive(result.errorCode) &&
             receipt["dispatched"] == JsonPrimitive(result.dispatched) &&
             receipt["requires_reconciliation"] == JsonPrimitive(false)
-        ) {
+        if (receipt != null && (toolFailure || documentFailure)) {
             if (genericExecution) {
                 put("failed_stage", "tool_execution")
                 put("tool_error_code", "APP_ERROR")

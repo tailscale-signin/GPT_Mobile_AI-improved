@@ -66,7 +66,8 @@ class ReadUrlTool(
     private val unavailableUrls: MutableSet<String> = ConcurrentHashMap.newKeySet(),
     private val preserveLineBreaks: Boolean = false,
     private val unavailableStatuses: MutableMap<String, Int> = ConcurrentHashMap(),
-    private val timedOutUntil: MutableMap<String, Long> = ConcurrentHashMap()
+    private val timedOutUntil: MutableMap<String, Long> = ConcurrentHashMap(),
+    private val failedDocumentUntil: MutableMap<String, Long> = ConcurrentHashMap()
 ) : AgentTool,
     dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
     override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
@@ -79,7 +80,7 @@ class ReadUrlTool(
             timedOutUntil[url]?.let { it > System.nanoTime() } == true
     }
 
-    fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses, timedOutUntil)
+    fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses, timedOutUntil, failedDocumentUntil)
 
     override val definition: AgentToolDefinition = AgentToolDefinition(
         name = "read_url",
@@ -190,7 +191,30 @@ class ReadUrlTool(
                 return sourceUnavailable(callId, "This page just timed out. Choose another source or retry after the cooldown.", "TIMEOUT_COOLDOWN")
             }
             if (until != null) timedOutUntil.remove(url, until)
+            // Coalesce only a confirmed parser failure for this exact range and
+            // document pin. A text read, a different range or a different file
+            // must retain its own admission and source checks.
+            val documentKey = if (arguments["extractDocument"] == JsonPrimitive(true)) {
+                listOf(
+                    url,
+                    arguments["documentPageStart"] ?: 1,
+                    arguments["documentPageLimit"] ?: 100,
+                    arguments["documentTextOffset"] ?: 0,
+                    arguments["expectedDocumentSha256"] ?: ""
+                ).joinToString("\u0000")
+            } else {
+                null
+            }
+            if (documentKey != null && (failedDocumentUntil[documentKey] ?: Long.MIN_VALUE) > System.nanoTime()) {
+                val failure = error(callId, "This document range could not be read. Keep earlier excerpts or choose another authorized source.", code = "READER_FAILED")
+                return failure.copy(executionReceipt = readUrlDocumentFailure(callId, cached = true))
+            }
             val result = executeOnce(callId, arguments, start)
+            if (documentKey != null && result.executionReceipt?.get("reader_refusal") == JsonPrimitive("DOCUMENT_EXTRACTION_FAILED")) {
+                val now = System.nanoTime()
+                failedDocumentUntil.entries.removeAll { it.value <= now }
+                if (failedDocumentUntil.size < 32) failedDocumentUntil[documentKey] = now + TIMEOUT_COOLDOWN_NANOS
+            }
             if (result.errorCode == "TIMEOUT") {
                 val now = System.nanoTime()
                 if (timedOutUntil.size >= 256) timedOutUntil.entries.removeAll { it.value <= now }
@@ -343,7 +367,12 @@ class ReadUrlTool(
                 402 -> "Read URL failed: HTTP 402. This page requires payment. Use an independent public source or the retained evidence."
                 else -> "Read URL failed: ${exception.message}."
             }
-            if (refusal != null) {
+            if (exception.documentFailure != null) {
+                val causes = dev.chungjungsoo.gptmobile.data.network.sanitizedCauseTypes(exception.documentFailure)
+                error(callId, message, dispatched = true, code = "READER_FAILED").copy(
+                    executionReceipt = JsonObject(readUrlDocumentFailure(callId, cached = false, receivedBytes = exception.documentBytesReceived) + ("cause_types" to JsonArray(causes.map(::JsonPrimitive))))
+                )
+            } else if (refusal != null) {
                 observedFailure(error(callId, message, exception.dispatched, status = exception.httpStatus, code = "REDIRECT_FAILED"), refusal.name)
             } else {
                 error(callId, message, exception.dispatched, status = exception.httpStatus).let { failure ->
@@ -572,16 +601,23 @@ class ReadUrlTool(
                                     ).also { reportScope = it.note }
                                 } else {
                                     kotlinx.coroutines.runInterruptible {
-                                        dev.chungjungsoo.gptmobile.util.DocumentExtraction.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                                        dev.chungjungsoo.gptmobile.util.DocumentExtraction.extract(documentContext, file, mime, documentPageStart, documentPageLimit)
                                     }
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
-                            } catch (_: Exception) {
+                            } catch (deferred: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
+                                throw deferred
+                            } catch (failure: Exception) {
                                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                 // This is a local parser rejection after the download,
                                 // not an unknown network outcome that a retry can fix.
-                                throw ReadUrlException("unable to extract this document range. Check the page range and document permissions or choose another source", dispatched = true)
+                                throw ReadUrlException(
+                                    "unable to extract this document range. Check the page range and document permissions or choose another source",
+                                    dispatched = true,
+                                    documentFailure = failure,
+                                    documentBytesReceived = sourceBytesRead > 0
+                                )
                             }
                         } finally {
                             file.delete()
@@ -1099,7 +1135,7 @@ internal object SpecialUseAddress {
 
 private enum class RedirectRefusal { DOMAIN_SCOPE, HOP_LIMIT, LOCATION_MISSING, LOOP, LOCATION_INVALID }
 
-private class ReadUrlException(message: String, val dispatched: Boolean = false, val httpStatus: Int? = null, val redirectRefusal: RedirectRefusal? = null, val retryAfterAtMillis: Long? = null) : Exception(message)
+private class ReadUrlException(message: String, val dispatched: Boolean = false, val httpStatus: Int? = null, val redirectRefusal: RedirectRefusal? = null, val retryAfterAtMillis: Long? = null, val documentFailure: Exception? = null, val documentBytesReceived: Boolean = false) : Exception(message)
 
 private data class BoundedBody(
     val bytes: ByteArray,

@@ -38,6 +38,16 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
         Text(if (expanded) "Hide 3D downloads" else "Download 3D models on this PC")
     }
     if (!expanded) return
+    MeshDownloadList(engine, session.busy, { session.downloads(engine, it) }, refresh)
+}
+
+@Composable
+internal fun MeshDownloadList(
+    engine: MeshEngine,
+    busy: Boolean,
+    downloads: suspend (MeshDownload?) -> List<MeshDownload>,
+    refresh: (() -> Unit)? = null
+) {
     val scope = rememberCoroutineScope()
     var rows by remember(engine) { mutableStateOf(emptyList<MeshDownload>()) }
     var pending by remember(engine) { mutableStateOf<String?>(null) }
@@ -56,7 +66,7 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
         failure = null
         try {
             val previous = rows
-            rows = checkMeshDownload(row, { session.downloads(engine, it) }) { wait ->
+            rows = checkMeshDownload(row, downloads) { wait ->
                 pending = "Reconnecting to check the download…"
                 delay(wait)
             }
@@ -64,9 +74,9 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
             if (previous.isNotEmpty() &&
                 rows.none { it.active || it.state == "failed" || it.state == "paused" } &&
                 rows.any { item -> item.verified && previous.none { it.id == item.id && it.verified } } &&
-                !session.busy
+                !busy
             ) {
-                refresh()
+                refresh?.invoke()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -105,7 +115,7 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
                 Text(message, color = MaterialTheme.colorScheme.error)
                 TextButton({ scope.launch { update() } }, enabled = pending == null) { Text("Refresh downloads") }
             }
-            val available = pending == null && failure == null && !session.busy
+            val available = pending == null && failure == null && !busy
             if (!pending.isNullOrEmpty()) {
                 Text(pending.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -149,7 +159,7 @@ internal fun MeshDownloadsPanel(session: MeshSession, engine: MeshEngine, refres
                     )
                 }
             }
-            if (rows.any { it.verified }) TextButton(refresh, enabled = available) { Text("Refresh Gateway models") }
+            if (refresh != null && rows.any { it.verified }) TextButton(refresh, enabled = available) { Text("Refresh Gateway models") }
         }
     }
 }

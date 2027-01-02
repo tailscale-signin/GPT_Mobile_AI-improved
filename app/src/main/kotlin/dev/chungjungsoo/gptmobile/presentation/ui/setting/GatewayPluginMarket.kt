@@ -280,6 +280,7 @@ internal fun GatewayPluginBrowser(
     live: Boolean,
     dismiss: () -> Unit,
     onNewOffer: () -> Unit = {},
+    embedded: Boolean = false,
     exchange: suspend (GatewayPluginRequest?) -> GatewayPluginResponse
 ) {
     val scope = rememberCoroutineScope()
@@ -467,12 +468,12 @@ internal fun GatewayPluginBrowser(
         choosingDestination = false
         if (!needsRead) notice = null
     }
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    PluginMarketFrame(embedded, ::back) {
         val list = catalog
         val plugin = list?.plugins?.find { it.id == selected }
         BackHandler(enabled = plugin != null) { back() }
-        Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(0.96f), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(if (embedded) 1f else 0.96f), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = if (embedded) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val roomForBack = maxWidth >= 520.dp
 
@@ -499,7 +500,7 @@ internal fun GatewayPluginBrowser(
                             }
                             if (roomForBack) BackAction()
                             IconButton(onClick = { submit(null) }, enabled = live && !busy) { Icon(Icons.Rounded.Refresh, "Refresh plugins") }
-                            IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, "Close marketplace") }
+                            if (!embedded) IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, "Close marketplace") }
                         }
                         if (!roomForBack) BackAction()
                     }
@@ -674,6 +675,15 @@ internal fun GatewayPluginBrowser(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PluginMarketFrame(embedded: Boolean, dismiss: () -> Unit, content: @Composable () -> Unit) {
+    if (embedded) {
+        content()
+    } else {
+        Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false), content = content)
     }
 }
 

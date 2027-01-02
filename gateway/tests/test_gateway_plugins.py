@@ -245,6 +245,68 @@ class GatewayPluginTests(unittest.TestCase):
         self.assertEqual(503, error.exception.status)
         self.assertFalse((self.root / 'data' / 'plugins' / '.gateway-v14.lock').exists())
 
+    def offline_app(self, peer='192.168.1.2', identity='gateway-1', mode='open_network'):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from desktop.gateway_plugins import install_offline_tools
+        from gateway_security import DeviceStore
+        from v14.config import Config
+        from v14.identity import Admission
+        from v14.service import LoadGuard, ServiceState
+        app = FastAPI()
+        config = Config(mode=mode)
+        app.add_middleware(LoadGuard, config=config, state=ServiceState())
+        app.add_middleware(Admission, config=config, store=DeviceStore(self.root / 'auth.db'))
+        install_offline_tools(app, config, self.root, lambda: identity)
+        return self.enterContext(TestClient(app, base_url='http://127.0.0.1:8090', client=(peer, 1234)))
+
+    def test_open_network_install_run_and_reopen_are_scoped_to_the_pc_and_direct_peer(self):
+        path = '/gateway/tools/offline-plugins'
+        pc = self.offline_app()
+        catalog = pc.get('/v1' + path).json()
+        def request(command, client=pc):
+            return client.post(path, json=dict(scope=catalog['scope'], command=command))
+        def states(data):
+            return {item['id']: item['state'] for item in data['result']['plugins']}
+        self.assertFalse(any(key.startswith('paired.') for key in states(catalog)))
+        install = dict(action='install', id='word-count')
+        run = dict(action='run', id='word-count', input='private sample')
+        self.assertEqual(request(run).status_code, 409)
+        self.assertEqual(states(request(install).json())['word-count'], 'enabled')
+        self.assertEqual(states(self.offline_app().get(path).json())['word-count'], 'enabled')
+        output = request(run).json()['result']
+        self.assertEqual(output['id'], 'word-count')
+        self.assertIn('2', output['output'])
+        self.assertEqual(states(request(dict(action='install_pack', id='starter')).json())['summary'], 'enabled')
+        second = self.offline_app(peer='192.168.1.3')
+        self.assertEqual(states(second.get(path).json())['word-count'], 'available')
+        self.assertEqual(request(install, second).status_code, 409)
+        self.assertEqual(request(run, self.offline_app(identity='other-pc')).status_code, 409)
+        self.assertEqual(request(dict(action='disable', id='word-count')).status_code, 200)
+        self.assertEqual(request(run).status_code, 409)
+        self.assertEqual(states(request(dict(action='remove', id='word-count')).json())['word-count'], 'available')
+        self.assertFalse((self.root / 'data/plugins/installed.json').exists())
+        self.assertFalse((self.root / 'data/paired-plugins/public-v1.json').exists())
+        ledgers = list((self.root / 'data').glob('offline-tools-*/installed.json'))
+        self.assertEqual(len(ledgers), 1)
+        self.assertNotIn('private sample', ledgers[0].read_text())
+
+    def test_offline_surface_refuses_public_services_forwarders_and_unreviewed_commands(self):
+        path = '/gateway/tools/offline-plugins'
+        pc = self.offline_app()
+        scope = pc.get(path).json()['scope']
+        for header in ('Origin', 'cookie', 'X-Forwarded-For', 'Tailscale-User-Login', 'Authorization',
+                       'Sec-Fetch-Site', 'X-Gateway-Control-Principal', 'X-Gateway-Management'):
+            self.assertIn(pc.get(path, headers={header: 'test'}).status_code, (401, 403), header)
+        self.assertEqual(self.offline_app(peer='8.8.8.8').get(path).status_code, 403)
+        self.assertEqual(self.offline_app(peer='127.0.0.1', mode='loopback').get(path).status_code, 404)
+        for action in ('install', 'install_enable', 'run', 'remove', 'disable'):
+            self.assertEqual(pc.post(path, json=dict(scope=scope, command=dict(action=action, id='paired.polyhaven'))).status_code, 400)
+        for command in ({}, dict(action='install', id='word-count', url='https://example.test'), dict(action='install', id='../bad')):
+            self.assertEqual(pc.post(path, json=dict(scope=scope, command=command)).status_code, 400)
+        self.assertEqual(pc.post(path, content=b'x' * 131073).status_code, 413)
+        self.assertFalse(list((self.root / 'data').glob('**/installed.json')))
+
     def test_signed_phone_controls_require_authorized_active_owner(self):
         import test_gateway_desktop_phone as fixture
         wrapper = fixture.CanonicalPhoneControlsTests()

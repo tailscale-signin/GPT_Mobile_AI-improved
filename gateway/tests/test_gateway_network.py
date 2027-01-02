@@ -248,6 +248,20 @@ class LiveNetworkTests(unittest.TestCase):
                             self.assertEqual('open_network', caps['auth']['mode'])
                             self.assertEqual('shared-network', caps['identityScope'])
                             self.assertTrue(caps['features']['keyFreeNetworkAccess'])
+                            if interface == '127.0.0.1':
+                                tools = url.removesuffix('capabilities') + 'tools/offline-plugins'
+                                listing = http.get(tools, timeout=5)
+                                self.assertEqual(200, listing.status_code, listing.text[:200])
+                                scope = listing.json()['scope']
+                                if attempt == 0:
+                                    install = {'action': 'install', 'id': 'word-count'}
+                                    installed = http.post(tools, json={'scope': scope, 'command': install}, timeout=5)
+                                    self.assertEqual(200, installed.status_code, installed.text[:200])
+                                # Run again after the actual Windows entry point restarts, without reinstalling.
+                                run = {'action': 'run', 'id': 'word-count', 'input': 'two words'}
+                                result = http.post(tools, json={'scope': scope, 'command': run}, timeout=5)
+                                self.assertEqual(200, result.status_code, result.text[:200])
+                                self.assertIn('2', result.json()['result']['output'])
                             self.assertEqual(403, http.get(url, headers={'Host': 'untrusted.example'}, timeout=2).status_code)
                             control = 'http://' + authority(control_host(cfg), port) + '/gateway/admin/maintenance'
                             self.assertEqual(401, http.get(control, timeout=2).status_code)

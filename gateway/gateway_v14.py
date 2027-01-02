@@ -196,6 +196,9 @@ def image_authorized(principal):
     return principal != 'network:shared' and principal_can_chat(config, principal, runtime.device_store)
 
 
+if config.mode == 'open_network' and os.getenv('GATEWAY_DESKTOP_ROOT'):
+    from desktop.gateway_plugins import install_offline_tools
+    install_offline_tools(app, config, os.environ['GATEWAY_DESKTOP_ROOT'], runtime.gateway_conversations.gateway_id)
 install_image_routes(app, runtime, lambda principal: (config.mode == "open_network" and principal.startswith("network:image:")) or image_authorized(principal))
 install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or
     (config.mode == 'open_network' and principal.startswith('network:mesh:')) or image_authorized(principal))

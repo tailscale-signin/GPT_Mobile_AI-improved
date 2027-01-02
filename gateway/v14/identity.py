@@ -56,6 +56,16 @@ def network_mesh_principal(config, scope):
     if (config.mode != "open_network" or path.startswith("/gateway/3d/unreal/")
             or not mesh_path(path, scope.get("method", ""))):
         return None
+    peer = private_tool_peer(scope)
+    if peer is None:
+        return None
+    # A trusted network address is a job namespace, not an authenticated user.
+    identity = "network:mesh:" + hashlib.sha256(str(peer).encode()).hexdigest()
+    return Principal(identity, frozenset({"chat", "jobs", "tools"}))
+
+
+def private_tool_peer(scope):
+    """Restrict direct tools to the actual private socket peer."""
     try:
         peer = ipaddress.ip_address((scope.get("client") or ("", 0))[0])
         # Dual-stack Windows listeners can report the same IPv4 peer in mapped form.
@@ -69,9 +79,7 @@ def network_mesh_principal(config, scope):
     if any(k in {"origin", "cookie", "sec-fetch-site", "forwarded", "x-gateway-management",
                  "x-gateway-control-principal"} or k.startswith(("x-forwarded-", "tailscale-")) for k in headers):
         return None
-    # A trusted network address is a job namespace, not an authenticated user.
-    identity = "network:mesh:" + hashlib.sha256(str(peer).encode()).hexdigest()
-    return Principal(identity, frozenset({"chat", "jobs", "tools"}))
+    return str(peer)
 
 
 class PrincipalResolver:
@@ -254,6 +262,9 @@ class Admission:
         crawler = crawler_path(path, scope.get("method", ""))
         images = image_path(path, scope.get("method", ""))
         mesh = mesh_path(path, scope.get("method", ""))
+        offline_tools = (self.config.mode == 'open_network' and principal.id == 'network:shared'
+                         and path == '/gateway/tools/offline-plugins' and scope.get('method') in ('GET', 'POST')
+                         and private_tool_peer(scope) is not None)
         if mesh and not verified_caller(principal):
             return await deny('verified_3d_identity_required')
         if images and not verified_caller(principal):
@@ -267,9 +278,9 @@ class Admission:
             job_path = path == "/gateway/jobs" or path.startswith("/gateway/jobs/")
             if scope.get("method", "") in {"GET", "HEAD"}:
                 landing_page = self.config.mode == "open_network" and request_path in LANDING_PATHS
-                if not mesh and not images and not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
+                if not offline_tools and not mesh and not images and not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
                     return await deny("remote_surface_not_admitted")
-            elif not mesh and not images and not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope.get("method", "") == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope.get("method", "") == "POST"):
+            elif not offline_tools and not mesh and not images and not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope.get("method", "") == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope.get("method", "") == "POST"):
                 return await deny("local_admin_required")
         inventory_page = path == '/gateway/dashboard' and any(
             key in {'inventory_page_size', 'inventory_cursor'} for key in QueryParams(scope.get('query_string', b'')))

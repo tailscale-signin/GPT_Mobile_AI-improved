@@ -2,6 +2,16 @@
 
 The Android Marketplace and the Gateway plugin panel overlap on **26 read-only public connections**. The PC panel also offers **109 offline utilities**. Use the inventory below to choose where to install a tool and which permissions to grant. A catalogue entry describes a supported configuration. Provider availability, quotas, account access and installed components still matter.
 
+## Install from Android on a PC
+
+Open **Marketplace → Gateway**. With one eligible private Gateway profile the app shows that PC immediately. If you have more than one, choose the destination. Privacy mode pauses access.
+
+* **Tools** lets you search the PC catalog and tap **Install** on a utility or pack. Gateway enables its bundled code and saves the selection on the PC. Open an installed utility, supply input and choose **Run on PC** to see the result on your phone. Installation does not run the example or give a chat profile permission to call the tool.
+* **3D Studio** starts the Windows setup for one model or the full set, including required ComfyUI nodes and a GPU check. **Images** offers the PC's model downloads, including FLUX. Enable the corresponding Studio feature first. Model licenses, gated downloads and hardware requirements still apply.
+* **Web & PDF** downloads and tests workers with Docker Desktop on a PC where you have writable owner access. Owner access also makes the reviewed public connections available in **Tools**.
+
+After a lost response, refresh the listing to check the PC before issuing another command. Reopening a section checks status without replaying an install or a tool run.
+
 ## Public connections on Android and Gateway
 
 | Capability | Public API adapters (10) | Public MCP connections (16) |
@@ -36,7 +46,7 @@ Web & links transforms text locally. Local AI provides estimates. Neither group 
 
 The PC owner manages [crawler and document workers](../gateway/desktop/marketplace.py) separately, including Scrapy, Trafilatura, Scrapling, Readability, Crawl4AI, Crawlee/Playwright, pdftotext, docling-parse and Tesseract. External Gateway MCP servers need their own configuration, credentials where required, discovery and policy approval.
 
-**Network access.** Gateway listens on loopback by default. Open-network clients share a principal and can access enabled models and reviewed reads. Use a trusted network. Plugin management requires writable owner controls. See [Gateway setup](../gateway/README.md).
+**Network access.** Gateway listens on loopback by default. On a trusted private network, the Windows Open Network mode also allows direct access to bundled offline utilities. It keeps those selections separately for each PC and client IP address. An address can change or be shared, so clients using the same address share that selection. Reopen the Gateway tab after a network change. Gateway stores only utility IDs and enabled flags in the installation record. PC-wide plugin changes, public connections and Docker workers still require writable owner access. See [Gateway setup](../gateway/README.md).
 
 ## Android features and permissions
 

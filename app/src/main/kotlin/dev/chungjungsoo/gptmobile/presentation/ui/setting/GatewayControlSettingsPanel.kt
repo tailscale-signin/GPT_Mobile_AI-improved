@@ -852,17 +852,18 @@ internal fun gatewayDownloadNotice(report: JsonObject, packageId: String, testOn
 }
 
 @Composable
-private fun GatewayMarketplaceCard(
+internal fun GatewayMarketplaceCard(
     profile: PlatformV2,
     snapshot: GatewayControlSnapshot,
     model: GatewayControlViewModel,
     writable: Boolean,
-    busy: Boolean
+    busy: Boolean,
+    downloadsOnly: Boolean = false
 ) {
     val lifecycle = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var browsing by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(downloadsOnly) }
     var catalog by remember { mutableStateOf<JsonObject?>(null) }
     var loading by remember { mutableStateOf(false) }
     var reconcile by remember { mutableStateOf(false) }
@@ -910,7 +911,7 @@ private fun GatewayMarketplaceCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Gateway Marketplace", style = MaterialTheme.typography.titleLarge)
             Text("Install on ${profile.name}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-            if (snapshot.offersPlugins) {
+            if (!downloadsOnly && snapshot.offersPlugins) {
                 Text("Choose a starter pack or try an individual tool. These plugins are already bundled with Gateway.", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton({ browsing = true }, enabled = live, modifier = Modifier.testTag("gateway_browse_plugins")) { Text("Browse plugins and packs") }
                 if (browsing) GatewayPluginMarket(profile, snapshot, model, writable) { browsing = false }
@@ -918,7 +919,7 @@ private fun GatewayMarketplaceCard(
             }
             Text("Web & PDF", style = MaterialTheme.typography.titleMedium)
             Text("Docker Desktop downloads and tests each selection on the PC. Sizes are approximate.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { expanded = !expanded }, enabled = live || expanded) { Text(if (expanded) "Hide downloads" else "Browse downloads") }
+            if (!downloadsOnly) TextButton(onClick = { expanded = !expanded }, enabled = live || expanded) { Text(if (expanded) "Hide downloads" else "Browse downloads") }
             if (expanded) {
                 if (installing || loading && catalog == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (writable) notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }

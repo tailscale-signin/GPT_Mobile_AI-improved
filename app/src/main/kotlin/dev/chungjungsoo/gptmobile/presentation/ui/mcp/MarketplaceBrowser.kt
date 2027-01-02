@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -28,22 +29,28 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.chungjungsoo.gptmobile.data.catalog.MarketplaceSection
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
+internal enum class MarketplaceTab(val label: String) {
+    PLUGINS("Plugins"),
+    GATEWAY("Gateway"),
+    MCP("MCP tools"),
+    ENGINES("Engines")
+}
+
 @Composable
-internal fun MarketplaceTabs(section: MarketplaceSection, engines: Boolean, onSelect: (MarketplaceSection?) -> Unit) {
+internal fun MarketplaceTabs(selectedTab: MarketplaceTab, onSelect: (MarketplaceTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        (MarketplaceSection.entries + listOf(null)).forEach { tab ->
-            val selected = if (tab == null) engines else !engines && section == tab
+        MarketplaceTab.entries.forEach { tab ->
+            val selected = selectedTab == tab
             Surface(
                 selected = selected,
                 onClick = { onSelect(tab) },
-                modifier = Modifier.weight(1f).semantics { role = Role.Tab },
+                modifier = Modifier.weight(1f).testTag("marketplace.tab.${tab.name}").semantics { role = Role.Tab },
                 color = if (selected) colors.primary else colors.surfaceContainer,
                 contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
                 shape = RoundedCornerShape(14.dp)
@@ -52,7 +59,7 @@ internal fun MarketplaceTabs(section: MarketplaceSection, engines: Boolean, onSe
                     Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(tab?.label ?: "Engines", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(tab.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

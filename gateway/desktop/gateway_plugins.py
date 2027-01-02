@@ -66,7 +66,7 @@ def _read(path):
     return data['installed']
 
 
-def _listing(installed, root, *, paired_rows=None):
+def _listing(installed, root, *, paired_rows=None, offline_only=False):
     from v14.paired_plugins import listings
     return {
         'version': 1,
@@ -75,7 +75,7 @@ def _listing(installed, root, *, paired_rows=None):
                  category=tool.category, example=tool.example,
                  state='available' if key not in installed else 'enabled' if installed[key] else 'disabled')
             for key, tool in CATALOG.items()
-        ] + list(listings(root, rows=paired_rows)),
+        ] + ([] if offline_only else list(listings(root, rows=paired_rows))),
         'packs': list(PACKS.values())
     }
 
@@ -99,12 +99,15 @@ def _run(key, text):
     return {'version': 1, 'id': key, 'output': output}
 
 
-def plugins(root, command, *, owner=None, authorize=None):
-    """The desktop calls with {} to browse. Remote calls require an owner grant."""
+def plugins(root, command, *, owner=None, authorize=None, offline_scope=None):
+    """Owner installs and private-network offline tools have separate installation records."""
     if not isinstance(command, dict):
         raise ControlError('invalid_plugin_command')
     action, key = command.get('action'), command.get('id')
     paired = isinstance(key, str) and key.startswith('paired.')
+    offline = offline_scope is not None
+    if offline and (paired or not re.fullmatch('[0-9a-f]{64}', offline_scope) or owner is not None):
+        raise ControlError('invalid_plugin_command')
     if paired and action == 'run':
         # Never hold an installation lock during a provider request.
         from v14.paired_plugins import run_owner
@@ -115,7 +118,7 @@ def plugins(root, command, *, owner=None, authorize=None):
             or set(command) != ({'action', 'id', 'input'} if action == 'run' else {'action', 'id'})):
         raise ControlError('invalid_plugin_command', 400, 'Select a plugin or pack from this Gateway.')
 
-    folder = Path(root) / 'data' / 'plugins'
+    folder = Path(root) / 'data' / ('offline-tools-' + offline_scope if offline else 'plugins')
     path = folder / 'installed.json'
     lock = None
     try:
@@ -132,7 +135,7 @@ def plugins(root, command, *, owner=None, authorize=None):
         if authorize:
             authorize()
         if not command:
-            return _listing(installed, root)
+            return _listing(installed, root, offline_only=offline)
         original = installed.copy()
         if action in ('install', 'install_pack'):
             # Installing a collection never overrides a manual disable.
@@ -152,7 +155,7 @@ def plugins(root, command, *, owner=None, authorize=None):
             raise ValueError
         # Validate the other half of the catalog under this same lock. A
         # damaged public ledger must not turn a completed install into a 503.
-        listing = _listing(installed, root)
+        listing = _listing(installed, root, offline_only=offline)
         if original != installed:
             atomic_json(path, {'version': 1, 'installed': installed}, retry_windows_sharing=True)
             if _read(path) != installed:
@@ -166,3 +169,58 @@ def plugins(root, command, *, owner=None, authorize=None):
     finally:
         if lock is not None:
             lock.release()
+
+
+def install_offline_tools(app, config, root, gateway_id):
+    """Private Open Network peers can select bundled pure functions for their address only."""
+    import asyncio
+    import hashlib
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
+    from v14.identity import private_tool_peer
+
+    if config.mode != 'open_network' or not root:
+        return
+
+    def execute(peer, raw):
+        identity = gateway_id()
+        if not identity:
+            raise ControlError('gateway_unavailable', 503)
+        scope = hashlib.sha256(f'offline-tools-v1|{identity}|{peer}'.encode()).hexdigest()
+        command = {}
+        if raw is not None:
+            def unique(pairs):
+                if len(pairs) != len(dict(pairs)):
+                    raise ValueError
+                return dict(pairs)
+            body = json.loads(raw, object_pairs_hook=unique)
+            if not isinstance(body, dict) or set(body) != {'scope', 'command'} or not body['command']:
+                raise ValueError
+            if body['scope'] != scope:
+                raise ControlError('plugin_target_changed', 409)
+            command = body['command']
+        result = plugins(root, command, offline_scope=scope)
+        return {'scope': scope, 'result': result}
+
+    async def handle(request: Request):
+        peer = private_tool_peer(request.scope)
+        principal = request.state.principal
+        if (not peer or principal.id != 'network:shared' or 'tools' not in principal.scopes or
+                request.url.query or 'authorization' in request.headers):
+            return JSONResponse({'error': 'private_peer_required'}, status_code=403)
+        try:
+            raw = bytearray()
+            async for part in request.stream():
+                if len(raw) + len(part) > 128 * 1024:
+                    raise ControlError('plugin_input_too_large', 413)
+                raw.extend(part)
+            if request.method == 'GET' and raw:
+                raise ValueError
+            return await asyncio.to_thread(execute, peer, raw if request.method == 'POST' else None)
+        except ControlError as error:
+            return JSONResponse({'error': error.code}, status_code=error.status)
+        except (ValueError, TypeError, RecursionError):
+            return JSONResponse({'error': 'invalid_plugin_command'}, status_code=400)
+
+    for prefix in ('', '/v1'):
+        app.add_api_route(prefix + '/gateway/tools/offline-plugins', handle, methods=['GET', 'POST'])

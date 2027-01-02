@@ -117,13 +117,15 @@ internal class GatewayPluginRequest(val action: String, val id: String, private 
     }
 }
 
-internal class GatewayPluginFailure(status: Int) : Exception() {
+internal class GatewayPluginFailure(status: Int, direct: Boolean = false) : Exception() {
     // Storage verification can fail after a write has already committed.
     val uncertainWrite = status in 500..599
     val requiresRefresh = status !in setOf(413, 422, 429, 502)
     val guidance = when (status) {
-        401, 403 -> "Reconnect as an owner with permission to manage plugins."
-        409 -> "The plugin is busy or its status changed. Refresh before trying again."
+        401, 403 -> if (direct) "Check Open Network on the PC and connect over a trusted private network." else "Reconnect as an owner with permission to manage plugins."
+        404, 405 -> "Update Windows Gateway to use this plugin catalog, then refresh."
+        409 -> if (direct) "Reopen the Gateway tab to check the PC, network and installed tools." else "The plugin is busy or its status changed. Refresh before trying again."
+        412 -> "The PC or network changed. Reopen the Gateway tab to check this connection."
         413 -> "The input or result is too large. Try a smaller sample."
         422 -> "Check the input format against the example."
         429 -> "This Gateway plugin has reached its daily limit."

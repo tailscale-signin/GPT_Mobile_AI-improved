@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e61b6edf68eaaa85884d6fab35fcfa0d1ea527f33474be0e9f4c12d747ab1600",
+  "source_digest": "be28d61a8e0aa057080c0d863344eeca67c6cfdd5609c16e6437b9406649b9dc",
   "file_count": 4909,
-  "indexed_line_count": 898469,
+  "indexed_line_count": 898473,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 479,
-      "indexed_line_count": 146132
+      "indexed_line_count": 146136
     },
     {
       "id": "authentication_service",
@@ -31125,8 +31125,8 @@
       "path": "gateway/desktop/mesh_setup.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "39ff570df943782417edf1cbca54cdc2a694a82951997875102b05893fdfa65a",
-      "indexed_lines": 252
+      "sha256": "53740d8c5828ae5795fe641fc4f31f54cec3b7300d22610a8b5a6f76bd8ea58f",
+      "indexed_lines": 256
     },
     {
       "path": "gateway/desktop/mesh_studio.py",

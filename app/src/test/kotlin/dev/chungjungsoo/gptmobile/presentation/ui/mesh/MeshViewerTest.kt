@@ -20,12 +20,16 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
+import dev.chungjungsoo.gptmobile.studio.mesh.checkPhotoNow
 import dev.chungjungsoo.gptmobile.studio.mesh.fitPreviewGeometry
 import dev.chungjungsoo.gptmobile.studio.mesh.readGlbScene
 import java.io.File
@@ -59,6 +63,26 @@ class MeshViewerTest {
         }
         val moved = MeshCamera(shading = MeshShading.Checker, split = .8f)
         assertEquals(listOf(MeshShading.Checker to 0..79, MeshShading.Material to 80..99), moved.passes(100))
+    }
+
+    @Test
+    fun reconnectLabelsTheOldPercentageAndDisablesRepeatChecks() {
+        val current = mutableStateOf(
+            MeshRecord(
+                title = "Image Studio model", engine = MeshEngine("pc", "local", "Gateway", false, listOf("generate")),
+                operation = "generate", imageShortcut = true, refs = 1, phase = "running",
+                percent = 85, status = "Baking occlusion", photoFailures = 1
+            ).let { it.copy(remote = it.id) }
+        )
+        compose.setContent {
+            MaterialTheme {
+                PhotoReconnect(current.value, true) { current.value = current.value.checkPhotoNow() }
+            }
+        }
+        compose.onNodeWithText("Last update · Baking occlusion · 85%").assertIsDisplayed()
+        compose.onNodeWithTag("mesh.gateway.check").assertIsEnabled().performClick()
+        compose.onNodeWithText("Checking Gateway…").assertIsDisplayed()
+        compose.onNodeWithTag("mesh.gateway.check").assertIsNotEnabled()
     }
 
     @Test

@@ -15,15 +15,21 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.PHOTO_WATCH_WINDOWS
 import dev.chungjungsoo.gptmobile.studio.mesh.afterFailure
 import dev.chungjungsoo.gptmobile.studio.mesh.allowSubmission
+import dev.chungjungsoo.gptmobile.studio.mesh.canCheckPhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.canFollowPhoto
+import dev.chungjungsoo.gptmobile.studio.mesh.checkPhotoNow
 import dev.chungjungsoo.gptmobile.studio.mesh.confirmCurrentOffer
 import dev.chungjungsoo.gptmobile.studio.mesh.converting
 import dev.chungjungsoo.gptmobile.studio.mesh.disabledBeforeUpload
 import dev.chungjungsoo.gptmobile.studio.mesh.discoverLocalMeshes
 import dev.chungjungsoo.gptmobile.studio.mesh.holdPhoto
+import dev.chungjungsoo.gptmobile.studio.mesh.lastPhotoUpdate
+import dev.chungjungsoo.gptmobile.studio.mesh.missedPhotoStatus
 import dev.chungjungsoo.gptmobile.studio.mesh.nextPhotoWindow
 import dev.chungjungsoo.gptmobile.studio.mesh.payload
+import dev.chungjungsoo.gptmobile.studio.mesh.photoRetryMillis
 import dev.chungjungsoo.gptmobile.studio.mesh.reconcile
+import dev.chungjungsoo.gptmobile.studio.mesh.reconnectingPhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.stopTracking
 import dev.chungjungsoo.gptmobile.studio.mesh.str
 import java.nio.IntBuffer
@@ -37,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ImageMeshTest {
+    private val journal = Json { encodeDefaults = true }
     private val origin = StudioModel(StudioRoute.GATEWAY, "image", "Model", "pc", authority = "desktop")
     private val request = StudioRequest(origin, "Private description")
     private val image = StudioImage("B", 4, "full.png", request, StudioReceipt("photo", "Gateway"), 1280, 1024, 1024, 10, jobId = "render")
@@ -81,7 +88,7 @@ class ImageMeshTest {
 
     @Test
     fun restoredConversionCannotAttachToReusedRoomIdsOrManualAndCloudJobs() {
-        val restored = Json.decodeFromString(MeshRecord.serializer(), Json.encodeToString(MeshRecord.serializer(), conversion))
+        val restored = journal.decodeFromString(MeshRecord.serializer(), journal.encodeToString(MeshRecord.serializer(), conversion))
         assertEquals(conversion, (studioTimeline(listOf(job), listOf(restored)).single() as StudioItem.Image).models[image.id])
         for (other in listOf(
             restored.copy(roomCreated = 8),
@@ -216,6 +223,62 @@ class ImageMeshTest {
         assertTrue(disconnected.canResume)
         assertEquals(watching.remote, disconnected.remote)
         assertNull(disconnected.nextPhotoWindow(0))
+    }
+
+    @Test
+    fun disconnectedPhotoPreservesLastStageAndReturnsToTheSameModel() {
+        val live = conversion.copy(phase = "running", remote = conversion.id, status = "Baking occlusion", percent = 85)
+        val waiting = live.missedPhotoStatus()
+        assertEquals("Baking occlusion · 85%", waiting.lastPhotoUpdate)
+        assertTrue(waiting.canCheckPhoto)
+        assertEquals(2000L, waiting.photoRetryMillis)
+        val checking = waiting.checkPhotoNow()
+        assertTrue(checking.reconnectingPhoto)
+        assertFalse(checking.canCheckPhoto)
+        assertEquals(checking, checking.checkPhotoNow())
+        val restored = journal.decodeFromString(MeshRecord.serializer(), journal.encodeToString(MeshRecord.serializer(), checking))
+        assertEquals(checking, restored)
+        val progress = Json.parseToJsonElement(
+            """{"id":"${live.id}","operation":"generate","status":"running","message":"Exporting GLB","progress":95}"""
+        ).jsonObject
+        val resumed = restored.reconcile(progress)
+        assertEquals(live.copy(status = "Exporting GLB", percent = 95), resumed)
+        assertNull(resumed.lastPhotoUpdate)
+        val completed = Json.parseToJsonElement("""{"id":"${live.id}","operation":"generate","status":"completed"}""").jsonObject
+        val saving = waiting.reconcile(completed)
+        assertEquals("downloading", saving.phase)
+        assertEquals(live.id, saving.remote)
+        assertFalse(saving.reconnectingPhoto)
+        assertEquals(0, saving.photoFailures)
+        assertThrows(IllegalArgumentException::class.java) {
+            waiting.reconcile(Json.parseToJsonElement("""{"id":"other","operation":"generate","status":"completed"}""").jsonObject)
+        }
+    }
+
+    @Test
+    fun reconnectIsBoundedAndNeverRestartsAnUnsentCancelledOrPaidJob() {
+        val live = conversion.copy(phase = "running", remote = conversion.id, percent = 85)
+        val legacy = live.copy(status = "Waiting to reconnect")
+        assertTrue(legacy.canCheckPhoto)
+        assertEquals("85%", legacy.lastPhotoUpdate)
+        var interrupted = live
+        repeat(20) {
+            interrupted = interrupted.missedPhotoStatus()
+            assertTrue(interrupted.canCheckPhoto)
+            assertTrue(interrupted.photoRetryMillis in 2000L..30000L)
+        }
+        val paused = interrupted.missedPhotoStatus()
+        assertTrue(paused.canResume)
+        assertEquals(live.remote, paused.remote)
+        val invalid = listOf(
+            conversion, live, paused, legacy.stopTracking(), legacy.copy(remote = "other"),
+            legacy.copy(phase = "sending"), legacy.copy(phase = "downloading"),
+            legacy.copy(engine = target.copy(cloud = true)), legacy.copy(imageShortcut = false)
+        )
+        for (row in invalid) {
+            assertFalse(row.canCheckPhoto)
+            assertEquals(row, row.checkPhotoNow())
+        }
     }
 
     @Test

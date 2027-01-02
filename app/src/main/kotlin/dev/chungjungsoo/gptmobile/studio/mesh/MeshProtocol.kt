@@ -182,7 +182,10 @@ internal data class MeshRecord(
     val tripoSources: List<TripoSource> = emptyList(),
     // Per-job key binding, never the credential itself. Legacy rows require their vault revision.
     val tripoKeyBinding: String = "",
-    val imageShortcut: Boolean = false
+    val imageShortcut: Boolean = false,
+    // Preserve the last confirmed Gateway message and percentage during a break in polling.
+    val photoFailures: Int = 0,
+    val checkingPhoto: Boolean = false
 ) {
     val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
     val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty() || phase == "unsent" && remote.isEmpty()
@@ -199,6 +202,46 @@ internal val MeshRecord.canFollowPhoto: Boolean
         remote.isNotBlank() &&
         remote == id &&
         (phase == "running" || phase == "downloading")
+
+// Older Android journals only stored the reconnect message alongside the previous percentage.
+private const val LEGACY_PHOTO_WAIT = "Waiting to reconnect"
+internal val MeshRecord.reconnectingPhoto: Boolean
+    get() = canFollowPhoto && phase == "running" && (photoFailures > 0 || status == LEGACY_PHOTO_WAIT)
+
+internal val MeshRecord.canCheckPhoto: Boolean
+    get() = reconnectingPhoto && !checkingPhoto
+
+internal fun MeshRecord.checkPhotoNow(): MeshRecord =
+    if (canCheckPhoto) copy(checkingPhoto = true) else this
+
+internal fun MeshRecord.missedPhotoStatus(): MeshRecord {
+    check(canFollowPhoto && phase == "running")
+    if (photoFailures >= 20) {
+        return copy(
+            phase = "paused",
+            status = "Can’t reach Gateway. Check that your PC is online, then resume the same job.",
+            checkingPhoto = false
+        )
+    }
+    return copy(photoFailures = photoFailures.coerceAtLeast(0) + 1, checkingPhoto = false)
+}
+
+internal val MeshRecord.photoRetryMillis: Long
+    get() = when (photoFailures) {
+        1 -> 2_000L
+        2 -> 4_000L
+        3 -> 8_000L
+        4 -> 15_000L
+        else -> 30_000L
+    }
+
+internal val MeshRecord.lastPhotoUpdate: String?
+    get() {
+        if (!reconnectingPhoto) return null
+        val stage = status.takeUnless { it == LEGACY_PHOTO_WAIT || it.isBlank() }
+        val pct = percent?.takeIf { it in 1..99 }?.let { "$it%" }
+        return listOfNotNull(stage, pct).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
 
 // Fifty successful 72-second observation windows cover the Gateway's 30-minute render deadline
 // and leave room for queueing. Resuming a paused job starts a fresh watch of the same remote ID.
@@ -406,6 +449,8 @@ internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
             }
         )
         else -> error("Unknown 3D job state")
+    }.let { updated ->
+        if (photoFailures == 0 && !checkingPhoto) updated else updated.copy(photoFailures = 0, checkingPhoto = false)
     }
 }
 

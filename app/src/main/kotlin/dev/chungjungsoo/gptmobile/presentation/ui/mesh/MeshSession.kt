@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.NexusLinkClient
 import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
 import dev.chungjungsoo.gptmobile.studio.mesh.TripoSource
 import dev.chungjungsoo.gptmobile.studio.mesh.allowSubmission
+import dev.chungjungsoo.gptmobile.studio.mesh.canCheckPhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.converting
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
@@ -72,7 +73,8 @@ internal class MeshJobs(
     val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") },
     val tripoAccess: Flow<Boolean> = flowOf(false),
     val discoverForImage: suspend (String?) -> List<MeshEngine> = { discover(false) },
-    val downloads: suspend (MeshEngine, MeshDownload?) -> List<MeshDownload> = { _, _ -> emptyList() }
+    val downloads: suspend (MeshEngine, MeshDownload?) -> List<MeshDownload> = { _, _ -> emptyList() },
+    val checkPhoto: suspend (String) -> Unit = { error("No Gateway status reader") }
 ) {
     val library by lazy(store)
 }
@@ -98,7 +100,8 @@ internal class MeshSession(
             manager::editTripo,
             manager.observeTripoEnabled(),
             manager::discoverForImage,
-            manager::downloads
+            manager::downloads,
+            manager::checkPhoto
         ),
         { manager.nexus }
     )
@@ -778,6 +781,12 @@ internal class MeshSession(
         val library = requireNotNull(store)
         withContext(Dispatchers.IO) { library.remove(row.id) }
         detail = null
+    }
+
+    fun checkPhoto(row: MeshRecord) = action(row = row) {
+        require(!privateMode && row.canCheckPhoto)
+        manager.checkPhoto(row.id)
+        if (!visible && linkRoom == (row.roomId to row.roomCreated)) inlineModel = row.id
     }
 
     fun stop(row: MeshRecord) = action(row = row) {

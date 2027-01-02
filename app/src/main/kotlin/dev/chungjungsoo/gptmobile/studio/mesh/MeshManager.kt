@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 
@@ -595,6 +596,23 @@ class MeshManager @Inject constructor(
         library.confirmQueue(staged) { enqueue(staged.id).await() }
     }
 
+    /** Wake the existing read loop. Never repost, rediscover a renderer or cancel a running job. */
+    internal suspend fun checkPhoto(id: String) = withContext(Dispatchers.IO) {
+        var legacy = false
+        var changed = false
+        val row = library.change(id) {
+            changed = it.canCheckPhoto
+            legacy = changed && it.photoFailures == 0
+            it.checkPhotoNow()
+        }
+        if (changed) {
+            // Older builds left a delayed WorkManager retry instead of a live watch to wake.
+            // The nonzero window makes even a replacement strictly read-only.
+            val policy = if (legacy) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            library.confirmQueue(row) { enqueue(id, policy, photoWindow = 1).await() }
+        }
+    }
+
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
         library.records.value.singleOrNull { it.id == id }?.let {
             if (it.remote.isEmpty()) requireEnabled()
@@ -607,7 +625,11 @@ class MeshManager @Inject constructor(
         val row = library.change(id) {
             require(it.canResume)
             if (it.remote.isEmpty()) requireEnabled()
-            if (it.phase == "unsent") it.copy(phase = "queued", status = "Waiting to send") else it.copy(phase = "running", status = "Resuming")
+            if (it.phase == "unsent") {
+                it.copy(phase = "queued", status = "Waiting to send")
+            } else {
+                it.copy(phase = "running", status = "Resuming", percent = null, checkingPhoto = false, photoFailures = 0)
+            }
         }
         // The previous worker may still be winding down when the user resumes.
         library.confirmQueue(row) { enqueue(id, ExistingWorkPolicy.REPLACE).await() }
@@ -711,6 +733,20 @@ class MeshManager @Inject constructor(
         if (it.imageShortcut && it.phase == "queued" && it.remote.isEmpty()) it.holdPhoto() else it
     }.active
 
+    /** Bound only the small job-status GET. A GLB download and the original POST have their own limits. */
+    private suspend fun readPhotoStatus(row: MeshRecord, read: suspend () -> JsonObject): JsonObject? {
+        check(row.canFollowPhoto && row.phase == "running")
+        return try {
+            withTimeoutOrNull(10_000L) { read() }
+        } catch (failure: StudioHttpFailure) {
+            if (failure.code != 408 && failure.code !in 500..599) throw failure
+            null
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
+
     private suspend fun runRemote(id: String, pollOnly: Boolean): Boolean {
         var row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
         if (pollOnly && !row.canFollowPhoto) return true
@@ -766,8 +802,27 @@ class MeshManager @Inject constructor(
             row = active(id) { it.copy(phase = "running", status = "Checking previous submission") }
         }
         val path = "$base/${safeRemote(row.remote, engine.cloud)}"
+        var misses = 0
         repeat(if (engine.cloud) 12 else 24) {
-            val doc = client.json(path)
+            val doc = if (row.canFollowPhoto && row.phase == "running") {
+                readPhotoStatus(row) { client.json(path) }
+            } else {
+                client.json(path)
+            }
+            if (doc == null) {
+                row = active(id) { it.missedPhotoStatus() }
+                if (!row.active) return true
+                // A tap changes this job's journal entry. Delay is cancellable and a tap just
+                // before collection is observed too. Another photo cannot wake this worker.
+                withTimeoutOrNull(row.photoRetryMillis) {
+                    library.records.first { records -> records.none { it.id == id && it.canCheckPhoto } }
+                }
+                row = active(id) { it.checkPhotoNow() }
+                // Bound work per invocation, including slow connections. The continuation uses
+                // the same WorkManager chain and the persisted count of consecutive failures.
+                if (++misses >= 3) return false
+                return@repeat
+            }
             row = active(id) { it.reconcile(doc) }
             if (!row.active) return true
             if (row.phase == "downloading") {

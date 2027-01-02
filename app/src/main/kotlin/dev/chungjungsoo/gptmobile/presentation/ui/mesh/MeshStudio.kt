@@ -97,8 +97,11 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MESH_GEO
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
+import dev.chungjungsoo.gptmobile.studio.mesh.canCheckPhoto
+import dev.chungjungsoo.gptmobile.studio.mesh.lastPhotoUpdate
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
 import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
+import dev.chungjungsoo.gptmobile.studio.mesh.reconnectingPhoto
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -157,13 +160,48 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
                 Text("3D Studio  ·  " + (row.engine?.displayLabel ?: "On device"), color = tint, style = MaterialTheme.typography.labelMedium)
                 Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.active) {
-                    val pct = row.percent
+                    val pct = row.percent.takeUnless { row.reconnectingPhoto }
                     if (pct == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
                 }
                 if (inChat) LinkEntry(session, row, inline = true)
-                Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOfNotNull(if (row.reconnectingPhoto) "Reconnecting to Gateway" else row.status, row.percent?.takeIf { row.active && !row.reconnectingPhoto }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+internal fun PhotoReconnect(row: MeshRecord, enabled: Boolean, checkNow: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().testTag("mesh.gateway.reconnect"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (row.checkingPhoto) "Checking Gateway…" else "Reconnecting to Gateway…",
+                    modifier = Modifier.testTag("mesh.gateway.status").semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface
+                )
+                row.lastPhotoUpdate?.let {
+                    Text("Last update · $it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+            OutlinedButton(
+                onClick = checkNow,
+                enabled = enabled && row.canCheckPhoto,
+                modifier = Modifier.testTag("mesh.gateway.check")
+            ) { Text("Check now") }
+        }
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(
+            if (row.photoFailures >= 3) {
+                "Check that Gateway is open and your phone can reach the PC. We’ll keep trying."
+            } else {
+                "Your PC may still be working. We’ll check again automatically."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant
+        )
     }
 }
 
@@ -193,8 +231,16 @@ internal fun GatewayModelCard(
                     tint = colors.primary
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(if (row.active) "Creating model" else "3D Studio", style = MaterialTheme.typography.titleMedium)
-                    Text(row.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val title = when {
+                        row.reconnectingPhoto -> "3D Studio"
+                        row.phase == "downloading" -> "Saving model"
+                        row.active -> "Creating 3D model"
+                        else -> "3D Studio"
+                    }
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    if (!row.imageShortcut) {
+                        Text(row.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (ready && original != null) {
                     TextButton(
@@ -214,7 +260,9 @@ internal fun GatewayModelCard(
                     }
                 }
             }
-            if (!ready) {
+            if (row.reconnectingPhoto) {
+                PhotoReconnect(row, enabled) { session.checkPhoto(row) }
+            } else if (!ready) {
                 val progress = row.percent?.takeIf { row.phase == "running" && it in 1..99 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -261,7 +309,7 @@ internal fun GatewayModelCard(
                     ) { Text(if (expanded) "Collapse" else "View in 3D") }
                 }
                 TextButton(onClick = { session.show(id = row.id) }, enabled = enabled) { Text("Open 3D Studio") }
-                if (!expanded && original != null) {
+                if (!expanded && original != null && !row.reconnectingPhoto) {
                     Text("Gateway", Modifier.align(Alignment.CenterVertically), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -1012,12 +1060,17 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
     var collection by remember { mutableStateOf(row.collection) }
     var confirm by remember { mutableStateOf(false) }
     Text(row.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    if (row.reconnectingPhoto) {
+        PhotoReconnect(row, !session.busy) { session.checkPhoto(row) }
+    } else {
+        Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    }
     if (row.active) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!row.reconnectingPhoto) LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton(onClick = { session.stop(row) }, enabled = !session.busy && !row.pauseAfterSubmit) {
             val label = when {
                 row.pauseAfterSubmit -> "Stopping…"
+                row.imageShortcut && row.phase == "downloading" -> "Pause download"
                 row.engine?.tripo == true -> "Stop tracking"
                 row.engine?.cloud == true -> "Stop waiting"
                 else -> "Cancel"

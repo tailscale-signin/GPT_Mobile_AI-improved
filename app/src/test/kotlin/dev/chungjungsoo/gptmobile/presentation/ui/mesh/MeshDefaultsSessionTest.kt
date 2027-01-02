@@ -44,6 +44,7 @@ class MeshDefaultsSessionTest {
     private val tripo = MutableStateFlow(false)
     private val probes = mutableListOf<Boolean>()
     private val jobs = mutableListOf<MeshRecord>()
+    private val checks = mutableListOf<String>()
     private var offers = listOf(alternate, preferred)
     private val session = MeshSession(
         RuntimeEnvironment.getApplication(),
@@ -58,7 +59,8 @@ class MeshDefaultsSessionTest {
             {},
             {},
             tripoOffer = { tripoEngine("fixture") },
-            tripoAccess = tripo
+            tripoAccess = tripo,
+            checkPhoto = { checks += it }
         )
     )
 
@@ -66,6 +68,25 @@ class MeshDefaultsSessionTest {
     private val photoModel = StudioModel(StudioRoute.GATEWAY, "illustrator", "Studio", "selected", authority = "account")
     private val photo = StudioImage("b", 7, "final.png", StudioRequest(photoModel, "local only"), StudioReceipt("image", "pc"), 512, 512, 2000L, 1L, jobId = "job")
     private val source = TripoSource("job", "b", 7, 101L)
+
+    @Test
+    fun reconnectFromChatOnlyChecksTheOriginalPhotoAndKeepsItsViewer() {
+        session.applyDefaults(defaults)
+        session.bindLinkRoom(room.id, room.createdAt)
+        val row = MeshRecord(
+            title = "Image Studio model", roomId = room.id, roomCreated = room.createdAt,
+            operation = "generate", refs = 1, imageShortcut = true, tripoSources = listOf(source),
+            engine = preferred.copy(cloud = false), phase = "running", percent = 85, status = "Waiting to reconnect"
+        ).let { it.copy(remote = it.id) }
+        session.records.value = listOf(row)
+        session.checkPhoto(row)
+        idle()
+        assertEquals(listOf(row.id), checks)
+        assertTrue(jobs.isEmpty())
+        assertTrue(probes.isEmpty())
+        assertFalse(session.visible)
+        assertEquals(row.id, session.inlineModel)
+    }
 
     @Test
     fun oneTapUsesTheImagePcOnceAndExpandsTheResultWithoutOpeningPaidReview() {

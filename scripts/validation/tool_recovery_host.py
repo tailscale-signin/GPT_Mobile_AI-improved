@@ -53,6 +53,12 @@ def lookup_policy(s):
     )
 add(base+'agent/IntelligenceExecutionPolicy.kt', lookup_policy)
 add(base+'agent/IntelligenceRecovery.kt')
+add(base+'agent/tool/PrimaryReport.kt')
+# Use the same format guards as app search. The writer and response
+# validation paths are outside this tool recovery fixture.
+add(base+'agent/SubjectContext.kt', lambda s: s[:s.index('    fun writer(')]+'}\n')
+add(base+'agent/RequestedFinalOutput.kt', lambda s:
+    s[:s.index('    fun json()')] + s[s.index('    companion object {'):s.index('        fun fromJson(')] + '    }\n}\n')
 add(base+'agent/EditorialEvidence.kt')
 add(base+'agent/tool/SearchTopicPlan.kt')
 add(base+'agent/tool/ReadUrlFailureReceipt.kt')

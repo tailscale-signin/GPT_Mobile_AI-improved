@@ -121,6 +121,9 @@ whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFai
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlPerformanceTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/PageReadHealthTest.kt')
 declarations = {
+    'SubjectContext.kt': selected('agent/SubjectContext.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun writer(') + '}\n',
+    'RequestedFinalOutput.kt': selected('agent/RequestedFinalOutput.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun json()') +
+        selected('agent/RequestedFinalOutput.kt', '    companion object {', '        fun fromJson(') + '    }\n}\n',
     'SanitizedCauses.kt': header('network') + 'import java.util.Collections\nimport java.util.IdentityHashMap\n' + selected('network/ProviderTransportFailure.kt', 'internal fun sanitizedCauseTypes(', '\n/**'),
     'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
     'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),

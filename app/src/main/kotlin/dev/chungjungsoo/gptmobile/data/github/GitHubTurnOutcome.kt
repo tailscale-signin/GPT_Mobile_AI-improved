@@ -29,16 +29,18 @@ internal enum class GitHubTurnOutcome {
             else -> UNFINISHED
         }
 
-        /** One sentence for the conversation. The report above it already explains each gap. */
+        /** Delivery is distinct from complete verification, including on an exported reply. */
         fun notice(report: JsonObject): String {
             val gaps = statusGaps(report)
-            if (gaps.isNotEmpty()) return "Done, with ${count(gaps.size, "gap")}: ${gaps.joinToString("; ")}. GitHub does not give this connection access to it."
-            val summary = conformance(report) ?: return "Done."
-            val open = summary.number("not_verified") ?: 0
-            return "Done, with ${count(open, "gap")}: ${summary.number("verified")} of ${summary.number("requested")} checks passed, none failed, and $open could not be confirmed. The report names each reason."
+            if (gaps.isNotEmpty()) {
+                val total = (report["status_coverage"] as JsonArray).size
+                val missing = gaps.joinToString(", ") { if (it == "Required-check policy") "the required-check policy" else it }
+                return "Report ready · ${total - gaps.size} of $total checked. I couldn’t read $missing. Merge readiness remains unknown."
+            }
+            val summary = conformance(report) ?: return "Report ready."
+            val open = summary.number("not_verified")
+            return "Report ready · ${summary.number("verified")} of ${summary.number("requested")} checks passed. No checks failed. $open ${if (open == 1) "remains" else "remain"} unconfirmed."
         }
-
-        private fun count(value: Int, noun: String) = "$value $noun" + if (value == 1) "" else "s"
 
         private fun settledReadOnly(report: JsonObject): Boolean {
             val execution = report["execution_ledger"] as? JsonObject ?: return false
@@ -60,8 +62,15 @@ internal enum class GitHubTurnOutcome {
             if (report.text("task_kind") !in setOf("STATUS_HEALTH", "STATUS_SNAPSHOT")) return emptyList()
             val stop = report["stop_reason"] as? JsonObject ?: return emptyList()
             if (stop.text("code") != "STATUS_OBSERVATION_UNAVAILABLE" || stop.number("pending_continuations") != 0) return emptyList()
-            val items = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-            val missing = items.filter { it["observed"] != JsonPrimitive(true) }
+            val rows = report["status_coverage"] as? JsonArray ?: return emptyList()
+            val items = rows.filterIsInstance<JsonObject>()
+            if (items.size != rows.size ||
+                items.distinctBy { it.text("item") }.size != items.size ||
+                items.any { it.text("item").isBlank() || (it["item"] as? JsonPrimitive)?.isString != true || it["observed"] !in setOf(JsonPrimitive(true), JsonPrimitive(false)) }
+            ) {
+                return emptyList()
+            }
+            val missing = items.filter { it["observed"] == JsonPrimitive(false) }
             val explained = missing.all { row -> listOf("branch_protection_http_status", "branch_rules_http_status").any { row.number(it) in refused } }
             return if (missing.isEmpty() || missing.size == items.size || !explained) emptyList() else missing.map { it.text("item") }
         }
@@ -81,8 +90,9 @@ internal enum class GitHubTurnOutcome {
                     summary.number("failed") == 0 &&
                     summary.number("cleanup_unverified_count") == 0 &&
                     listOf("FAILED", "INCONCLUSIVE", "CLEANUP_FAILED").all { counts.number(it) == 0 } &&
-                    verified < requested &&
-                    verified * 2 > requested
+                    verified in 1 until requested &&
+                    summary.number("not_verified") == requested - verified &&
+                    verified > requested / 2
             }
         }
 

@@ -8,6 +8,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun structuredToolRejectionBlocksReplayAndDoesNotSpendAnotherBudget() {
+        fun failure(reconcile: Boolean) = ProfileFailureRecord.fromProvider(
+            "Provider payload failed",
+            "PROVIDER_PAYLOAD_ERROR",
+            buildJsonObject {
+                put("provider_tool_rejection", "TOOL_USE_FAILED")
+                put("request_replay_allowed", true)
+                put("requires_reconciliation", reconcile)
+            }
+        )
+        assertEquals(listOf("REFRESH_TOOL_CATALOG"), failure(false).recoveryActions)
+        assertEquals(false, failure(false).requestReplayAllowed)
+        assertFalse(failure(false).retryAllowed)
+        assertTrue(failure(true).recoveryActions.isEmpty())
+    }
+
     @Test fun providerRouteAndSamplerFailuresNeedAConfigurationCheckInsteadOfBlindReplay() {
         fun rejection(status: Int, extra: String) = ProfileFailureRecord.fromProvider(
             "Provider returned error",

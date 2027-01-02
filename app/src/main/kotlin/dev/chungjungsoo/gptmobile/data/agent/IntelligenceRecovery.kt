@@ -3,11 +3,12 @@ package dev.chungjungsoo.gptmobile.data.agent
 /** Guidance for the next model round. Never grants authority or schedules a dispatch. */
 internal object IntelligenceRecovery {
     /** Suggestions for saved failures only. Explicit provider controls always win. */
-    fun reviewAction(code: String?): String? = when (code) {
+    fun reviewAction(code: String?, rejectedTool: Boolean = false): String? = when (code) {
         "REASONING_BUDGET_EXHAUSTED", "OUTPUT_LIMIT" -> "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST"
         "SELECTED_MODEL_NOT_AVAILABLE", "SOURCE_PAYMENT_REQUIRED", "LOCAL_INITIALIZATION_FAILED",
         "GATEWAY_CAPABILITY_UNAVAILABLE" -> "RETRY_AFTER_CONFIGURATION_CHANGE"
-        "PROVIDER_PAYLOAD_ERROR" -> "REPLAN_REQUEST_BUDGET"
+        "PROVIDER_PAYLOAD_ERROR" -> if (rejectedTool) "REFRESH_TOOL_CATALOG" else "REPLAN_REQUEST_BUDGET"
+        "TOOL_CHOICE_MISMATCH", "tool_use_failed" -> "REFRESH_TOOL_CATALOG"
         "GITHUB_TASK_INCOMPLETE", "CHAT_FAILED" -> "INSPECT_VERIFICATION_FAILURE"
         "GITHUB_VALIDATION_FAILED", "GITHUB_TASK_SOURCE_MISMATCH", "GITHUB_PAGINATION_INCOMPLETE" -> "REVIEW_APPLICATION_EVIDENCE"
         "DISPATCH_OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED" -> "RECONCILE_TOOL_RECEIPTS"
@@ -47,12 +48,16 @@ internal object IntelligenceRecovery {
             } else {
                 null
             }
+            "TOOL_CHOICE_MISMATCH", "tool_use_failed" ->
+                "Inspect the saved tool choice and the advertised argument schema. Reconcile prior dispatches before considering a corrected call."
             "TOOL_UNAVAILABLE" ->
                 "Use only advertised capabilities. Discovery is not evidence. Answer supported parts now if no authorized alternative remains."
             "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "SOURCE_ACCESS_BLOCKED", "TLS_FAILURE", "DNS_RESOLUTION_FAILED", "READ_DEADLINE", "NETWORK_TIMEOUT",
-            "PARSING_ERROR", "OUTPUT_LIMIT", "TOOL_FAILURE" -> when {
+            "PARSING_ERROR", "READER_FAILED", "OUTPUT_LIMIT", "TOOL_FAILURE" -> when {
                 !readOnly -> "Keep successful results. Inspect the original operation before any repeat and report what remains unverified."
                 code == "OUTPUT_LIMIT" -> "Use the saved result handle or a smaller page if available. Do not rerun the full query. Mark unread portions explicitly."
+                code == "READ_DEADLINE" -> "Keep the available preview. Stop this expired read and preserve the remaining answer time."
+                code == "READER_FAILED" -> "Keep verified pages and mark the unread range. Use a supported representation or another permitted source."
                 code == "PARSING_ERROR" -> "Keep readable excerpts. Use a supported representation or another authorized source. Do not infer missing fields."
                 else -> "Keep useful evidence. Use a different authorized read if available, otherwise report the missing evidence."
             }

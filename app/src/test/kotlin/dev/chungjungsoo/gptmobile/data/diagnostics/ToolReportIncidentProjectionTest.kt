@@ -950,6 +950,12 @@ class ToolReportIncidentProjectionTest {
         assertFalse(report.toString().contains("IllegalArgumentException"))
         assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call.copy(callId = "foreign"), result))
         assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, result.copy(dispatched = false)))
+        fun classified(problem: String) = ToolReportDiagnostics.fields(
+            call,
+            result.copy(executionReceipt = JsonObject(requireNotNull(result.executionReceipt) + ("document_problem" to JsonPrimitive(problem))))
+        )
+        assertEquals(fields["exception_type_hashes"], classified("NO_TEXT")["exception_type_hashes"])
+        assertFalse("exception_type_hashes" in classified("private message"))
         val cached = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(call.callId, cached = true)
         assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, result.copy(executionReceipt = JsonObject(cached + ("cause_types" to causes)))))
     }

@@ -15,7 +15,11 @@ import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -77,6 +81,38 @@ class ReadUrlCrawlerPolicyTest {
         }
         assertEquals("SOURCE_CHANGED", reader.execute("continuation", continuation).errorCode)
         assertEquals(2, requests.get())
+    }
+
+    @Test fun deadlineWhileWaitingForTheSameUrlDoesNotSendOrChargeAnotherRequest() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val requests = AtomicInteger()
+        val origin = server {
+            requests.incrementAndGet()
+            entered.complete(Unit)
+            release.await(5, TimeUnit.SECONDS)
+            it.respond(200, "Verified article text")
+        }
+        val reader = reader()
+        val parameters = args(url(origin, "/locked"))
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 1, 2, 4, 5000)
+        withContext(policy) {
+            val active = async { reader.execute("first", parameters) }
+            try {
+                withTimeout(4000) { entered.await() }
+                val waiting = withTimeout(1500) { withContext(ReadUrlDeadline(100)) { reader.execute("waiting", parameters) } }
+                assertFalse(waiting.dispatched)
+                assertEquals("READ_DEADLINE", waiting.errorCode)
+                assertEquals(JsonPrimitive(false), waiting.executionReceipt?.get("request_replay_allowed"))
+                assertEquals(1, policy.usedPages)
+                assertEquals(1, requests.get())
+            } finally {
+                release.countDown()
+            }
+            assertFalse(active.await().isError)
+            assertFalse(reader.execute("after", parameters).isError)
+            assertEquals(2, requests.get())
+        }
     }
 
     @Test fun timedOutReaderRecordsTheCauseAndKeepsTheLastPageForAnIndependentSource() = runBlocking {

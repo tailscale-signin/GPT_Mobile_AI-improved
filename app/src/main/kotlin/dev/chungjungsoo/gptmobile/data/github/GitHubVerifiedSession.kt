@@ -1039,6 +1039,10 @@ internal class GitHubVerifiedSession(
             runIntegrationChecklist(tools)
             return
         }
+        if (issueRepair && !optionalAcquisitionAllowed) {
+            runEvidenceRound(tools, exchanges)
+            return
+        }
         if (acquireIssueReports(tools, exchanges)) return
         if ((lookup != null || issueIntake) && !delegate.handlesToolsInternally && !resumeClaimExtraction && !initialLookupIssued) {
             firstRepositoryObservation(tools, exchanges)?.let { next ->
@@ -1473,7 +1477,7 @@ internal class GitHubVerifiedSession(
         val optionalStop = execution?.takeIf { it["optional_work_allowed"] == JsonPrimitive(false) }
         val acquisitionAllowed = optionalStop == null && GitHubChecklistBudget.acquisitionAllowed(reservedReceipts, remainingToolCalls(), reserve)
         val remaining = remainingToolCalls()
-        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining, plannedReads, optionalStop)) return
+        if (completeReservedEvidenceRound(tools, exchanges, synthesizeReview, verificationRead, reservedReceipts, acquisitionAllowed, remaining, plannedReads, optionalStop, reserve)) return
         val latest = exchanges.lastOrNull()
         val patchCall = latest?.calls?.lastOrNull { it.name.substringBefore("__") == "github_stage_patch" }
         val route = selectEvidenceRoute(tools, exchanges, patchCall)
@@ -1697,7 +1701,8 @@ internal class GitHubVerifiedSession(
         acquisitionAllowed: Boolean,
         remaining: Int?,
         plannedReads: List<ProviderEvent.ToolCall>,
-        optionalStop: JsonObject?
+        optionalStop: JsonObject?,
+        reserve: Int
     ): Boolean {
         // A wave boundary cannot turn available, reserved proof work into a
         // tool-less partial report. Complete that exact-commit read first; its
@@ -1719,6 +1724,38 @@ internal class GitHubVerifiedSession(
             }
         }
         if (optionalStop != null) {
+            if (issueRepair &&
+                !verificationRead &&
+                !toolsExplicitlyDisabled &&
+                !resumeClaimExtraction &&
+                evidence.taskAdmissionFailure() == null &&
+                !verificationOnlyRequested &&
+                !delegate.handlesToolsInternally &&
+                remaining != null &&
+                remaining > 0 &&
+                evidence.remainingTaskMillis() != 0L &&
+                GitHubVerificationExecution.mayFinishIssuedRead(optionalStop) &&
+                !unsettledOperations(reservedReceipts) &&
+                GitHubPendingApproval.snapshot(reservedReceipts).isEmpty()
+            ) {
+                // Removing search and discovery from the available set leaves only
+                // validated native hit recipes at the still-accepted revision.
+                val readers = tools.filter { tool ->
+                    tool.modelVisible &&
+                        tool.name.githubOperationFamily() == "github_read" &&
+                        evidence.trustsTool(tool.name) &&
+                        authorizedTools.ifEmpty { tools }.any { it.name == tool.name && it.modelVisible }
+                }
+                val read = issueSourceRead(readers, reservedReceipts, reserve)
+                if (read != null && evidence.remainingTaskMillis() != 0L) {
+                    validatePublication()
+                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                    progress("Checking the saved issue match at the selected revision")
+                    emit(read)
+                    emit(ProviderEvent.Completed)
+                    return true
+                }
+            }
             val saved = (evidence.retainedClaimExtraction()?.get("draft") as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
             val candidate = saved ?: withContext(computationDispatcher) { GitHubPartialReport.fromReceipts(reservedReceipts) }.takeIf(String::isNotBlank)
             val reason = (optionalStop["stop_reason"] as? JsonPrimitive)?.content ?: "OPTIONAL_WORK_NO_PROGRESS"
@@ -1954,11 +1991,32 @@ internal class GitHubVerifiedSession(
                             add(first)
                         }
                     }
-                    if (issueRepair && capacity > size) addAll(issueReads(trusted, exchanges, receipts, reserve, planned = size))
+                    if (issueRepair && capacity > size) {
+                        // Launch the first diagnosis beside intake as soon as a
+                        // complete report and the selected revision are available.
+                        val bound = placement == null || placement.checkpoint["task_source_binding"] != null
+                        val firstDiagnosis = receipts.values.none { row ->
+                            (row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read"
+                        }
+                        if (bound && firstDiagnosis && isEmpty()) {
+                            val lookupStarted = receipts.values.any { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_search" }
+                            val available = if (lookupStarted) trusted.filter { it.name.githubOperationFamily() == "github_read" } else trusted
+                            issueSourceRead(available, receipts, reserve)?.let { add(it) }
+                        }
+                        if (capacity > size) addAll(issueReads(trusted, exchanges, receipts, reserve, planned = size))
+                    }
                 }.distinctBy { it.callId }.take(capacity)
                 if (reads.isNotEmpty()) {
                     validatePublication()
-                    progress(if (placement?.nextCall != null) "Resolving the latest open PR and gathering independent issue evidence" else "Reading ${reads.size} issue records from the selected repository")
+                    val source = reads.firstOrNull { it.name.githubOperationFamily() in setOf("github_read", "github_search") }
+                    progress(
+                        when {
+                            placement?.nextCall != null -> "Resolving the latest open PR and gathering independent issue evidence"
+                            source != null && reads.size > 1 -> "Checking the first reported problem while reading ${reads.size - 1} more issue reports"
+                            source != null -> "Checking the first reported problem at the selected revision"
+                            else -> "Reading ${reads.size} issue records from the selected repository"
+                        }
+                    )
                     lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
                     reads.forEach { emit(it) }
                     emit(ProviderEvent.Completed)
@@ -1999,11 +2057,23 @@ internal class GitHubVerifiedSession(
         ) {
             return null
         }
-        val slots = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = 2)
+        val slots = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = 4)
         if (slots == 0) return null
         val head = evidence.acceptedHeadSha(workspaceHead) ?: return null
         val work = evidence.issueRemediation(task) ?: return null
-        val next = GitHubExecutionContinuation.nextIssueSource(work, receipts, tools, head, slots) ?: return null
+        val projected = linkedSetOf<String>()
+        val planned = GitHubExecutionContinuation.nextIssueSource(work, receipts, tools, head, slots) { id ->
+            if (projected.size < 8) projected += id
+        }
+        // Only rehydrate relevant, previously issued searches. The evidence
+        // book checks the durable bytes, receipt identity, epoch and schema.
+        val restored = if (projected.isNotEmpty() && planned?.name?.githubOperationFamily() != "github_read") {
+            val readers = tools.filter { it.name.githubOperationFamily() == "github_read" }
+            if (readers.isEmpty()) null else evidence.nextPinnedSearchRead(projected, readers, readers)
+        } else {
+            null
+        }
+        val next = restored ?: planned ?: return null
         return next.takeIf { independentReadReady(it.name, it.arguments, receipts, now()) }
     }
 
@@ -2917,11 +2987,14 @@ internal class GitHubVerifiedSession(
         val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
         phase(GitHubVerificationFault.Phase.CLAIM_PLANNING)
         val verifyPackagingDraft = pendingPackagingRepair(ciObservation?.second) && !draft.isNullOrBlank()
+        val stoppedIssueIntake = entry == GitHubAcceptancePublicationEvidence.Entry.RETAINED_OBSERVATIONS &&
+            originalFailure?.errorCode == "GITHUB_TASK_INCOMPLETE" &&
+            publicationFailureCode == originalFailure.errorCode &&
+            originalFailure.failureDetails?.get("stop_reason") == JsonPrimitive("OPTIONAL_WORK_NO_PROGRESS") &&
+            originalFailure.failureDetails?.get("failed_stage") == JsonPrimitive("evidence_acquisition")
         val noWrite = if (issueRepair &&
             descendantsSettled &&
-            originalFailure == null &&
-            publicationFailureCode == null &&
-            !draft.isNullOrBlank() &&
+            (stoppedIssueIntake || originalFailure == null && publicationFailureCode == null && !draft.isNullOrBlank()) &&
             status == null &&
             coverage == null &&
             lookupObservation == null &&
@@ -2932,7 +3005,7 @@ internal class GitHubVerifiedSession(
             !unsettledOperations(receipts) &&
             GitHubPendingApproval.snapshot(receipts).isEmpty()
         ) {
-            val candidate = draft.takeIf {
+            val candidate = draft?.takeIf {
                 entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && GitHubAnswerPresentation.canShowDraft(receipts.values)
             }
             readOnlyIssuePublication(candidate.orEmpty(), receipts, epoch)

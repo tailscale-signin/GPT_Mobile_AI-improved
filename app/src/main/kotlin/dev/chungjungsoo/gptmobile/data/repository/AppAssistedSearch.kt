@@ -1670,7 +1670,7 @@ internal object AppAssistedSearch {
     private const val SECOND_READER_MILLIS = 8_000L
 
     /** Reachability failures only. A site that refused access is never approached through another service. */
-    private val unreachable = setOf("DNS_FAILED", "DNS_FAILURE", "DNS_RESOLUTION_FAILED", "UNKNOWN_HOST", "TIMEOUT", "NETWORK_TIMEOUT", "CONNECTION_FAILED", "READ_DEADLINE", "STREAM_INTERRUPTED")
+    private val unreachable = setOf("DNS_FAILED", "DNS_FAILURE", "DNS_RESOLUTION_FAILED", "UNKNOWN_HOST", "TIMEOUT", "NETWORK_TIMEOUT", "CONNECTION_FAILED", "READ_DEADLINE", "STREAM_INTERRUPTED", "CONNECTION_ABORTED", "TRANSPORT_EOF")
 
     /** Native reading comes first. The second reader exists only where this chat already authorized it. */
     fun pageReaders(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> =
@@ -1903,7 +1903,7 @@ internal object AppAssistedSearch {
                 remaining,
                 plannedReads
             )
-            if (waveSize <= 0 || remainingMillis() <= 0L) {
+            if (waveSize <= 0 || !ReadUrlDeadline.admits(remainingMillis(), 400L, explicit || policy.instant)) {
                 reason = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                 break
             }
@@ -1947,7 +1947,8 @@ internal object AppAssistedSearch {
                                     PrimaryReport.relevant(task) &&
                                     PrimaryReport.pdf((usable[index]["url"] as? JsonPrimitive)?.content.orEmpty())
                                 val timeout = minOf(if (document) 25_000L else plan.timeout(usable[index], pageWindow, slow), remainingMillis())
-                                if (timeout <= 0L) {
+                                val url = (usable[index]["url"] as? JsonPrimitive)?.content.orEmpty()
+                                if (!ReadUrlDeadline.admits(timeout, ResearchAcquisitionPlan.pagePerformance.expectedMillis(url), explicit || document || policy.instant)) {
                                     val exhausted = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                                     if (index == wave.first()) primaryReady?.complete(false)
                                     return@worker Enrichment(listOf(usable[index]), 0, exhausted)
@@ -2395,16 +2396,22 @@ internal object AppAssistedSearch {
                     reader.realToolName == "read_url" &&
                     PrimaryReport.pdf(url) &&
                     PrimaryReport.relevant(task)
+                val predictedMillis = ResearchAcquisitionPlan.pagePerformance.expectedMillis(url)
+                val protectedRead = report || policy?.instant == true || contract.requestedSources > 0 || contract.requestedPublishers > 0
+                if (!ReadUrlDeadline.admits(timeLeft, predictedMillis, protectedRead)) {
+                    stopReason = "PAGE_BUDGET_EXHAUSTED"
+                    continue
+                }
                 val readArguments = buildJsonObject {
                     put("url", url)
                     if (report) put("extractDocument", true)
                 }
                 val readCall = ProviderEvent.ToolCall("$runId:app-read:${indexOffset + index}", reader.modelToolName, readArguments)
-                startRead(readCall)
                 val pageStarted = System.nanoTime()
+                startRead(readCall)
                 val nativeRead = reader.operationEffect == ToolOperationEffect.READ_ONLY && reader.connectionUid == null && reader.realToolName == "read_url"
                 val pageWindow = minOf(
-                    timeLeft,
+                    (timeLeft - (System.nanoTime() - pageStarted).coerceAtLeast(0L) / 1_000_000L).coerceAtLeast(0L),
                     policy?.remainingAcquisitionMillis() ?: Long.MAX_VALUE,
                     deadline?.optionalMillis() ?: Long.MAX_VALUE,
                     when {
@@ -2423,7 +2430,7 @@ internal object AppAssistedSearch {
                 // Progress delivery can suspend after opening the trace. If the
                 // shared acquisition window expired, settle the unsent call without
                 // inventing a dispatched timeout or charging a page attempt.
-                if (pageWindow <= 0L) {
+                if (!ReadUrlDeadline.admits(pageWindow, predictedMillis, protectedRead)) {
                     val reason = if (instantDeadline?.remainingMillis() == 0L) "INSTANT_READ_DEADLINE" else "PAGE_BUDGET_EXHAUSTED"
                     val skipped = AgentToolResult(
                         readCall.callId,
@@ -2491,6 +2498,10 @@ internal object AppAssistedSearch {
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
                     return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)
+                }
+                if (nativeRead && page.errorCode == "READ_DEADLINE" && !page.dispatched) {
+                    stopReason = "PAGE_BUDGET_EXHAUSTED"
+                    break
                 }
                 if (alternate != null &&
                     policy != null &&

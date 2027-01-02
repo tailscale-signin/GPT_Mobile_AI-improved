@@ -236,7 +236,11 @@ internal object ToolFailureMetadata {
         val merged = fields + classified.executionReceipt.orEmpty() + completionMetadata(classified, tool)
         // An outer local approval can be withdrawn. Historical/domain retry
         // hints cannot restore it; dispatch and outcome evidence stay intact.
-        val currentReplay = if (replaySafe == false) merged + ("retryable" to JsonPrimitive(false)) else merged
+        val veto = replaySafe == false ||
+            merged["request_replay_allowed"] == JsonPrimitive(false) ||
+            merged["requires_reconciliation"] == JsonPrimitive(true) ||
+            merged["replay_safe"] == JsonPrimitive(false)
+        val currentReplay = if (veto) merged + ("retryable" to JsonPrimitive(false)) else merged
         return normalized.copy(executionReceipt = JsonObject(currentReplay))
     }
 
@@ -266,6 +270,9 @@ internal object ToolFailureMetadata {
 
     fun retryable(result: AgentToolResult): Boolean = result.isError &&
         result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
+        listOf("retryable", "request_replay_allowed", "replay_safe").none { key ->
+            result.executionReceipt?.get(key)?.let { it != JsonPrimitive(true) } == true
+        } &&
         (result.executionReceipt?.get("replay_safe") == JsonPrimitive(true) || result.errorCode in setOf("READ_DEADLINE", "READ_FAILED")) &&
         result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true) &&
         result.errorCode in setOf("READ_DEADLINE", "READ_FAILED", "PROVIDER_UNAVAILABLE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE", "DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "RATE_LIMITED", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE", "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_NETWORK", "GITHUB_TRANSIENT_SERVER")

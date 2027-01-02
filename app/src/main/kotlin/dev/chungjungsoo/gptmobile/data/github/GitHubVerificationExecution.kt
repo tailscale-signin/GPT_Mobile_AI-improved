@@ -114,6 +114,17 @@ internal object GitHubVerificationExecution {
         }
     }
 
+    /** This never authorizes searches, retries or a new optional investigation. */
+    fun mayFinishIssuedRead(progress: JsonObject): Boolean {
+        val calls = progress.number("observed_calls") ?: return false
+        return progress["schema"] == JsonPrimitive(PROGRESS_SCHEMA) &&
+            progress["optional_work_allowed"] == JsonPrimitive(false) &&
+            progress["stop_reason"] == JsonPrimitive("OPTIONAL_WORK_NO_PROGRESS") &&
+            calls > 0 &&
+            progress["calls_at_stall"] == JsonPrimitive(calls) &&
+            (progress.number("optional_acquisition_remaining") ?: 0) > 0
+    }
+
     /** Durable counters count attempts, not only dispatched successes. Cached replays cannot renew them. */
     fun advance(contract: JsonObject, previous: JsonObject?, receipts: Map<String, JsonObject>, report: JsonObject?): JsonObject? {
         val policy = policy(contract) ?: return null
@@ -157,6 +168,11 @@ internal object GitHubVerificationExecution {
             put("schema", PROGRESS_SCHEMA)
             identity.forEach { (key, value) -> put(key, value) }
             put("observed_calls", maxOf(calls, priorCalls))
+            if (stop == "OPTIONAL_WORK_NO_PROGRESS") {
+                // Preserve the first boundary across process death. Any later attempt
+                // consumes the one chance to finish a previously issued source read.
+                put("calls_at_stall", old?.number("calls_at_stall") ?: if (old?.get("optional_work_allowed") == JsonPrimitive(false)) priorCalls else calls)
+            }
             put("acquisition_call_allowance", limit)
             put("optional_acquisition_remaining", (limit - maxOf(calls, priorCalls)).coerceAtLeast(0))
             put("unchanged_rounds", unchanged)

@@ -676,7 +676,8 @@ internal object GitHubExecutionContinuation {
         receipts: Map<String, JsonObject>,
         tools: List<AgentToolDefinition>,
         currentHeadSha: String,
-        slots: Int
+        slots: Int,
+        projectedSearch: (String) -> Unit = {}
     ): ProviderEvent.ToolCall? {
         if (slots < 1 || work.closureOnly || work.groups.isEmpty() || !currentHeadSha.matches(Regex("[a-fA-F0-9]{40}"))) return null
         val binding = (work.cohort["binding"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: return null
@@ -728,14 +729,16 @@ internal object GitHubExecutionContinuation {
         // Complete issued reads before building or validating any new search.
         for (code in codes) {
             val prior = byCode[code] ?: continue
-            pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
+            pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha, projectedSearch)?.let { return it }
         }
-        // Once source work starts, finish any already-issued distinct hit
-        // above, then yield to implementation instead of opening more searches.
-        if (slots < 2 || receipts.values.any { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" }) return null
+        // A read for one signature cannot close another case. After the first
+        // read, keep two calls free for implementation and verification and
+        // never page an already attempted query just to fill the budget.
+        val started = receipts.values.any { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read" }
+        if (slots < (if (started) 4 else 2)) return null
         val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
         return codes.firstNotNullOfOrNull { code ->
-            issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)
+            if (started && code in byCode) null else issueLookup(code, byCode[code].orEmpty(), receipts, search, binding, repository, target, currentHeadSha)
         }
     }
 
@@ -806,7 +809,8 @@ internal object GitHubExecutionContinuation {
         tools: List<AgentToolDefinition>,
         binding: String,
         repository: String,
-        head: String
+        head: String,
+        projectedSearch: (String) -> Unit = {}
     ): ProviderEvent.ToolCall? {
         for ((id, row) in searches.entries.toList().asReversed().take(16)) {
             if (row["source_head_sha"] != JsonPrimitive(head) ||
@@ -816,6 +820,7 @@ internal object GitHubExecutionContinuation {
             ) {
                 continue
             }
+            if ("review_projection" in row && row["binding"] == JsonPrimitive(binding)) projectedSearch(id)
             val read = GitHubSearchSourceRead.next(id, row, binding, tools, tools, receipts.values) ?: continue
             if (GitHubOperationTool.immutableRead(read.name, read.arguments) &&
                 GitHubAuthorizationBoundary.isReplayableRead(read.name, read.arguments)

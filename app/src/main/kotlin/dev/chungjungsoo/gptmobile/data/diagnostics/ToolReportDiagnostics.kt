@@ -560,7 +560,8 @@ internal object ToolReportDiagnostics {
             event.modelToolName == "read_url" &&
             receipt != null &&
             receipt["reader_refusal"] == JsonPrimitive("DOCUMENT_EXTRACTION_FAILED") &&
-            receipt - "cause_types" == dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(
+            (receipt["document_problem"] == null || dev.chungjungsoo.gptmobile.data.agent.tool.DocumentReadProblem.entries.any { receipt["document_problem"] == JsonPrimitive(it.name) }) &&
+            receipt - "cause_types" - "document_problem" == dev.chungjungsoo.gptmobile.data.agent.tool.readUrlDocumentFailure(
                 result.callId,
                 cached = false,
                 receivedBytes = receipt["bodyReceived"] == JsonPrimitive(true)

@@ -168,7 +168,10 @@ class ReadUrlTool(
         if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.rules?.acceptsLink(url, metadata) == false) {
             return AgentToolResult(callId, ToolResultContent.Text("The link is outside this message’s source selection."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
         }
+        val pageDeadline = kotlinx.coroutines.currentCoroutineContext()[ReadUrlDeadline]
+        fun expired() = error(callId, "The page deadline passed before dispatch. Keep the preview.", code = "READ_DEADLINE")
         suspend fun cached(): AgentToolResult {
+            if (pageDeadline?.remainingMillis() == 0L) return expired()
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
                 if (missing.status == 402) {
@@ -210,7 +213,10 @@ class ReadUrlTool(
                 return failure.copy(executionReceipt = readUrlDocumentFailure(callId, cached = true))
             }
             val result = executeOnce(callId, arguments, start)
-            if (documentKey != null && result.executionReceipt?.get("reader_refusal") == JsonPrimitive("DOCUMENT_EXTRACTION_FAILED")) {
+            if (documentKey != null &&
+                result.executionReceipt?.get("reader_refusal") == JsonPrimitive("DOCUMENT_EXTRACTION_FAILED") &&
+                result.executionReceipt?.get("document_problem") !in setOf(JsonPrimitive("UNRELATED"), JsonPrimitive("PAGE_BUDGET"))
+            ) {
                 val now = System.nanoTime()
                 failedDocumentUntil.entries.removeAll { it.value <= now }
                 if (failedDocumentUntil.size < 32) failedDocumentUntil[documentKey] = now + TIMEOUT_COOLDOWN_NANOS
@@ -224,7 +230,18 @@ class ReadUrlTool(
         }
         // Robots has its own scoped lock and may be called between content redirects.
         // It must not recursively wait for the content URL's striped lock.
-        return if (metadata) cached() else requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock { cached() }
+        if (metadata) return cached()
+        val lock = requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size]
+        if (pageDeadline == null) return lock.withLock { cached() }
+        // Time only lock acquisition. A timeout after dispatch must retain
+        // its transmission state and must never look like a local refusal.
+        val owner = Any()
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(pageDeadline.remainingMillis()) { lock.lock(owner) } ?: return expired()
+            cached()
+        } finally {
+            if (lock.holdsLock(owner)) lock.unlock(owner)
+        }
     }
 
     private suspend fun executeOnce(callId: String, arguments: JsonObject, start: URI): AgentToolResult {
@@ -248,7 +265,9 @@ class ReadUrlTool(
                 )
             )
         }
-        val remaining = kotlinx.coroutines.currentCoroutineContext()[ReadUrlDeadline]?.remainingMillis() ?: Long.MAX_VALUE
+        val pageDeadline = kotlinx.coroutines.currentCoroutineContext()[ReadUrlDeadline]
+        fun remainingMillis() = minOf(pageDeadline?.remainingMillis() ?: Long.MAX_VALUE, policy?.remainingAcquisitionMillis() ?: Long.MAX_VALUE)
+        val remaining = remainingMillis()
         if (remaining == 0L) {
             return error(callId, "Read URL failed: no page time remains. Retain the search preview.", code = "READ_DEADLINE")
         }
@@ -300,7 +319,7 @@ class ReadUrlTool(
             } else {
                 SearchPerformanceLearning.predictedPageMillis(start.toASCIIString(), learningAllowed, learningMode)
             }
-            val acquired = kotlinx.coroutines.withTimeoutOrNull(minOf(remaining, health.deadline(start.host, ceiling, predicted, SearchPerformanceLearning.epoch()))) {
+            val acquired = kotlinx.coroutines.withTimeoutOrNull(minOf(remainingMillis(), health.deadline(start.host, ceiling, predicted, SearchPerformanceLearning.epoch()))) {
                 dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("read_url") {
                     read(
                         callId,
@@ -320,6 +339,9 @@ class ReadUrlTool(
                     ) { responseReceived = true }
                 }
             }
+            if (acquired == null && !requestStarted && remainingMillis() == 0L) {
+                return error(callId, "Page reading stopped before dispatch. Keep the preview.", code = "READ_DEADLINE")
+            }
             if (acquired == null) {
                 healthLease?.let(health::timeout)
             } else if (!acquired.isError) {
@@ -331,6 +353,12 @@ class ReadUrlTool(
             throw exception
         } catch (exception: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
             throw exception
+        } catch (exception: PageWindowExpired) {
+            if (requestStarted) {
+                error(callId, "The page deadline passed during retrieval.", true, requestSent = true, code = "TIMEOUT")
+            } else {
+                error(callId, "Page reading stopped before dispatch. Keep the preview.", code = "READ_DEADLINE")
+            }
         } catch (exception: CrawlerPolicyDenied) {
             error(callId, exception.message.orEmpty(), code = exception.code)
         } catch (exception: ReadUrlException) {
@@ -369,8 +397,13 @@ class ReadUrlTool(
             }
             if (exception.documentFailure != null) {
                 val causes = dev.chungjungsoo.gptmobile.data.network.sanitizedCauseTypes(exception.documentFailure)
-                error(callId, message, dispatched = true, code = "READER_FAILED").copy(
-                    executionReceipt = JsonObject(readUrlDocumentFailure(callId, cached = false, receivedBytes = exception.documentBytesReceived) + ("cause_types" to JsonArray(causes.map(::JsonPrimitive))))
+                val problem = DocumentReadProblem.classify(exception.documentFailure)
+                error(callId, problem.guidance, dispatched = true, code = "READER_FAILED").copy(
+                    executionReceipt = JsonObject(
+                        readUrlDocumentFailure(callId, cached = false, receivedBytes = exception.documentBytesReceived) +
+                            ("cause_types" to JsonArray(causes.map(::JsonPrimitive))) +
+                            ("document_problem" to JsonPrimitive(problem.name))
+                    )
                 )
             } else if (refusal != null) {
                 observedFailure(error(callId, message, exception.dispatched, status = exception.httpStatus, code = "REDIRECT_FAILED"), refusal.name)
@@ -782,7 +815,15 @@ class ReadUrlTool(
         return if (policy != null) policy.acquire(uri.toString()) { requestAdmitted(uri, contentPage, onRequestStarted, consume) } else requestAdmitted(uri, contentPage, onRequestStarted, consume)
     }
 
+    private class PageWindowExpired : Exception()
+
+    private suspend fun requirePageWindow() {
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        if (context[ReadUrlDeadline]?.remainingMillis() == 0L || context[AdaptiveWebSearch]?.remainingAcquisitionMillis() == 0L) throw PageWindowExpired()
+    }
+
     private suspend fun <T> requestAdmitted(uri: URI, contentPage: Boolean, onRequestStarted: () -> Unit, consume: suspend (HttpResponse) -> T): T = dev.chungjungsoo.gptmobile.data.agent.withResearchAcquisitionPermit(uri.toString()) {
+        requirePageWindow()
         // Redirect and policy requests still charge the physical request and byte ledgers.
         // Only the first request for a content page consumes the content-page allowance.
         if (contentPage) kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root?.reserveAcquisition(page = true)
@@ -820,6 +861,7 @@ class ReadUrlTool(
                 val request = client.prepareGet(uri.toASCIIString()) {
                     if (crawler) header(HttpHeaders.UserAgent, CrawlPolicy.USER_AGENT)
                 }
+                requirePageWindow()
                 onRequestStarted()
                 request.execute { response ->
                     gate.success(uri.host)

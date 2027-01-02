@@ -23,7 +23,8 @@ internal object PrimaryReportReader {
                 PdfRenderer(fd).use { it.pageCount }
             }
         }
-        require(total in 1..10000)
+        if (total < 1) throw DocumentReadException(DocumentReadProblem.INVALID_FILE)
+        if (total > 10000) throw DocumentReadException(DocumentReadProblem.PAGE_LIMIT)
         val deadline = currentCoroutineContext()[ReadUrlDeadline]
         val end = minOf(total, 1200)
         val pages = mutableMapOf<Int, PrimaryReport.Page>()
@@ -78,9 +79,14 @@ internal object PrimaryReportReader {
             val text = scan.lines.joinToString("\n") { it.text }
             if (text.isNotBlank()) pages[number] = PrimaryReport.Page(number, text.take(6000), ocr = true, incomplete = scan.incomplete || text.length > 6000)
         }
-        val review = requireNotNull(runInterruptible { PrimaryReport.review(task, total, pages.values, ultra, direct, aliases) })
+        if (pages.values.none { it.text.isNotBlank() }) {
+            val exhausted = (deadline?.remainingMillis() ?: Long.MAX_VALUE) < 3500L
+            throw DocumentReadException(if (exhausted) DocumentReadProblem.PAGE_BUDGET else DocumentReadProblem.NO_TEXT)
+        }
+        val review = runInterruptible { PrimaryReport.review(task, total, pages.values, ultra, direct, aliases) }
+            ?: throw DocumentReadException(DocumentReadProblem.UNRELATED)
         val text = review.render(32_000)
-        require(text.isNotBlank())
+        if (text.isBlank()) throw DocumentReadException(DocumentReadProblem.NO_TEXT)
         return DocumentTextExtractor.Result(text = text, note = review.scope, totalPages = total, warnings = listOf(review.scope))
     }
 

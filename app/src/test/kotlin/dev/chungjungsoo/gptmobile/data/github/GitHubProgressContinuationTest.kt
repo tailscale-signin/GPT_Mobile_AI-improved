@@ -175,7 +175,11 @@ class GitHubProgressContinuationTest {
             assertEquals(read.arguments, GitHubExecutionContinuation.nextIssueSource(mixed, searches + ("other" to other), tools, head, slots = 2)?.arguments)
         }
         book.observe(read, AgentToolResult(read.callId, ToolResultContent.Json(page), false, dispatched = true))
-        assertNull(GitHubExecutionContinuation.nextIssueSource(work, book.snapshot().first, tools, head, slots = 2))
+        val afterRead = book.snapshot().first
+        assertNull(GitHubExecutionContinuation.nextIssueSource(work, afterRead, tools, head, slots = 4))
+        assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, afterRead, tools, head, slots = 3))
+        assertEquals(crashSearch, GitHubExecutionContinuation.nextIssueSource(crashWork, afterRead, tools, head, slots = 4))
+        assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, afterRead, tools.takeLast(1), head, slots = 4))
     }
 
     @Test fun reorderedSelectorsCannotBuyMoreProviderRounds() {

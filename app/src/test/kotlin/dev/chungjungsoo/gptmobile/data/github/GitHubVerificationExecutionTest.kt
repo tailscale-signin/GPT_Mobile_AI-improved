@@ -34,6 +34,9 @@ class GitHubVerificationExecutionTest {
         }
         val step = requireNotNull(GitHubAcceptanceWork.step(gap))
         assertEquals(listOf("github_ci"), step.tools)
+        val legacy = JsonObject(gap + ("criterion_contract" to buildJsonObject { put("evidence_producer", "DEFECT_ANALYSIS") }))
+        assertEquals(step, GitHubAcceptanceWork.step(legacy))
+        assertTrue("log lines" in step.action)
         assertTrue("accepted revision" in step.action)
         assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(gap))
         for ((key, value) in listOf(
@@ -135,12 +138,17 @@ class GitHubVerificationExecutionTest {
         assertEquals(progress["observed_calls"], resumed["observed_calls"])
         assertEquals(progress["unchanged_rounds"], resumed["unchanged_rounds"])
         assertEquals(progress["stop_reason"], resumed["stop_reason"])
+        assertTrue(GitHubVerificationExecution.mayFinishIssuedRead(resumed))
+        assertFalse(GitHubVerificationExecution.mayFinishIssuedRead(JsonObject(resumed + ("optional_acquisition_remaining" to JsonPrimitive(0)))))
+        assertFalse(GitHubVerificationExecution.mayFinishIssuedRead(JsonObject(resumed + ("stop_reason" to JsonPrimitive("VERIFICATION_EXECUTION_STATE_CHANGED")))))
         receipts["required-proof"] = receipt("required-proof", "new exact verification proof")
         val verified = requireNotNull(GitHubVerificationExecution.advance(contract, resumed, receipts, report("check")))
         assertEquals(JsonPrimitive(true), verified["advanced"])
         assertEquals(JsonPrimitive(false), verified["optional_work_allowed"])
         assertEquals(JsonPrimitive(true), verified["required_verification_allowed"])
         assertEquals(progress["stop_reason"], verified["stop_reason"])
+        assertFalse(GitHubVerificationExecution.mayFinishIssuedRead(verified))
+        assertFalse(GitHubVerificationExecution.mayFinishIssuedRead(requireNotNull(GitHubVerificationExecution.advance(contract, verified, receipts, null))))
     }
 
     @Test fun newEvidenceResetsStallButNeverRenewsCumulativeAcquisitionAllowance() {

@@ -42,6 +42,49 @@ class StagedDiagnosticInspectionTest(unittest.TestCase):
         self.assertEqual("unavailable", summary["reducerReplay"])
         self.assertFalse(summary["capturedFully"])
 
+    def test_suppressed_logs_need_fresh_capture_even_when_collection_finished(self):
+        manifest, _ = self.fixture()
+        body = b'{"line":"[diagnostic content omitted]"}\n'
+        counts = dict(inspectedRecords=1, readableRecords=0, suppressedRecords=1, unreadableRecords=0)
+        manifest["stages"][0].update(collectionCompleted=True, readability=counts, bytes=len(body),
+                                     sha256=hashlib.sha256(body).hexdigest())
+        preflight = dict(
+            schema="diagnostics.readability.v1", historyComplete=False, newCaptureRequired=True,
+            reasons=["CRITICAL_CONTENT_SUPPRESSED"], totalModelCalls=None,
+            criticalLogs=dict(state="CONTENT_SUPPRESSED", counts=dict(counts), retentionWindowLimited=False, truncatedRecords=0),
+            recentLogs=dict(state="NOT_INSPECTED"), invocations=dict(state="NOT_INSPECTED"),
+            executionTimeRecordingPolicy="UNKNOWN_FROM_EXPORT", counterClock="UNIX_EPOCH_MILLISECONDS",
+            scope="Redacted records in this archive part. Chunks and oversized records are unassessed. Recorder drop counters may overlap across sections.",
+            invocationBasis="Readability requires observed status and start time. Model calls and network logging cannot be inferred from retained rows.")
+        manifest.update(exportPreflight=preflight, needsAttention=True, retryRecommended=True,
+                        captureCompletionPercent=100, recoveryAction="NEW_CAPTURE_REQUIRED", resumable=False)
+        with tempfile.TemporaryDirectory() as directory:
+            summary = replay.inspect_snapshot(replay.load_snapshot(self.write(directory, manifest, body)))
+            self.assertEqual("partial", summary["result"])
+            self.assertTrue(summary["newCaptureRequired"])
+            self.assertEqual(preflight["reasons"], summary["captureReasons"])
+            for bad in [dict(needsAttention=False), dict(retryRecommended=False), dict(captureCompletionPercent=99),
+                        dict(recoveryAction="NONE"), dict(exportPreflight=dict(preflight, newCaptureRequired=1)),
+                        dict(exportPreflight=dict(preflight, reasons=[])),
+                        dict(needsAttention=False, retryRecommended=False,
+                             exportPreflight=dict(preflight, newCaptureRequired=False, reasons=[]))]:
+                with self.subTest(change=bad), self.assertRaises(ValueError):
+                    replay.load_snapshot(self.write(directory, dict(manifest, **bad), body))
+            preflight["criticalLogs"]["counts"]["suppressedRecords"] = True
+            with self.assertRaises(ValueError):
+                replay.load_snapshot(self.write(directory, manifest, body))
+
+    def test_reference_and_chunk_gaps_do_not_imply_suppressed_content(self):
+        stage = dict(fileName="critical-app-logs.jsonl", collectionCompleted=True, readability=dict(suppressedRecords=2))
+        self.assertEqual("REFERENCED", replay._readability_section(dict(stage, sourceReference={}))["state"])
+        self.assertEqual("CHECK_EARLIER_PART", replay._readability_section(dict(stage, continuedFrom={}))["state"])
+        stage["readability"]["uninspectedChunks"] = 1
+        self.assertEqual("INSPECTION_INCOMPLETE", replay._readability_section(stage)["state"])
+        stage["readability"]["readableRecords"] = 1
+        self.assertEqual("READABLE", replay._readability_section(stage)["state"])
+        stage.update(fileName="invocations.jsonl", readability=dict(expectedRetainedRows=0))
+        self.assertEqual("NO_RETAINED_INVOCATIONS", replay._readability_section(stage)["state"])
+
     def test_rejects_wrong_bytes_hash_and_record_count(self):
         manifest, body = self.fixture()
         with tempfile.TemporaryDirectory() as directory:

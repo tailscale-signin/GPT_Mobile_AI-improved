@@ -38,6 +38,9 @@ class IntelligenceRecoveryTest {
         assertEquals("RECONCILE_TOOL_RECEIPTS", IntelligenceRecovery.reviewAction("DISPATCH_OUTCOME_UNKNOWN"))
         assertEquals("REPLAN_REQUEST_BUDGET", IntelligenceRecovery.reviewAction("PROVIDER_PAYLOAD_ERROR"))
         assertTrue(IntelligenceRecovery.guidance("INVALID_ARGUMENTS", false, true)!!.contains("schema"))
+        assertEquals("REFRESH_TOOL_CATALOG", IntelligenceRecovery.reviewAction("PROVIDER_PAYLOAD_ERROR", rejectedTool = true))
+        assertTrue(IntelligenceRecovery.guidance("tool_use_failed", true, true)!!.startsWith("Reconcile"))
+        assertTrue(IntelligenceRecovery.guidance("READ_DEADLINE", false, true)!!.contains("preview"))
         assertNull(IntelligenceRecovery.reviewAction("UNKNOWN"))
     }
 

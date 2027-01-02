@@ -349,7 +349,9 @@ internal object GitHubReviewSourceQueue {
             return row.text("tool") to cursor.view
         }
         val localAttempts = roots.values.mapNotNull(::viewKey).groupingBy { it }.eachCount()
-        val localPending = GitHubTestChecklist.pendingPages(roots).filter { viewKey(it) != null }
+        val pages = GitHubTestChecklist.pendingPages(roots)
+        val localPending = pages.filter { viewKey(it) != null }
+        val suffixes = if (preview) emptyList() else issuedSuffixes(roots, pages, repository, binding, base, head)
         val exhaustedViews = localPending.mapNotNull(::viewKey).distinct().filter { (localAttempts[it] ?: 0) >= MAX_LOCAL_PAGES }.toSet()
         val alreadyAttemptedPages = localPending.filter { recipe -> roots.values.any { it["tool"] == recipe["tool"] && it["arguments"] == recipe["arguments"] } }.toSet()
         val readyContinuations = localPending.filter { viewKey(it) !in exhaustedViews && it !in alreadyAttemptedPages }
@@ -364,7 +366,8 @@ internal object GitHubReviewSourceQueue {
         val readBatches = (0 until (groups.maxOfOrNull { it.size } ?: 0)).flatMap { index ->
             groups.mapNotNull { it.getOrNull(index) }
         }
-        val recipes = continuations + readBatches.map { ranges ->
+        // Leave a place in each multi-read wave for untouched files.
+        val recipes = continuations + suffixes.take(1) + readBatches.map { ranges ->
             buildJsonObject {
                 put("tool", "github_read")
                 put(
@@ -388,8 +391,9 @@ internal object GitHubReviewSourceQueue {
             }
         }
         return Work(
-            recipes,
+            recipes + suffixes.drop(1),
             buildJsonObject {
+                put("issued_range_suffixes_ready", suffixes.size)
                 put("policy", if (preview) "BOUNDED_EARLY_SOURCE_SAMPLE" else "BOUNDED_CHANGED_SOURCE_WAVES")
                 put("maximum_windows", maxWindows)
                 put("window_lines", windowLines)
@@ -433,6 +437,96 @@ internal object GitHubReviewSourceQueue {
                 put("scope", "Next bounded changed-source wave within the accepted task budget. Attempted windows, source observations and correctness review are separate; failed or partial reads remain unverified.")
             }
         )
+    }
+
+    /** Only the native unfinished portion of an attempted range, never a next-file or next-window suggestion. */
+    internal fun issuedSuffixes(
+        roots: Map<String, JsonObject>,
+        pages: List<JsonObject>,
+        repository: String,
+        binding: String?,
+        base: String,
+        head: String
+    ): List<JsonObject> {
+        if (binding.isNullOrBlank() || pages.isEmpty()) return emptyList()
+        val pending = pages.toSet()
+        val attempted = roots.values.map { it["tool"] to it["arguments"] }.toSet()
+        val selected = linkedSetOf<JsonObject>()
+        for (row in roots.values) {
+            val args = row["arguments"] as? JsonObject ?: continue
+            val commit = args.text("commit_sha")
+            if (row["trusted"] != JsonPrimitive(true) ||
+                row["verification_eligible"] != JsonPrimitive(true) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["immutable"] != JsonPrimitive(true) ||
+                row.text("tool").githubOperationFamily() != "github_read" ||
+                row.text("binding") != binding ||
+                row.text("repository") != repository ||
+                row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                row.text("source_head_sha") != commit ||
+                commit !in setOf(base, head) ||
+                data(row).text("commit_sha") != commit ||
+                row["retained_result_complete"] != JsonPrimitive(true)
+            ) {
+                continue
+            }
+            val items = data(row)["items"] as? JsonArray ?: continue
+            val requested = args["ranges"] as? JsonArray ?: continue
+            for (entry in (row["retained_remote_continuations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+                val call = entry["call"] as? JsonObject ?: continue
+                val next = call["arguments"] as? JsonObject ?: continue
+                if (call !in pending ||
+                    call["tool"] != row["tool"] ||
+                    (row["tool"] to next) in attempted ||
+                    next.keys.any { it !in setOf("owner", "repo", "commit_sha", "ranges") } ||
+                    next.text("commit_sha") != commit ||
+                    !"${next.text("owner")}/${next.text("repo")}".equals(repository, true)
+                ) {
+                    continue
+                }
+                val range = (next["ranges"] as? JsonArray)?.singleOrNull() as? JsonObject ?: continue
+                val native = entry["native"] as? JsonObject ?: continue
+                if (range.keys != setOf("path", "start_line", "end_line", "start_offset") ||
+                    native != JsonObject(range + ("commit_sha" to JsonPrimitive(commit))) ||
+                    !validPath(range.text("path"))
+                ) {
+                    continue
+                }
+                val index = items.indexOfFirst { it is JsonObject && it["continuation"] == native }
+                val item = items.getOrNull(index) as? JsonObject ?: continue
+                val prior = requested.getOrNull(index) as? JsonObject ?: continue
+                fun JsonObject.integer(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                val start = prior.integer("start_line") ?: continue
+                val end = range.integer("end_line") ?: continue
+                val requestedEnd = prior.integer("end_line")?.toLong() ?: prior.integer("max_lines")?.let { start.toLong() + it - 1 }
+                if (start <= 0 || end < start || end.toLong() != requestedEnd || end - start >= 2000) continue
+                val previousOffset = if ("start_offset" in prior) prior.integer("start_offset") ?: continue else 0
+                val offset = (range["start_offset"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: continue
+                if (entry.text("pointer") != "/items/$index/continuation" ||
+                    item["range_complete"] != JsonPrimitive(false) ||
+                    item["commit_sha"] != native["commit_sha"] ||
+                    !item.text("sha").matches(Regex("[a-fA-F0-9]{40}")) ||
+                    item["sha"] != item["expected_blob_sha"] ||
+                    item["start_offset"] != JsonPrimitive(previousOffset) ||
+                    previousOffset < 0 ||
+                    offset <= previousOffset ||
+                    listOf("path", "start_line").any { range[it] != item[it] } ||
+                    item.integer("end_line") != minOf(end, item.integer("total_lines") ?: end) ||
+                    prior["path"] != range["path"] ||
+                    prior["start_line"] != range["start_line"]
+                ) {
+                    continue
+                }
+                val attempts = roots.values.count { other ->
+                    val parameters = other["arguments"] as? JsonObject
+                    parameters?.get("commit_sha") == native["commit_sha"] &&
+                        (parameters?.get("ranges") as? JsonArray).orEmpty().any { it is JsonObject && it["path"] == range["path"] && it["start_line"] == range["start_line"] && "start_offset" in it }
+                }
+                if (attempts < MAX_LOCAL_PAGES) selected += call
+                if (selected.size >= MAX_LOCAL_PAGES) return selected.toList()
+            }
+        }
+        return selected.toList()
     }
 
     /** A prior header or partial-offset read does not attempt the selected hunk window. */

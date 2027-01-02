@@ -723,7 +723,8 @@ internal object GitHubReviewComparison {
             val candidates = work.recipes.mapNotNull { recipe ->
                 val raw = recipe["arguments"] as? JsonObject ?: return@mapNotNull null
                 val arguments = GitHubReviewWave.boundedArguments(raw, sourceRangesPerCall)
-                val candidate = call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments })
+                val issuedRange = (arguments["ranges"] as? JsonArray)?.any { it is JsonObject && "start_offset" in it } == true
+                val candidate = call("github_read", arguments, issuedToolName = recipe.text("tool").takeIf { "view_cursor" in arguments || issuedRange })
                 if (candidate != null && firstAdmission == null) firstAdmission = requiredRead to schemaObservation
                 if (candidate == null && requiredRead != null && blockedAdmission == null) blockedAdmission = requiredRead to schemaObservation
                 candidate
@@ -819,7 +820,7 @@ internal object GitHubReviewComparison {
                     val changed = changedFiles.mapNotNull { it.text("filename").takeIf(String::isNotBlank) }.toSet()
                     val readPaths = eligible.filter { targetReceipt(it) && operation(it) == "github_read" && data(it).text("commit_sha") in setOf(base, head) }
                         .groupBy { data(it).text("commit_sha") }
-                        .mapValues { (_, rows) -> rows.flatMapTo(mutableSetOf(), GitHubCriterionAcceptance::observedSourcePaths) }
+                        .mapValues { (_, rows) -> GitHubEvidenceProjection.reviewCoverage(rows) }
                     val headPaths = readPaths[head].orEmpty()
                     val basePaths = readPaths[base].orEmpty()
                     val read = changedFiles.filter { file ->

@@ -7,6 +7,30 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ReadUrlFailureReceiptTest {
+    @Test fun documentGuidanceUsesOnlyTypedEvidenceAndPreservesPrivacy() {
+        assertEquals(DocumentReadProblem.ACCESS, DocumentReadProblem.classify(SecurityException("private")))
+        assertEquals(DocumentReadProblem.UNSUPPORTED, DocumentReadProblem.classify(UnsupportedOperationException()))
+        assertEquals(DocumentReadProblem.INVALID_FILE, DocumentReadProblem.classify(Exception(java.io.EOFException())))
+        assertEquals(DocumentReadProblem.EXTRACTION, DocumentReadProblem.classify(Exception("password protected")))
+        for (problem in DocumentReadProblem.entries) {
+            assertEquals(problem, DocumentReadProblem.classify(DocumentReadException(problem)))
+            assertFalse(problem.guidance.contains("private"))
+        }
+    }
+
+    @Test fun expiredPageIsNeitherARequestNorARetryAndSlowSpeculationYieldsToTheAnswer() {
+        val receipt = readUrlFailureReceipt("late", false, false, "READ_DEADLINE")
+        assertEquals(JsonPrimitive(false), receipt["requestSent"])
+        assertEquals(JsonPrimitive(false), receipt["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), receipt["retryable"])
+        assertFalse(ReadUrlDeadline.admits(0, 1, explicit = true))
+        assertFalse(ReadUrlDeadline.admits(39, 1, explicit = false))
+        assertFalse(ReadUrlDeadline.admits(199, 2000, explicit = false))
+        assertEquals(true, ReadUrlDeadline.admits(200, 2000, explicit = false))
+        assertEquals(true, ReadUrlDeadline.admits(250, Long.MAX_VALUE, explicit = false))
+        assertEquals(true, ReadUrlDeadline.admits(1, 2000, explicit = true))
+    }
+
     @Test fun deferredCapacityAndConnectivityNeverInventAResponseBody() {
         for (code in listOf("JAVA_HEAP_PRESSURE", "DNS_RECOVERY")) {
             val receipt = readUrlFailureReceipt("deferred", false, false, code)

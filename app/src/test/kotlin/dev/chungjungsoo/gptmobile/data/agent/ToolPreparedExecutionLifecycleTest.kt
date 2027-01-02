@@ -20,6 +20,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolPreparedExecutionLifecycleTest {
+    @Test fun readDeadlineCannotOverrideAnExplicitVetoOrUncertainRemoteEffect() {
+        val result = AgentToolResult("late", ToolResultContent.Text("expired"), true, errorCode = "READ_DEADLINE", dispatched = false)
+        assertTrue(ToolFailureMetadata.retryable(result))
+        for (key in listOf("request_replay_allowed", "retryable", "replay_safe", "requires_reconciliation")) {
+            val veto = result.copy(
+                executionReceipt = buildJsonObject {
+                    put("retryable", true)
+                    put(key, key == "requires_reconciliation")
+                }
+            )
+            assertFalse(key, ToolFailureMetadata.retryable(veto))
+            assertEquals(JsonPrimitive(false), ToolFailureMetadata.receipt(veto, "read_url").executionReceipt?.get("retryable"))
+        }
+    }
+
     private val arguments = JsonObject(emptyMap())
     private val schema = JsonObject(mapOf("type" to JsonPrimitive("object")))
 

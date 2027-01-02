@@ -130,7 +130,7 @@ internal object GitHubClaimExtraction {
                 return if (GitHubClaimBatches.needsRecommendationCorrection(findings, request)) {
                     GitHubClaimBatches.supplementRecommendation(findings, result, request)
                 } else {
-                    GitHubClaimBatches.supplementMissingCriterion(findings, result, request)
+                    GitHubClaimBatches.supplementMissingCriterion(findings, result, request, current)
                 }
             } catch (failure: Failure) {
                 // A safely terminated but unusable correction cannot erase an

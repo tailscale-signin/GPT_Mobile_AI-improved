@@ -270,7 +270,7 @@ internal fun StudioResult(
                                     privateMode,
                                     expanded,
                                     onToggle = { selection.toggle(image) },
-                                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = 720.dp)
+                                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = if (model != null) 384.dp else 720.dp)
                                         .aspectRatio(image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1))
                                         .clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant),
                                     edge = 1200

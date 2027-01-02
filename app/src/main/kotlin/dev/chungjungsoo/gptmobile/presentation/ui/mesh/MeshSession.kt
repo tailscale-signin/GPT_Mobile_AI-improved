@@ -263,18 +263,30 @@ internal class MeshSession(
         if (privateMode || !historyReady || restoredInline || roomId <= 0 || linkRoom != (roomId to roomCreated)) return
         restoredInline = true
         if (inlineModel == null) {
-            val latest = records.value.firstOrNull { it.roomId == roomId && it.roomCreated == roomCreated }
-            if (latest != null && latest.imageShortcut && (latest.active || latest.phase == "done")) inlineModel = latest.id
+            // A newer export or diagnostic job must not hide a usable conversion.
+            inlineModel = records.value.firstOrNull {
+                it.roomId == roomId &&
+                    it.roomCreated == roomCreated &&
+                    it.imageShortcut &&
+                    it.inlineGeneration &&
+                    (it.active || it.phase == "done" && it.file == "model.glb")
+            }?.id
         }
     }
 
     /** Only the selected chat card owns a renderer. A Studio dialog takes priority. */
-    fun previewInChat(row: MeshRecord) {
+    fun previewInChat(row: MeshRecord) = selectInChat(row, inlineModel != row.id)
+
+    fun selectInChat(row: MeshRecord, model: Boolean) {
         if (privateMode || busy || visible || row.roomId <= 0 || !row.inlineGeneration) return
         if (row.imageShortcut && linkRoom != (row.roomId to row.roomCreated)) return
         if (records.value.none { it.id == row.id && it.roomId == row.roomId && it.roomCreated == row.roomCreated && it.phase == "done" }) return
         error = null
-        inlineModel = row.id.takeUnless { it == inlineModel }
+        if (model) {
+            inlineModel = row.id
+        } else if (inlineModel == row.id) {
+            inlineModel = null
+        }
     }
 
     fun returnToChat(row: MeshRecord) {

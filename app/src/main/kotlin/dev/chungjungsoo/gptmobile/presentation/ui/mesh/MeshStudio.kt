@@ -31,11 +31,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Title
@@ -205,6 +207,36 @@ internal fun PhotoReconnect(row: MeshRecord, enabled: Boolean, checkNow: () -> U
     }
 }
 
+/** A repeated tap on the selected choice keeps the camera and the active renderer. */
+@Composable
+internal fun PhotoModelTabs(model: Boolean, enabled: Boolean, select: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHigh).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (showModel in listOf(false, true)) {
+            val selected = model == showModel
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+                    .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+                    .testTag(if (showModel) "mesh.gateway.model" else "mesh.gateway.photo")
+                    .selectable(selected, enabled = enabled, role = Role.RadioButton) {
+                        if (!selected) select(showModel)
+                    },
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                if (LocalDensity.current.fontScale <= 1.2f) {
+                    Icon(if (showModel) Icons.Rounded.ViewInAr else Icons.Rounded.Image, null, Modifier.size(18.dp), tint = tint)
+                }
+                Text(if (showModel) "3D" else "Photo", style = MaterialTheme.typography.labelLarge, color = tint)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun GatewayModelCard(
     row: MeshRecord,
@@ -215,6 +247,8 @@ internal fun GatewayModelCard(
     if (session.privateMode || row.roomId <= 0 || !row.inlineGeneration || row.engine?.cloud != false) return
     val ready = row.phase == "done" && row.file == "model.glb"
     val expanded = ready && session.inlineModel == row.id && !session.visible
+    val paired = ready && original != null
+    var actions by remember(row.id, expanded) { mutableStateOf(false) }
     val enabled = !session.visible && !session.busy
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -222,41 +256,60 @@ internal fun GatewayModelCard(
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainer
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.ViewInAr,
-                    null,
-                    Modifier.background(colors.primary.copy(alpha = .12f), RoundedCornerShape(20.dp)).padding(9.dp).size(22.dp),
-                    tint = colors.primary
-                )
-                Column(Modifier.weight(1f)) {
-                    val title = when {
-                        row.reconnectingPhoto -> "3D Studio"
-                        row.phase == "downloading" -> "Saving model"
-                        row.active -> "Creating 3D model"
-                        else -> "3D Studio"
-                    }
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    if (!row.imageShortcut) {
-                        Text(row.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (ready && original != null) {
-                    TextButton(
-                        onClick = { session.previewInChat(row) },
+        Column(Modifier.padding(if (paired) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (paired) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PhotoModelTabs(
+                        expanded,
+                        enabled,
+                        { session.selectInChat(row, it) },
+                        Modifier.weight(1f).testTag("mesh.gateway.preview")
+                    )
+                    IconButton(
+                        onClick = { session.show(id = row.id) },
                         enabled = enabled,
-                        modifier = Modifier.testTag("mesh.gateway.preview")
-                    ) { Text(if (expanded) "Show image" else "View in 3D") }
-                } else if (row.active) {
-                    TextButton(
-                        onClick = { session.stop(row) },
-                        enabled = enabled && !row.pauseAfterSubmit,
-                        modifier = Modifier.testTag("mesh.gateway.cancel")
-                    ) { Text(if (row.phase == "downloading" && row.imageShortcut) "Pause" else "Cancel") }
-                } else if (session.canResume(row)) {
-                    OutlinedButton(onClick = { session.resume(row) }, enabled = enabled, modifier = Modifier.testTag("mesh.gateway.resume")) {
-                        Text(if (row.phase == "unsent") "Retry" else "Resume")
+                        modifier = Modifier.testTag("mesh.gateway.open")
+                    ) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open 3D Studio", tint = colors.primary) }
+                    IconButton(
+                        onClick = { actions = !actions },
+                        enabled = enabled && expanded,
+                        modifier = Modifier.testTag("mesh.gateway.actions")
+                    ) { Icon(Icons.Rounded.MoreVert, if (actions) "Hide model actions" else "Show model actions") }
+                }
+                if (actions && expanded) {
+                    if (session.canExport(row)) session.store?.artifact(row)?.let { MeshExport(it, session, row) }
+                    LinkEntry(session, row, inline = true)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.ViewInAr,
+                        null,
+                        Modifier.background(colors.primary.copy(alpha = .12f), RoundedCornerShape(20.dp)).padding(9.dp).size(22.dp),
+                        tint = colors.primary
+                    )
+                    Column(Modifier.weight(1f)) {
+                        val title = when {
+                            row.reconnectingPhoto -> "3D Studio"
+                            row.phase == "downloading" -> "Saving model"
+                            row.active -> "Creating 3D model"
+                            else -> "3D Studio"
+                        }
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        if (!row.imageShortcut) {
+                            Text(row.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (row.active) {
+                        TextButton(
+                            onClick = { session.stop(row) },
+                            enabled = enabled && !row.pauseAfterSubmit,
+                            modifier = Modifier.testTag("mesh.gateway.cancel")
+                        ) { Text(if (row.phase == "downloading" && row.imageShortcut) "Pause" else "Cancel") }
+                    } else if (session.canResume(row)) {
+                        OutlinedButton(onClick = { session.resume(row) }, enabled = enabled, modifier = Modifier.testTag("mesh.gateway.resume")) {
+                            Text(if (row.phase == "unsent") "Retry" else "Resume")
+                        }
                     }
                 }
             }
@@ -300,21 +353,20 @@ internal fun GatewayModelCard(
                     }
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ready && original == null) {
-                    OutlinedButton(
-                        onClick = { session.previewInChat(row) },
-                        enabled = enabled,
-                        modifier = Modifier.testTag("mesh.gateway.preview")
-                    ) { Text(if (expanded) "Collapse" else "View in 3D") }
+            if (!paired) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ready && original == null) {
+                        OutlinedButton(
+                            onClick = { session.previewInChat(row) },
+                            enabled = enabled,
+                            modifier = Modifier.testTag("mesh.gateway.preview")
+                        ) { Text(if (expanded) "Collapse" else "View in 3D") }
+                    }
+                    TextButton(onClick = { session.show(id = row.id) }, enabled = enabled) { Text("Open 3D Studio") }
                 }
-                TextButton(onClick = { session.show(id = row.id) }, enabled = enabled) { Text("Open 3D Studio") }
-                if (!expanded && original != null && !row.reconnectingPhoto) {
-                    Text("Gateway", Modifier.align(Alignment.CenterVertically), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                }
+                if (ready) LinkEntry(session, row, inline = true)
+                if (expanded && session.canExport(row)) session.store?.artifact(row)?.let { MeshExport(it, session, row) }
             }
-            if (ready) LinkEntry(session, row, inline = true)
-            if (expanded && session.canExport(row)) session.store?.artifact(row)?.let { MeshExport(it, session, row) }
         }
     }
 }

@@ -146,7 +146,7 @@ internal fun MeshViewer(
         Box(modifier) {
             when {
                 unavailable -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (poster != null) ViewportFrame { poster() }
+                    if (poster != null) ViewportFrame(inlineTools) { poster() }
                     Text(
                         if (!supported) {
                             "3D preview requires OpenGL ES 3.0. You can still export the file."
@@ -155,7 +155,7 @@ internal fun MeshViewer(
                         }
                     )
                 }
-                preview == null -> ViewportFrame {
+                preview == null -> ViewportFrame(inlineTools) {
                     if (poster == null) CircularProgressIndicator()
                 }
                 else -> MeshControls(preview, compact, inlineTools) { placement, camera ->
@@ -164,14 +164,17 @@ internal fun MeshViewer(
                         val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
                         if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
                             MeshEmbeddedSurface(preview, camera, placement, sample = false, onPresented = { presented = true }) {
+                                presented = false
                                 embedded = false
-                                presented = true
                             }
                         }
                     } else {
-                        MeshSurface(preview, placement, camera) { failed = true }
+                        MeshSurface(preview, placement, camera, onPresented = { presented = true }) { failed = true }
                     }
                 }
+            }
+            if (inlineTools && presented && !unavailable) {
+                Box(Modifier.matchParentSize().testTag("mesh.gateway.frame"))
             }
             if (inlineTools && poster != null && !unavailable) {
                 MeshPoster(presented, poster)
@@ -184,7 +187,7 @@ internal fun MeshViewer(
 @Composable
 internal fun MeshPoster(presented: Boolean, poster: @Composable () -> Unit) {
     AnimatedVisibility(visible = !presented, enter = EnterTransition.None, exit = fadeOut(tween(200))) {
-        ViewportFrame {
+        ViewportFrame(inline = true) {
             Box(
                 Modifier.matchParentSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).testTag("mesh.poster"),
                 contentAlignment = Alignment.Center
@@ -238,10 +241,9 @@ internal fun MeshControls(preview: MeshPreview, compact: Boolean = false, inline
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column {
-            MeshViewport(shading, light, playing, reset, comparing, inlineTools, surface) { playing = it }
+            MeshViewport(shading, light, playing, reset, comparing, inlineTools, preview.scene.info.triangles, surface) { playing = it }
             if (inlineTools) {
                 InlineMeshTools(
-                    preview.scene.info.triangles,
                     shading,
                     light,
                     playing,
@@ -428,9 +430,9 @@ private fun MeshProperties(preview: MeshPreview) {
 }
 
 @Composable
-private fun ViewportFrame(content: @Composable BoxScope.() -> Unit) {
+private fun ViewportFrame(inline: Boolean, content: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val height = (maxWidth * .96f).coerceIn(304.dp, 476.dp)
+        val height = if (inline) (maxWidth * .9f).coerceIn(242.dp, 384.dp) else (maxWidth * .96f).coerceIn(304.dp, 476.dp)
         Box(
             Modifier.fillMaxWidth().height(height).background(Color(0xFF060E13)),
             contentAlignment = Alignment.Center,
@@ -447,6 +449,7 @@ private fun MeshViewport(
     reset: Int,
     comparing: Boolean,
     inlineTools: Boolean,
+    triangles: Int,
     surface: @Composable (Modifier, MeshCamera) -> Unit,
     onPlaying: (Boolean) -> Unit
 ) {
@@ -526,8 +529,12 @@ private fun MeshViewport(
         if (inlineTools) {
             val chip = Color.Black.copy(alpha = .58f)
             Text(
-                if (touched || full) String.format(LocalLocale.current.platformLocale, "GLB  ·  %.1f×", zoom) else "3D · GLB",
-                Modifier.align(Alignment.TopStart).padding(10.dp).background(chip, RoundedCornerShape(16.dp))
+                if (touched || full) {
+                    String.format(LocalLocale.current.platformLocale, "%.1f×", zoom)
+                } else {
+                    String.format(LocalLocale.current.platformLocale, "%,d triangles", triangles)
+                },
+                Modifier.align(Alignment.TopStart).testTag("mesh.gateway.triangles").padding(10.dp).background(chip, RoundedCornerShape(16.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White
@@ -624,7 +631,7 @@ private fun MeshViewport(
     }
     if (inlineTools && full) {
         // Keep the original height while the dialog owns the viewport, including on a short landscape screen.
-        ViewportFrame {}
+        ViewportFrame(inline = true) {}
         Dialog(
             onDismissRequest = { full = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -636,7 +643,7 @@ private fun MeshViewport(
             )
         }
     } else {
-        ViewportFrame(viewport)
+        ViewportFrame(inlineTools, viewport)
     }
     if (inlineTools) return
     Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
@@ -654,17 +661,20 @@ private fun MeshViewport(
 }
 
 @Composable
-private fun MeshSurface(preview: MeshPreview, modifier: Modifier, camera: MeshCamera, onFailure: () -> Unit) {
+private fun MeshSurface(preview: MeshPreview, modifier: Modifier, camera: MeshCamera, onPresented: () -> Unit, onFailure: () -> Unit) {
     val context = LocalContext.current
     val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
-    val renderer = remember(preview) { MeshViewerRenderer(preview, onFailure) }
-    val surface = remember(renderer, context) {
-        GLSurfaceView(context).apply {
-            setEGLContextClientVersion(3)
-            setRenderer(renderer)
-            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+    // The fallback must also draw a valid frame before the poster can disappear.
+    val (surface, renderer) = remember(preview, context) {
+        val view = GLSurfaceView(context)
+        val driver = MeshViewerRenderer(preview, firstDraw = { view.postOnAnimation { onPresented() } }) {
+            view.post { onFailure() }
         }
+        view.setEGLContextClientVersion(3)
+        view.setRenderer(driver)
+        view.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        view to driver
     }
     DisposableEffect(surface, resumed) {
         if (resumed) surface.onResume() else surface.onPause()

@@ -1,16 +1,18 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,14 +26,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 /** The image shortcut keeps the material, lighting and playback controls in reach below the viewport. */
 @Composable
 internal fun InlineMeshTools(
-    triangles: Int,
     mode: MeshShading,
     angle: Float,
     playing: Boolean,
@@ -51,8 +50,8 @@ internal fun InlineMeshTools(
     onReset: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
-        val stack = maxWidth < 254.dp * LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+        val scroll = maxWidth < 262.dp * LocalDensity.current.fontScale
         val material: @Composable (MeshShading, Modifier) -> Unit = { choice, modifier ->
             val selected = choice == mode
             Box(
@@ -63,7 +62,7 @@ internal fun InlineMeshTools(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    choice.label,
+                    if (choice == MeshShading.Material) "PBR" else choice.label,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (selected) colors.onPrimaryContainer else colors.onSurface
                 )
@@ -81,16 +80,11 @@ internal fun InlineMeshTools(
                 )
             }
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val group = Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, RoundedCornerShape(16.dp)).padding(3.dp).selectableGroup()
-            if (stack) {
-                Column(group) {
-                    for (choice in MeshShading.entries.take(3)) material(choice, Modifier.fillMaxWidth())
-                }
-                lighting(Modifier.fillMaxWidth())
-            } else {
-                Row(group) {
-                    for (choice in MeshShading.entries.take(3)) material(choice, Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth()) {
+            val group = Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, RoundedCornerShape(16.dp)).selectableGroup()
+            Row(if (scroll) group.horizontalScroll(rememberScrollState()) else group) {
+                for (choice in MeshShading.entries.take(3)) {
+                    material(choice, if (scroll) Modifier.padding(horizontal = 6.dp).widthIn(min = 56.dp) else Modifier.weight(1f))
                 }
             }
             Row(
@@ -98,21 +92,17 @@ internal fun InlineMeshTools(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {
-                if (!stack) lighting(Modifier.weight(1f))
-                TextButton(onClick = onSpin, modifier = Modifier.testTag("mesh.spin"), contentPadding = PaddingValues(6.dp)) {
-                    Icon(if (playing) Icons.Rounded.Pause else Icons.AutoMirrored.Rounded.RotateRight, null, Modifier.size(18.dp))
-                    Text(if (playing) "Pause" else "Spin", Modifier.padding(start = 4.dp))
+                lighting(Modifier.weight(1f))
+                IconButton(onClick = onSpin, modifier = Modifier.testTag("mesh.spin")) {
+                    Icon(
+                        if (playing) Icons.Rounded.Pause else Icons.AutoMirrored.Rounded.RotateRight,
+                        if (playing) "Pause rotation" else "Spin model"
+                    )
                 }
                 IconButton(onClick = onReset, modifier = Modifier.testTag("mesh.reset")) {
                     Icon(Icons.Rounded.RestartAlt, "Reset view")
                 }
             }
-            Text(
-                "Gateway  ·  " + String.format(LocalLocale.current.platformLocale, "%,d triangles", triangles),
-                Modifier.padding(horizontal = 4.dp).testTag("mesh.gateway.triangles"),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant
-            )
         }
     }
 }

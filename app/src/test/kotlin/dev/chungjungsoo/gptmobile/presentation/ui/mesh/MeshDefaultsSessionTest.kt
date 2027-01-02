@@ -86,6 +86,17 @@ class MeshDefaultsSessionTest {
         assertTrue(probes.isEmpty())
         assertFalse(session.visible)
         assertEquals(row.id, session.inlineModel)
+        val done = row.copy(phase = "done", file = "model.glb")
+        session.records.value = listOf(done)
+        repeat(2) { session.selectInChat(done, false) }
+        assertNull(session.inlineModel)
+        repeat(2) { session.selectInChat(done, true) }
+        assertEquals(done.id, session.inlineModel)
+        session.bindLinkRoom(room.id, room.createdAt + 1)
+        session.selectInChat(done, true)
+        assertNull(session.inlineModel)
+        assertEquals(listOf(row.id), checks)
+        assertTrue(jobs.isEmpty())
     }
 
     @Test

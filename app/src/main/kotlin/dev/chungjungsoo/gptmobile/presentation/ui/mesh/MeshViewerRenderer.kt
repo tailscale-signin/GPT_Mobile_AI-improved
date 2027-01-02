@@ -106,7 +106,13 @@ internal inline fun IntBuffer.wireChunks(scratch: IntBuffer, upload: (Int, IntBu
 }
 
 // Every GL object belongs to the current surface. Rebuild GPU state when a context is recreated.
-internal class MeshViewerRenderer(private val preview: MeshPreview, private val failed: () -> Unit) : GLSurfaceView.Renderer {
+internal class MeshViewerRenderer(
+    private val preview: MeshPreview,
+    private val firstDraw: () -> Unit = {},
+    private val failed: () -> Unit
+) : GLSurfaceView.Renderer {
+    private var drawn = false
+
     @Volatile
     var camera = MeshCamera()
 
@@ -131,6 +137,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         try {
+            drawn = false
             wireReady = false
             uniforms.clear()
             program = GL.glCreateProgram()
@@ -244,6 +251,9 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         if (GL.glGetError() != GL.GL_NO_ERROR) {
             program = 0
             failed()
+        } else if (!drawn) {
+            drawn = true
+            firstDraw()
         }
     }
 

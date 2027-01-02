@@ -42,8 +42,17 @@
 # Ktor & Coroutines
 # -------------------------------------------------------------
 -dontwarn io.ktor.**
--keep class io.ktor.** { *; }
--keep interface io.ktor.** { *; }
+# Preserve names and bodies for the HTTP client code we ship. Engines and
+# serializers discovered through ServiceLoader also need their constructors.
+-keep,allowshrinking class io.ktor.** { *; }
+-keep,allowshrinking interface io.ktor.** { *; }
+-keep class * implements io.ktor.client.HttpClientEngineContainer { *; }
+-keep class * implements io.ktor.client.plugins.json.JsonSerializer { *; }
+-keep class * implements io.ktor.serialization.kotlinx.KotlinxSerializationExtensionProvider { *; }
+# Ktor uses AtomicFU updaters that look these fields up by name.
+-keepclassmembers class io.ktor.** {
+    volatile <fields>;
+}
 -keep class kotlinx.coroutines.** { *; }
 -keep interface kotlinx.coroutines.** { *; }
 -dontwarn kotlinx.coroutines.**
@@ -128,7 +137,12 @@
 -keepclassmembers class * {
     @kotlinx.serialization.Serializable <fields>;
 }
--keepclasseswithmembers class * {
+# Keep the reflected Companion field on live owners and their original names.
+# An otherwise unreachable type must not enter the APK just for declaring one.
+-keepclasseswithmembers,allowshrinking class * {
+    public static *** Companion;
+}
+-keepclassmembers class * {
     public static *** Companion;
 }
 -keepclassmembers class * implements kotlinx.serialization.KSerializer {

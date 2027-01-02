@@ -110,4 +110,31 @@ class InlineCitationTextTest {
         assertEquals("See the original report;", text.text.substring(0, run.start))
         assertEquals(listOf("apnews.com"), run.sources.map { it.host })
     }
+
+    @Test fun attributionAtTheEndOfASentenceRemainsReadable() {
+        val text = buildAnnotatedString {
+            append("Reported by ")
+            withLink(LinkAnnotation.Url("https://apnews.com/story")) { append("AP") }
+            append(".")
+        }
+        assertNull(trailingInlineCitations(text))
+    }
+
+    @Test fun citationSlotsPreserveInlineContentPositionsWithoutExposingHiddenLinks() {
+        val text = buildAnnotatedString {
+            append("Formula ")
+            pushStringAnnotation("math", "formula")
+            append("x")
+            pop()
+            append(" ")
+            withLink(LinkAnnotation.Url("https://apnews.com/story")) { append("12") }
+            append(" ")
+            withLink(LinkAnnotation.Url("https://local.example/image")) { append("photo") }
+        }
+        val slots = numberedCitationSlots(text, numberedCitations(text))
+        assertEquals(text.length, slots.display.length)
+        assertEquals(text.getStringAnnotations("math", 0, text.length), slots.display.getStringAnnotations("math", 0, text.length))
+        assertEquals(listOf("photo"), slots.display.getLinkAnnotations(0, text.length).map { slots.display.text.substring(it.start, it.end) })
+        assertEquals(setOf("citation-0"), slots.content.keys)
+    }
 }

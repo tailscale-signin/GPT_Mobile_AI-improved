@@ -55,7 +55,7 @@ internal object IntelligenceResearchPacket {
      * the statement they qualify, and mark omissions between retained passages.
      * The source observation remains unchanged.
      */
-    fun excerpt(task: String, text: String, limit: Int, candidate: String = "", allowPrefix: Boolean = true): String {
+    fun excerpt(task: String, text: String, limit: Int, candidate: String = "", allowPrefix: Boolean = true, priority: ((String) -> Int)? = null): String {
         if (limit <= 0) return ""
         if (text.length <= limit) return text
         val bounded = text.take(48_000)
@@ -101,7 +101,7 @@ internal object IntelligenceResearchPacket {
                 // Prefer evidence that can check the draft's actual claims. Keep
                 // query matches eligible for omissions and preserve source order on ties.
                 val material = PassageSelection.statusMaterialScore(passage.value, statusSubject)
-                passage to (queryHits * 2 + candidateHits + material)
+                passage to (queryHits * 2 + candidateHits + material + (priority?.invoke(passage.value) ?: 0))
             }
             .filter { it.second > 0 }
             .distinctBy { it.first.value.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ") }

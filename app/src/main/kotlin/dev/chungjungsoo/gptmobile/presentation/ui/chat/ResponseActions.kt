@@ -43,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -163,16 +164,26 @@ internal fun ResponseActionHost(
     }
     val visible = revealed || pinned || highlights.editing
     val showNumbers = inlineCitations && citationsRevealed && !highlights.editing
-    val citationProgress = animateFloatAsState(
-        if (showNumbers) 1f else 0f,
-        tween(if (motion) CHAT_CONTROLS_REVEAL_MS else 0),
-        label = "Response citations"
+    // A new response can share the revision toolbar. Never show the previous
+    // response's last animation frames on an untapped revision.
+    val citationProgress = key(toolbarIdentity, identity, inlineCitations) {
+        animateFloatAsState(
+            if (showNumbers) 1f else 0f,
+            tween(if (motion) CHAT_CONTROLS_REVEAL_MS else 0),
+            label = "Response citations"
+        )
+    }
+    val label = stringResource(
+        when {
+            pinned && inlineCitations -> if (showNumbers) R.string.response_hide_citations else R.string.response_show_citations
+            visible -> R.string.response_hide_actions
+            else -> R.string.message_actions
+        }
     )
-    val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
     // Keep the same gesture recognizer while preferences, callbacks or the selected revision change.
     val tapMessage by rememberUpdatedState {
-        if (!pinned) revealed = !revealed
-        if (inlineCitations) citationsRevealed = if (pinned) !citationsRevealed else revealed
+        if (inlineCitations) citationsRevealed = !citationsRevealed
+        if (!pinned) revealed = if (inlineCitations) citationsRevealed else !revealed
         if (motion && reserveToolbar) {
             scope.launch {
                 pulse.animateTo(
@@ -191,7 +202,7 @@ internal fun ResponseActionHost(
         Modifier
             .semantics {
                 if (!pinned || inlineCitations) {
-                    onClick(if (pinned) if (showNumbers) "Hide citations" else "Show citations" else label) {
+                    onClick(label) {
                         tapMessage()
                         true
                     }
@@ -209,7 +220,6 @@ internal fun ResponseActionHost(
                 LocalChatControlsVisible provides (visible && !highlights.editing),
                 LocalChatTapPulse provides pulse.asState(),
                 LocalInlineCitationsEnabled provides inlineCitations,
-                LocalInlineCitationMotion provides motion,
                 LocalCitationProgress provides citationProgress,
                 LocalCitationVisible provides showNumbers
             ) {

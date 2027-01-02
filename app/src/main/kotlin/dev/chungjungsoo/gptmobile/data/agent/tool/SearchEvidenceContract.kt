@@ -89,7 +89,12 @@ internal data class SearchEvidenceContract(
                     policy.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
                     dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE &&
                     !dev.chungjungsoo.gptmobile.data.agent.SubjectContext.constrained(task) &&
-                    PublicEventResearch.relevant(task, IntelligenceExecutionPolicy.statusSubject(task), initial)
+                    (
+                        PublicEventResearch.relevant(task, IntelligenceExecutionPolicy.statusSubject(task), initial) ||
+                            initial.isEmpty() &&
+                            ClaimEvidenceGraph.researchable(task) &&
+                            PublicEventResearch.isDevelopment(task)
+                        )
             )
         }
 
@@ -232,7 +237,9 @@ internal data class SearchEvidenceContract(
         requestedSources == 0 &&
         requestedPublishers == 0 &&
         !AuthoritativeSearchEvidence.contextual(effort, task)
+    val publicDevelopment = eventReactions && PublicEventResearch.isDevelopment(task)
     val discoveryDirections: List<String> = when {
+        publicDevelopment -> PublicEventResearch.developmentTopics(task, effort == IntelligenceEffort.ULTRA, ClaimEvidenceGraph.directions(task))
         eventReactions -> PublicEventResearch.topics(effort == IntelligenceEffort.ULTRA)
         focusedFact -> emptyList()
         narrowLookup && status -> SearchTopicPlan.statusTopics(if (conserve && effort == IntelligenceEffort.ULTRA) IntelligenceEffort.PRO else effort)
@@ -241,12 +248,7 @@ internal data class SearchEvidenceContract(
             IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> {
                 val topics = SearchTopicPlan.researchTopics(task, ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)))
                 val ultra = effort == IntelligenceEffort.ULTRA && !conserve
-                val planned = if (ultra) SearchTopicPlan.editorialTopics(task, topics) else topics
-                if (conserve || !ClaimEvidenceGraph.researchable(task) || dev.chungjungsoo.gptmobile.data.agent.SubjectContext.constrained(task)) {
-                    planned
-                } else {
-                    PublicEventResearch.developmentTopics(task, ultra, planned)
-                }
+                if (ultra) SearchTopicPlan.editorialTopics(task, topics) else topics
             }
             IntelligenceEffort.DEEP -> SearchTopicPlan.researchTopics(task, ClaimEvidenceGraph.directions(task)).take(3)
             IntelligenceEffort.MEDIUM, IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)

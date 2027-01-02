@@ -197,4 +197,26 @@ class SearchAnswerGuidanceTest {
             if (effort == IntelligenceEffort.ULTRA) assertTrue("first without comparative evidence" in writer)
         }
     }
+
+    @Test fun publicDevelopmentsCarryCommunityCoverageThroughTheWriter() {
+        val task = "What happened in the Orion Transit strike and how did service change?"
+        val leads = listOf(
+            buildJsonObject {
+                put("url", "https://local.example/report")
+                put("title", "Orion Transit strike disrupts service as workers walk out")
+            }
+        )
+        for (effort in IntelligenceEffort.orderedLevels) {
+            val plan = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), leads)
+            assertEquals(effort.name, effort.isProOrUltra, plan.eventReactions)
+            if (!effort.isProOrUltra) continue
+            assertTrue(plan.discoveryDirections.none { "death" in it || "police report" in it })
+            val writer = SearchAnswerGuidance.forTurn(plan, ResponseDetail.NORMAL)
+            assertFalse("death" in writer || "tributes" in writer)
+            assertTrue("community" in writer && "firsthand" in writer)
+            val concise = SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort, answerDetail = ResponseDetail.CONCISE), leads)
+            assertFalse(concise.eventReactions)
+            assertFalse(concise.discoveryDirections.any { "community reactions" in it })
+        }
+    }
 }

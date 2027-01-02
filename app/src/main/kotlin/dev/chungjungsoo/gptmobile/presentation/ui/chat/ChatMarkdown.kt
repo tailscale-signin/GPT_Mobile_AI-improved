@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.annotator.annotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
+import com.mikepenz.markdown.compose.LocalMarkdownInlineContent
 import com.mikepenz.markdown.compose.LocalMarkdownTypography
 import com.mikepenz.markdown.compose.LocalReferenceLinkHandler
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -1648,16 +1649,23 @@ private fun DefaultParagraph(
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val ghost = rememberGhostText(node.startOffset + range.first, node.endOffset - (protectedAnnotated.length - range.last - 1))
                 MarkdownResponsePage({ base -> "prose:${base + lineOffset}:$index" }, page, style) { marked, ink, reportInk ->
-                    val numbers = remember(marked, inlineCitationsEnabled, containsImage) {
-                        if (inlineCitationsEnabled && !containsImage && !containsInlineMathPlaceholder(marked.text)) numberedCitations(marked) else emptyList()
+                    val numbers = remember(marked, inlineCitationsEnabled) {
+                        if (inlineCitationsEnabled) numberedCitations(marked) else emptyList()
                     }
                     val citations = remember(marked, inlineCitationsEnabled, containsImage) {
                         if (inlineCitationsEnabled && !containsImage && numbers.isEmpty()) trailingInlineCitations(marked) else null
                     }
                     if (numbers.isNotEmpty()) {
-                        NumberedCitationText(marked, numbers, ink.then(ghost.modifier), style) { result ->
-                            ghost.layout(result)
-                            reportInk(result)
+                        // Keep math placeholders and the renderer's image promotion path
+                        // while replacing numeric links with the same tap-gated slots as tables.
+                        val slots = remember(marked, numbers) { numberedCitationSlots(marked, numbers) }
+                        val existing = LocalMarkdownInlineContent.current.inlineContent
+                        val merged = remember(existing, slots) { existing + slots.content }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalMarkdownInlineContent provides markdownInlineContent(merged)) {
+                            MarkdownText(slots.display, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
+                                ghost.layout(result)
+                                reportInk(result)
+                            }, sourceContent = content)
                         }
                     } else if (citations == null) {
                         MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->

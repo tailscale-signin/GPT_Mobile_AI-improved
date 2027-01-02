@@ -124,20 +124,21 @@ internal object UltraSearchEvidence {
     fun assignments(task: String, state: AppSearchContext): Map<String, String> {
         val pages = state.preparedSources.filter { it.kind == "PAGE_EXCERPT" && it.spanIdentityComplete }
         if (dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(task) == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE) return emptyMap()
-        if (pages.size < 3 && pages.none { it.report }) return emptyMap()
+        val reviewAccounts = state.eventReactions && pages.distinctBy { it.sourceId }.size >= 2
+        if (!reviewAccounts && pages.size < 3 && pages.none { it.report }) return emptyMap()
         val status = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.statusSubject(task) != null
         val topics = pages.flatMap { dev.chungjungsoo.gptmobile.data.agent.EditorialEvidence.topics(it.excerpt) }.toSet()
         return buildMap {
             if (pages.any { it.report }) {
                 put("document", "Check each report finding against the supplied numbered passages. Identify the author, exceptions, corrections and unread sections. Cite source and page IDs. Do not infer content beyond these passages.")
             }
-            if (pages.size < 3) return@buildMap
-            if (state.eventReactions) {
+            if (reviewAccounts) {
                 val signals = pages.flatMap { PublicEventResearch.signals(it.excerpt) }.toSet()
                 if ("warning" in signals) put("warning", "Trace the earliest dated statement available and any contemporaneous denial. " + PublicEventResearch.EXTRACTION)
-                if ("peers" in signals) put("peers", "Extract direct testimony from friends and coworkers separately from secondhand reports. " + PublicEventResearch.EXTRACTION)
-                if ("community" in signals) put("impact", "Extract concrete memorials, changes and contrasting public reactions with source IDs. Label fan speculation. No polling claims or private details. " + PublicEventResearch.EXTRACTION)
+                if ("peers" in signals) put("peers", "Extract interviews with participants, friends or coworkers separately from secondhand reports. " + PublicEventResearch.EXTRACTION)
+                if ("community" in signals) put("impact", "Extract concrete local effects, memorials where relevant and contrasting public reactions with source IDs. Label speculation. No polling claims or private details. " + PublicEventResearch.EXTRACTION)
             }
+            if (pages.size < 3) return@buildMap
             if (quantitiesTask.containsMatchIn(task) && pages.any { measurement.containsMatchIn(it.excerpt) }) {
                 put("quantities", "Check quantities independently. Recompute comparisons, verify units and denominators, and flag incompatible benchmarks. Give passage IDs.")
             }
@@ -191,6 +192,12 @@ internal object UltraSearchEvidence {
         val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }
         if (reports.isEmpty()) return ""
         val plan = ResearchAcquisitionPlan(task)
+        val extracting = state.eventReactions && specialistDuties.any { it == "warning" || it == "peers" || it == "impact" }
+        val accountPriority: ((String) -> Int)? = if (state.eventReactions && (communityOnly || extracting || specialistDuties.isEmpty() && !chronologyOnly)) {
+            { text -> PublicEventResearch.reviewScore(text, specialistDuties) }
+        } else {
+            null
+        }
         val ranked = if (communityOnly) {
             reports.filter {
                 it.kind == "PAGE_EXCERPT" &&
@@ -205,7 +212,6 @@ internal object UltraSearchEvidence {
                 it.kind == "PAGE_EXCERPT" && byId.getValue(it.sourceId).text("publishedDate").isNotBlank()
             }.sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
         } else if (specialistDuties.isNotEmpty()) {
-            val extracting = state.eventReactions && specialistDuties.any { it == "warning" || it == "peers" || it == "impact" }
             reports.filter { !extracting || it.kind == "PAGE_EXCERPT" }
                 .sortedByDescending { specialistPriority(it, byId.getValue(it.sourceId), specialistDuties) }
         } else if (challenge) {
@@ -222,6 +228,9 @@ internal object UltraSearchEvidence {
         if (header.length >= limit) return ""
         if (chronologyOnly && first.size < 2) return ""
         val datedPublishers = hashSetOf<String>()
+        // A missing or changed original can invalidate the only relevant span after
+        // assignment. Do not dispatch an account reviewer with unrelated reports.
+        var hasAssignmentEvidence = !extracting
         val retainedSelections = hashSetOf<Pair<String, String>>()
         val retainedPassages = hashSetOf<Pair<String, String>>()
         return buildString {
@@ -243,15 +252,24 @@ internal object UltraSearchEvidence {
                 val room = minOf(if (record.report && "document" in specialistDuties) 6000 else 850, limit - length - label.length - 1)
                 if (room < 200 && retained.length > room) continue
                 if (room < 1) continue
-                val passage = if (record.report) ReportEvidence.fit(retained, room) else IntelligenceResearchPacket.excerpt(task, retained, room)
+                val passage = when {
+                    record.report -> ReportEvidence.fit(retained, room)
+                    page && accountPriority != null -> IntelligenceResearchPacket.excerpt(task, retained, room, allowPrefix = false, priority = accountPriority)
+                    else -> IntelligenceResearchPacket.excerpt(task, retained, room)
+                }
                 if (passage.isBlank()) continue
                 val passageKey = record.kind to researchHash(passage)
                 if (!retainedPassages.add(passageKey)) continue
+                if (!hasAssignmentEvidence) {
+                    hasAssignmentEvidence = PublicEventResearch.signals(passage).any {
+                        it in specialistDuties || it == "community" && "impact" in specialistDuties
+                    }
+                }
                 retainedSelections.add(selectionKey)
                 if (publisher != null) datedPublishers.add(publisher)
                 append(label).appendLine(passage)
                 if (limit - length < 60) break
             }
-        }.takeIf { it.length > header.length && (!chronologyOnly || datedPublishers.size >= 2) }.orEmpty()
+        }.takeIf { hasAssignmentEvidence && it.length > header.length && (!chronologyOnly || datedPublishers.size >= 2) }.orEmpty()
     }
 }

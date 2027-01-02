@@ -45,10 +45,10 @@ internal data class PreparedAssistantDisplay(val thinking: String = "", val cita
     )
 }
 
-internal fun prepareAssistantDisplay(raw: String, combined: Boolean, privacyProtectedValues: List<String> = emptyList(), citations: AnswerCitations? = null): PreparedAssistantDisplay {
+internal fun prepareAssistantDisplay(raw: String, combined: Boolean, privacyProtectedValues: List<String> = emptyList()): PreparedAssistantDisplay {
     val parsed = ThinkingParser.extractThinking(raw)
     val citationText = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(parsed.response)
-    val response = if (combined) citationText else answerWithoutSourceLists(citationText, citations?.takeIf { privacyProtectedValues.isEmpty() })
+    val response = if (combined) citationText else answerWithoutSourceLists(citationText)
     // Subject metadata removal retains a suffix and cannot join disjoint source runs.
     // Trailing-whitespace removal also keeps a prefix. Other source-list cleanup can join
     // characters; without its own map it cannot retain proof.
@@ -168,11 +168,12 @@ internal fun AssistantChronologicalContent(
     }
     val numbered by key(citationItems, debugMode) {
         produceState(emptyList<PreparedAssistantDisplay>()) {
-            val citations = AnswerCitations()
             value = withContext(Dispatchers.Default) {
-                citationItems.map { item ->
-                    prepareAssistantDisplay(assistantTextForDisplay(item, debugMode), false, citations = citations).copy(outputLineage = item.outputLineage)
+                val parts = citationItems.map { item ->
+                    prepareAssistantDisplay(assistantTextForDisplay(item, debugMode), combined = true).copy(outputLineage = item.outputLineage)
                 }
+                val numberedParts = numberAnswerFragments(parts.map { it.citationText })
+                parts.mapIndexed { index, part -> part.copy(response = numberedParts[index]) }
             }
         }
     }

@@ -181,4 +181,16 @@ class SearchTopicPlanTest {
         assertFalse(PublicEventResearch.match(broadcast, b))
         assertFalse(PublicEventResearch.match(local, a))
     }
+
+    @Test fun naturalQuestionsFindAccountsWithoutSuggestingANameOrAnAngle() {
+        fun row(title: String) = buildJsonObject { put("title", title) }
+        val report = row("Wrestler Orion Example dies at 71")
+        val neutral = "What happened to Orion Example?"
+        for (task in listOf("How did Orion Example die?", "Tell me about the death of Orion Example", neutral)) {
+            assertTrue(task, PublicEventResearch.relevant(task, null, listOf(report)))
+        }
+        assertFalse(PublicEventResearch.relevant(neutral, null, listOf(row("Wrestler Orion Example mourns the death of his father"))))
+        assertFalse(PublicEventResearch.relevant("How did fictional Orion Example die?", null, listOf(report)))
+        assertFalse(PublicEventResearch.relevant("How did Orion Example die? No speculation", null, listOf(report)))
+    }
 }

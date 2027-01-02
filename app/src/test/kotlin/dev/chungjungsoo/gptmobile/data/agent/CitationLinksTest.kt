@@ -78,4 +78,14 @@ class CitationLinksTest {
         assertEquals("Yes [AP]($report) and [un", text.joinToString("") { it.text })
         assertTrue(text.all { it.lineage == lineage })
     }
+
+    @Test fun repeatedClaimNumbersKeepTheirDestinationAcrossStreamingChunks() {
+        val text = "First. [S1]($report) Follow-up. [S1]($report) Unconfirmed.[2](https://unseen.example/a)"
+        val expected = "First. [S1]($report) Follow-up. [S1]($report) Unconfirmed."
+        for (split in 0..text.length) {
+            val links = CitationLinks(observed, compact = true)
+            val result = links.accept(text.take(split)) + links.accept(text.drop(split)) + links.finish()
+            assertEquals("split $split", expected, result)
+        }
+    }
 }

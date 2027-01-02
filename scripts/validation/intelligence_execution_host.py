@@ -86,6 +86,7 @@ def main() -> int:
               'agent/ContinuationBoundary.kt', 'agent/DirectFactRoute.kt', 'agent/InstantAnswerBudget.kt',
               'agent/ReviewedAnswerRevision.kt', 'agent/SafetyCriticalIntent.kt', 'agent/StatusAnswerPolicy.kt',
               'agent/ToolContractFingerprint.kt', 'agent/tool/SearchUrlIdentity.kt', 'network/SearchEvidenceDispatch.kt',
+              'research/ResearchAssignmentLedger.kt',
               'model/AdaptiveAnswerLayout.kt', 'model/AnswerDatasetProjection.kt', 'model/DeclarativeDiagram.kt',
               'model/TimelinePanels.kt', 'model/UiDemoIntent.kt', 'model/UiDemoProjection.kt',
               'model/UiDemoSpec.kt', 'model/VisualFenceAdapter.kt',
@@ -157,10 +158,19 @@ def main() -> int:
         declarations('repository/UltraSearchEvidence', 'UltraSearchEvidence.kt', 'repository',
                      [('    internal fun retainsPagePassages(', '\n\n')],
                      imports='import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\ninternal object UltraSearchEvidence {\n', suffix='\n}\n')
+        declarations('agent/tool/SearchTopicPlan', 'PublicEventResearch.kt', 'agent.tool', [
+            ('    private val english =', '    /** Recognized topics'),
+            ('    private val word =', '    /** Publishers that'),
+            ('}\n\n/**\n * Search leads are routing signals', None),
+        ], imports='import java.util.Locale\nimport kotlinx.serialization.json.*\ninternal object SearchTopicPlan {\n')
         declarations('repository/AppAssistedSearch', 'AppAssistedSearch.kt', 'repository', [
+            ('    internal data class PendingReconciliation(', '\n'),
+            ('    internal data class TopicOutcome(', '\n\n'),
             ('    private data class EvidenceSpan(', '    internal sealed interface EvidenceCompaction'),
             ('    private fun evidenceTerms(', '    /** A bounded projection, never an exception'),
-        ], imports='import dev.chungjungsoo.gptmobile.data.agent.tool.*\ninternal object AppAssistedSearch {\n', suffix='}\n')
+        ], imports='import dev.chungjungsoo.gptmobile.data.agent.tool.*\n'
+                   'import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult\nimport dev.chungjungsoo.gptmobile.data.agent.ProviderEvent\n'
+                   'import kotlinx.serialization.json.JsonObject\ninternal object AppAssistedSearch {\n', suffix='}\n')
         declarations('agent/ToolArgumentValidator', 'ToolArgumentValidator.kt', 'agent', [
             ('    fun errors(arguments:', '\n'),
             ('    private fun validate(value:', '\n}'),
@@ -237,7 +247,7 @@ def main() -> int:
         extract(base + 'agent/ChartTurn.kt', 'ChartTurn.kt', '    fun evidence(exchanges:', '\n}',
                 header('agent') + 'internal object ChartTurn {\n', '\n}\n')
         extract(base + 'repository/AppAssistedSearch.kt', 'AppSearchContext.kt', 'internal class AppSearchContext', '    var recoveryDecision:',
-                header('repository') + 'import kotlin.coroutines.*\nimport dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\nimport kotlinx.serialization.json.JsonObject\n', '}\n')
+                header('repository') + 'import kotlin.coroutines.*\nimport dev.chungjungsoo.gptmobile.data.research.ResearchAssignmentLedger\nimport dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\nimport kotlinx.serialization.json.JsonObject\n', '}\n')
         extract(base + 'repository/SearchTaskRecovery.kt', 'SearchTaskRecovery.kt',
                 'internal object SearchTaskRecovery', '    fun decide(result:',
                 header('repository') + 'import dev.chungjungsoo.gptmobile.data.agent.*\nimport dev.chungjungsoo.gptmobile.data.diagnostics.*\nimport kotlinx.coroutines.flow.*\n', '}\n')

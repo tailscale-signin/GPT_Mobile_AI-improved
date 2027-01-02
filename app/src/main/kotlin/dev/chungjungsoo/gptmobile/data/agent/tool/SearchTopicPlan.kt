@@ -150,7 +150,7 @@ internal object SearchTopicPlan {
  * advisor are interpolated into a query. Page evidence is checked separately.
  */
 internal object PublicEventResearch {
-    private val event = Regex("""(?i)\b(?:died|dies|death|dead|passing|passed away|obituary|tributes?|mourns?)\b""")
+    private val event = Regex("""(?i)\b(?:die|died|dies|death|dead|passing|passed away|obituary|tributes?|mourns?)\b""")
 
     // Other public developments merit the same depth without importing obituary topics.
     private val development = Regex("""(?i)\b(?:shutdown|closures?|strikes?|walkout|resign(?:ation|ed)|retire(?:ment|d)|recalls?|cancel(?:led|ed|lation)|outages?|layoffs?|ban(?:ned)?|product launch|merger)\b""")
@@ -163,69 +163,91 @@ internal object PublicEventResearch {
     private val boilerplate = setOf("the", "and", "who", "what", "how", "about", "was", "his", "her", "their", "did", "said", "after", "before", "with", "say", "from", "death", "died", "dead")
     private val signals = linkedMapOf(
         "warning" to Regex("""(?i)\b(?:warn(?:ed|ing)?|predicted|radio (?:host|show)|podcast|rumou?rs?|denied|denies|debunk(?:ed|s)?|refut(?:ed|es)|rebuttal|deathbed|might not make it)\b"""),
-        "peers" to Regex("""(?i)\b(?:friends?|co[- ]?workers?|colleagues?|teammates?|co-stars?|mentor|longtime manager|last conversation|last spoke|spoke (?:to|with) (?:his|her|their) assistant|former partner|paid tribute|tributes? poured in)\b"""),
-        "community" to Regex("""(?i)\b(?:fans?|supporters?|community|forums?|reddit|vigil|memorial|mourners|crowds?|speculat(?:ed|ion|ing))\b""")
+        "peers" to Regex("""(?i)\b(?:friends?|co[- ]?workers?|colleagues?|teammates?|union representatives?|coaches|bandmates?|collaborators?|co-stars?|mentor|longtime manager|last conversation|last spoke|spoke (?:to|with) (?:his|her|their) assistant|former partner|paid tribute|tributes? poured in)\b"""),
+        "community" to Regex("""(?i)\b(?:fans?|supporters?|community|residents|commuters|passengers|affected workers|forums?|reddit|vigil|memorial|mourners|crowds?|speculat(?:ed|ion|ing))\b""")
     )
     private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     fun lead(row: JsonObject): String = row.field("title").take(300) + " " + row.field("snippet").take(800)
 
     private val technical = Regex("""(?i)\b(?:debug|exception|stack trace|bug|code|implement|function|settings|troubleshoot|error|install|how to|how do i)\b""")
 
+    fun isDevelopment(task: String): Boolean = task.length <= 1500 &&
+        development.containsMatchIn(task) &&
+        SearchTopicPlan.englishRequest(task) &&
+        !hypothetical.containsMatchIn(task) &&
+        !technical.containsMatchIn(task) &&
+        !limit.containsMatchIn(task) &&
+        !event.containsMatchIn(task)
+
     fun developmentTopics(task: String, ultra: Boolean, topics: List<String>): List<String> {
-        if (task.length > 1500 ||
-            !development.containsMatchIn(task) ||
-            !SearchTopicPlan.englishRequest(task) ||
-            hypothetical.containsMatchIn(task) ||
-            technical.containsMatchIn(task) ||
-            limit.containsMatchIn(task) ||
-            event.containsMatchIn(task)
-        ) {
-            return topics
-        }
+        if (!isDevelopment(task)) return topics
         val accounts = buildList {
             add("official announcement original statement timeline")
             add("independent reporting causes corrections")
-            add("firsthand interviews affected people responses")
-            add("community reactions local impact different views")
+            add(FIRSTHAND)
+            add(COMMUNITY)
             if (ultra) {
-                add("earlier warnings denials dated statements")
+                add(PRIOR)
                 add("documented outcomes follow up unresolved questions")
             }
         }
         return SearchTopicPlan.unsearched(topics.take(2) + accounts + topics.drop(2), emptySet())
     }
 
+    private val neutralQuestion = Regex("""(?i)^what happened to ([\p{L}.'’ -]{2,80})\??$""")
+    private val eventQuestion = Regex("""(?i)\b(?:how|when|why|died|dies|death of|passed away|obituary|passing of|death)\b""")
+
+    // A neutral question can be about a living person or a relative. Require a
+    // report connecting the named person to the event before expanding.
+    private fun reportedDeath(subject: String, report: String): Boolean {
+        val name = Regex.escape(subject.trim())
+        return Regex("""(?i)\b(?:$name(?:, [^,\n]{1,96},)?\s+(?:has |had |is )?(?:died|dies|dead|passed away)|(?:death|passing|obituary) of $name)\b""")
+            .containsMatchIn(report)
+    }
+
     /** Scope public reporting without assuming that a death has been established. */
     fun relevant(task: String, subject: String?, initial: List<JsonObject>): Boolean {
-        if (task.length > 1500 || limit.containsMatchIn(task)) return false
-        if (subject == null && !(event.containsMatchIn(task) && request.containsMatchIn(task))) return false
-        val names = token.findAll((subject ?: task).lowercase(Locale.ROOT)).map { it.value }
+        if (task.length > 1500 || limit.containsMatchIn(task) || hypothetical.containsMatchIn(task) || technical.containsMatchIn(task)) return false
+        val neutral = neutralQuestion.matchEntire(task.trim())?.groupValues?.get(1)
+        val developmentTask = isDevelopment(task)
+        if (subject == null &&
+            neutral == null &&
+            !developmentTask &&
+            !(event.containsMatchIn(task) && (request.containsMatchIn(task) || eventQuestion.containsMatchIn(task)))
+        ) {
+            return false
+        }
+        val names = token.findAll((subject ?: neutral ?: task).lowercase(Locale.ROOT)).map { it.value }
             .filterNot { it in boilerplate || request.matches(it) || event.matches(it) || publicRole.matches(it) }.toSet()
         if (names.isEmpty()) return false
         val reports = initial.take(40).map(::lead).filter { text ->
             val words = token.findAll(text.lowercase(Locale.ROOT)).map { it.value }.toSet()
             names.count { it in words } >= minOf(2, names.size)
         }
+        if (developmentTask) return reports.any { development.containsMatchIn(it) }
         return reports.none { disputed.containsMatchIn(it) } &&
-            reports.any { event.containsMatchIn(it) && publicRole.containsMatchIn(it) }
+            reports.any { event.containsMatchIn(it) && publicRole.containsMatchIn(it) && (neutral == null || reportedDeath(neutral, it)) }
     }
 
     // Keep the primary document within the first wave and reserve space for
     // perspectives even on the shorter PRO path. Each wave retains existing caps.
+    private const val FIRSTHAND = "firsthand interviews affected people responses"
+    private const val COMMUNITY = "community reactions local impact different views"
+    private const val PRIOR = "earlier warnings denials dated statements"
     private const val EARLY = "before death health warning radio interview rumor denied"
     private const val PEERS = "death friends coworkers tributes interviews last conversation"
     private const val FANS = "death fans reactions local vigil memorial speculation"
     private const val DISCUSSION = "passing fan community discussion conflicting opinions forum"
     private const val ORIGINAL = "former friend radio host health rumors before death denied statement"
-    private val angles = listOf(EARLY, PEERS, FANS, DISCUSSION, ORIGINAL)
+    private val angles = listOf(EARLY, PEERS, FANS, DISCUSSION, ORIGINAL, FIRSTHAND, COMMUNITY, PRIOR)
     fun reactionQuery(query: String): Boolean = angles.any { it in query }
 
     /** Keep the existing ranking on ties. A fan roundup cannot take the broadcast slot. */
     fun match(query: String, text: String): Boolean {
         val angle = when (angles.firstOrNull { it in query }) {
-            EARLY, ORIGINAL -> "warning"
-            PEERS -> "peers"
-            FANS, DISCUSSION -> "community"
+            EARLY, ORIGINAL, PRIOR -> "warning"
+            PEERS, FIRSTHAND -> "peers"
+            FANS, DISCUSSION, COMMUNITY -> "community"
             else -> return false
         }
         return angle in signals(text)
@@ -252,6 +274,13 @@ internal object PublicEventResearch {
         attributed.containsMatchIn(text) -> 32
         signals.values.any { it.containsMatchIn(text) } -> 16
         else -> 0
+    }
+
+    fun reviewScore(text: String, duties: Set<String>): Int {
+        val assigned = signals.any { (signal, pattern) ->
+            (signal in duties || signal == "community" && "impact" in duties) && pattern.containsMatchIn(text)
+        }
+        return passageScore(text) + if (assigned) 48 else 0
     }
 
     fun signals(text: String): Set<String> {

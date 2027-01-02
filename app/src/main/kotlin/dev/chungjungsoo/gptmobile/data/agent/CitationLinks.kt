@@ -73,9 +73,11 @@ internal class CitationLinks(observed: Collection<String>, compact: Boolean = fa
         val url = target.trim().substringBefore(' ')
         if (fenced || last == '!' || !url.startsWith("http://", true) && !url.startsWith("https://", true)) return Step(end + 1, null)
         val label = held.substring(1, close)
-        val retained = if (canonicalSearchUrl(url) in exact) url else nearest(url) ?: return Step(end + 1, label)
-        // Keep attribution and distinct section links. Deduplicate only after correcting the destination.
-        if (linked?.add(retained) == false) return Step(end + 1, label)
+        val marker = citationId.matches(label)
+        val retained = if (canonicalSearchUrl(url) in exact) url else nearest(url) ?: return Step(end + 1, if (marker) "" else label)
+        // Repeated claim markers must stay bound so the renderer can reuse
+        // the same number. A bare numeric label would leak into streaming prose.
+        if (linked?.add(retained) == false && !marker) return Step(end + 1, label)
         if (retained == url) return Step(end + 1, null)
         return Step(end + 1, "[$label](${target.replaceFirst(url, retained)})")
     }
@@ -103,6 +105,7 @@ internal class CitationLinks(observed: Collection<String>, compact: Boolean = fa
     }
 
     companion object {
+        private val citationId = Regex("""(?i)(?:[1-9]\d{0,3}|S(?:[1-9]\d{0,3}|[a-f0-9]{16}))""")
         private const val MAXIMUM_LABEL = 400
         private const val MAXIMUM_LINK = 4_400
         private val urls = Regex("""https?://[^\s"<>\\]+""", RegexOption.IGNORE_CASE)

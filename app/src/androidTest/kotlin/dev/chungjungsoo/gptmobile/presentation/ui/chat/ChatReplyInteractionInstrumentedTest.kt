@@ -336,6 +336,7 @@ class ChatReplyInteractionInstrumentedTest {
 
     @Test fun citationsWaitForAnAnswerTapAndSlideInWithoutReflow() {
         compose.mainClock.autoAdvance = false
+        var article by mutableStateOf("article")
         val linked = buildAnnotatedString {
             append("One confirmed finding. ")
             withLink(LinkAnnotation.Url("https://example.org/first")) { append("1") }
@@ -343,11 +344,12 @@ class ChatReplyInteractionInstrumentedTest {
         compose.setContent {
             ReplyTheme {
                 ResponseActionHost(
-                    "article",
+                    article,
                     emptyList(),
                     null,
                     allowHighlight = false,
                     reserveToolbar = true,
+                    toolbarIdentity = "same-turn",
                     inlineCitations = delivered,
                     timestamp = if (delivered) "12:00" else ""
                 ) {
@@ -375,6 +377,15 @@ class ChatReplyInteractionInstrumentedTest {
         tap("answer")
         advance(900)
         node("inline_citation_1").assertDoesNotExist()
+        assertEquals(before, bounds("article_body"))
+        tap("answer")
+        advance(200)
+        node("inline_citation_1").assertExists()
+        nextFrame { article = "replacement" }
+        node("inline_citation_1").assertDoesNotExist()
+        tap("answer")
+        advance(900)
+        node("inline_citation_1").assertIsDisplayed()
         assertEquals(before, bounds("article_body"))
     }
 

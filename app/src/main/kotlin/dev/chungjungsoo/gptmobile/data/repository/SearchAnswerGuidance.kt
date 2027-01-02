@@ -71,6 +71,15 @@ internal object SearchAnswerGuidance {
             }
         }
         if (contract.eventReactions && detail != ResponseDetail.CONCISE) {
+            if (contract.publicDevelopment) {
+                val scope = if (effort == IntelligenceEffort.ULTRA) {
+                    "Build a reference article with a direct lead, dated developments, firsthand interviews, conflicting accounts, documented consequences and unresolved questions where supported. "
+                } else {
+                    "Compare the official account with independent reporting and firsthand accounts. Explain the practical consequences. "
+                }
+                return layout + scope + "Identify who said what and when. Describe concrete local effects and contrasting community views. " +
+                    "Label speculation, include corrections, and never treat a few posts as a poll. " + SOURCES
+            }
             val depth = if (effort == IntelligenceEffort.ULTRA) {
                 "Build a reference article from independent reporting and primary material. Use short sections for the timeline, direct accounts, findings, public reaction and documented consequences where supported. " +
                     "Use a dated account of early warnings, rebuttals, confirmation, tributes and local impact. Preserve what each person knew then. Never claim someone was first without comparative evidence. "

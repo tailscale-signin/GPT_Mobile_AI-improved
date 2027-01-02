@@ -1,7 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.R
@@ -52,7 +52,6 @@ import java.net.URI
 import java.util.Locale
 
 internal val LocalInlineCitationsEnabled = compositionLocalOf { false }
-internal val LocalInlineCitationMotion = compositionLocalOf { true }
 
 internal val LocalCitationProgress = compositionLocalOf<State<Float>> { mutableStateOf(0f) }
 internal val LocalCitationVisible = compositionLocalOf { false }
@@ -105,7 +104,7 @@ internal fun trailingInlineCitations(text: AnnotatedString): InlineCitationRun? 
         val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: break
         if (citationArtwork(host) == null && chatSourceBrand(host) == null) break
         val label = text.text.substring(link.start, link.end)
-        if (!publisherLabel(label, host)) break
+        if (!publisherLabel(label, host) || publisherAttribution(text.text, link.start)) break
         sources += ChatSource(url, label, host)
         cursor = link.start
         while (cursor > 0 && text[cursor - 1].isWhitespace()) cursor--
@@ -150,14 +149,9 @@ internal fun InlineCitationText(
 @Composable
 private fun InlineCitationStack(sources: List<ChatSource>, badges: InlineCitationBadges) {
     val visible = LocalCitationVisible.current
-    val motion = LocalInlineCitationMotion.current
-    val progress by animateFloatAsState(
-        if (visible) 1f else 0f,
-        tween(if (motion) CHAT_CONTROLS_REVEAL_MS else 0),
-        label = "inline citations"
-    )
+    val progress by LocalCitationProgress.current
     var center by remember { mutableStateOf(Offset.Zero) }
-    var origin by remember(sources) { mutableStateOf<Offset?>(null) }
+    var origin by remember(sources, visible) { mutableStateOf<Offset?>(null) }
     val label = pluralStringResource(R.plurals.chat_source_count, sources.size, sources.size)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = progress }
@@ -226,28 +220,31 @@ internal fun NumberedCitationText(
     style: TextStyle,
     onTextLayout: (TextLayoutResult) -> Unit
 ) {
+    val slots = remember(text, citations) { numberedCitationSlots(text, citations) }
+    BasicText(text = slots.display, modifier = modifier, style = style, inlineContent = slots.content, onTextLayout = onTextLayout)
+}
+
+internal data class CitationSlots(val display: AnnotatedString, val content: Map<String, InlineTextContent>)
+
+internal fun numberedCitationSlots(text: AnnotatedString, citations: List<NumberedCitation>): CitationSlots {
     // Fixed inline slots preserve wrapping and measured selection coordinates while the
     // shared reveal clock drives only the graphics layers. Hide alternate text from copy.
-    val display = remember(text, citations) {
-        AnnotatedString.Builder().apply {
-            var cursor = 0
-            citations.forEachIndexed { index, citation ->
-                append(text.subSequence(cursor, citation.start))
-                appendInlineContent("citation-$index", "\u2063".repeat(citation.end - citation.start))
-                cursor = citation.end
-            }
-            append(text.subSequence(cursor, text.length))
-        }.toAnnotatedString()
-    }
-    val content = remember(citations) {
-        citations.mapIndexed { index, citation ->
-            val width = (20 + 8 * citation.number.toString().length).sp
-            "citation-$index" to InlineTextContent(Placeholder(width, 22.sp, PlaceholderVerticalAlign.TextCenter)) {
-                CitationNumber(citation)
-            }
-        }.toMap()
-    }
-    BasicText(text = display, modifier = modifier, style = style, inlineContent = content, onTextLayout = onTextLayout)
+    val display = AnnotatedString.Builder().apply {
+        var cursor = 0
+        citations.forEachIndexed { index, citation ->
+            append(text.subSequence(cursor, citation.start))
+            appendInlineContent("citation-$index", "\u2063".repeat(citation.end - citation.start))
+            cursor = citation.end
+        }
+        append(text.subSequence(cursor, text.length))
+    }.toAnnotatedString()
+    val content = citations.mapIndexed { index, citation ->
+        val width = (20 + 8 * citation.number.toString().length).sp
+        "citation-$index" to InlineTextContent(Placeholder(width, 22.sp, PlaceholderVerticalAlign.TextCenter)) {
+            CitationNumber(citation)
+        }
+    }.toMap()
+    return CitationSlots(display, content)
 }
 
 @Composable
@@ -256,7 +253,8 @@ private fun CitationNumber(citation: NumberedCitation) {
     val visible = LocalCitationVisible.current
     var center by remember { mutableStateOf(Offset.Zero) }
     var origin by remember(citation, visible) { mutableStateOf<Offset?>(null) }
-    val label = pluralStringResource(R.plurals.chat_source_count, 1, 1) + ", " + citation.number + ", " + citation.source.host
+    val publisher = chatSourceBrand(citation.source.host)?.name ?: citation.source.host
+    val label = stringResource(R.string.response_inline_source, citation.number, publisher)
     Box(
         Modifier.fillMaxSize().graphicsLayer {
             alpha = progress.value
@@ -276,9 +274,11 @@ private fun CitationNumber(citation: NumberedCitation) {
         val tint = LocalResearchAccent.current ?: MaterialTheme.colorScheme.primary
         Text(
             citation.number.toString(),
-            modifier = Modifier.clip(MaterialTheme.shapes.extraSmall).background(tint.copy(alpha = .15f))
-                .padding(horizontal = 5.dp).clearAndSetSemantics { },
+            modifier = Modifier.clip(CircleShape).background(tint.copy(alpha = .12f))
+                .border(.75.dp, tint.copy(alpha = .38f), CircleShape)
+                .padding(horizontal = 6.dp).clearAndSetSemantics { },
             color = tint,
+            fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
             maxLines = 1
         )

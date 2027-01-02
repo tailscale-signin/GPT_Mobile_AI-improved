@@ -156,4 +156,35 @@ class UltraSearchEvidencePacketTest {
         assertFalse(UltraSearchEvidence.hasAccounts(state))
         assertTrue(UltraSearchEvidence.advisorPacket(task, state, false, 4800, communityOnly = true).isEmpty())
     }
+
+    @Test fun reviewerKeepsTheAssignedAccountEvenWhenAnObituaryFillsItsContext() {
+        val task = "Is Orion Example dead?"
+        val testimonial = "On May 4, a former colleague spoke with his assistant, who told him plans were unchanged."
+        val denial = "On May 5, a representative denied the warning."
+        val impact = "Local fans gathered at a community vigil."
+        val filler = (1..36).joinToString(" ") { "Orion Example died in April according to press report number $it." }
+        val entries = listOf("$filler $testimonial $denial $impact", "Independent reporting confirmed the date of death.")
+        val state = AppSearchContext().apply {
+            eventReactions = true
+            acquiredSources = entries.mapIndexed { index, text ->
+                buildJsonObject {
+                    put("url", "https://site$index.example/article")
+                    put("pageText", text)
+                }
+            }
+            preparedSources = entries.mapIndexed { index, text ->
+                SearchEvidenceSource.capture("S" + (index + 1), "https://site$index.example/article", text, text, "PAGE_EXCERPT", true, text)
+            }
+        }
+        for ((role, statement) in mapOf("peers" to testimonial, "warning" to denial, "impact" to impact)) {
+            val packet = UltraSearchEvidence.specialistPacket(task, state, role, 1600)
+            assertTrue("Lost $role during second excerpt fit", statement in packet)
+            assertTrue(packet.length <= 1600)
+        }
+        assertTrue(UltraSearchEvidence.assignments(task, state).keys.containsAll(setOf("warning", "peers", "impact")))
+        val combined = UltraSearchEvidence.specialistPacket(task, state, "peers-warning-impact", 1600)
+        assertTrue(listOf(testimonial, denial, impact).all { it in combined })
+        state.acquiredSources = state.acquiredSources.drop(1)
+        assertTrue("Missing originals must not dispatch a reviewer", UltraSearchEvidence.specialistPacket(task, state, "peers", 1600).isEmpty())
+    }
 }
